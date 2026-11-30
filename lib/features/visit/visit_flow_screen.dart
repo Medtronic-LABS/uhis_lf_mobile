@@ -194,7 +194,7 @@ class _VisitFlowState extends State<VisitFlowScreen> {
 
   /// After immunization on a combined Child Health + Vaccination visit, show
   /// the childhood visit form next (immunization timeline itself is unchanged).
-  bool _childhoodFormAfterVaccination = false;
+  final bool _childhoodFormAfterVaccination = false;
 
   /// Local `patients.id` for [widget.patientId]. Household routes often pass
   /// `members.patient_id` (server id); pregnancy snapshot + programmes are
@@ -493,10 +493,6 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   /// visit included one — feeds Step 3's EPI-specific recommendation content.
   EpiVisitSummary? _epiVisitSummary;
 
-  /// True once triage (Step 1) has been submitted. Blocks back-navigation to
-  /// Step 1 from Step 2+ — re-entering triage would create a duplicate assessment.
-  bool _triageSubmitted = false;
-
   /// AI Scribe controller for step 0 (symptom picker). Owned here so the
   /// controller — and any in-progress or completed transcript — survives
   /// step transitions instead of being discarded when the step-0 widget is
@@ -753,7 +749,6 @@ class _VisitFlowState extends State<VisitFlowScreen> {
             }
             setState(() {
               _step = 1;
-              _triageSubmitted = true;
               _step2AncSuppressed = false;
             });
           },
@@ -1851,6 +1846,9 @@ class _Step3AiRecoState extends State<_Step3AiReco>
           contextTruncated: ai.contextTruncated,
           citations: ai.citations,
           visuals: ai.visuals,
+          guidelinePacks: ai.guidelinePacks,
+          trimesterChecklist: ai.trimesterChecklist,
+          provisional: ai.provisional,
         );
       }
       if (ai.whatsappSummary != null) return ai;
@@ -1873,6 +1871,9 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         contextTruncated: ai.contextTruncated,
         citations: ai.citations,
         visuals: ai.visuals,
+        guidelinePacks: ai.guidelinePacks,
+        trimesterChecklist: ai.trimesterChecklist,
+        provisional: ai.provisional,
       );
     } on FrappeException catch (e) {
       debugPrint('[NABA] AI failed — rule-based fallback: $e');
@@ -2361,12 +2362,12 @@ class _Step3AiRecoState extends State<_Step3AiReco>
 
     return NabaResponse(
       requestId: widget.visitId,
-      modelVersion: 'rule-based-fallback',
+      modelVersion: NabaModelVersion.ruleBasedFallback,
       generatedAt: DateTime.now().toIso8601String(),
       rationale: const NabaRationale(
         guidelineIds: ['WHO-ANC-2016', 'IMCI-2014', 'BN-NCD-2023'],
         sourceObservations: ['Programme context', 'Gestational age', 'Confirmed symptoms'],
-        modelVersion: 'rule-based-fallback',
+        modelVersion: NabaModelVersion.ruleBasedFallback,
         confidence: 0.7,
         humanReviewRequired: true,
       ),
@@ -2752,11 +2753,16 @@ class _Step3AiRecoState extends State<_Step3AiReco>
       // by local content, AI-cited pictures would no longer match it.
       citations: toggles.step3SummaryEnabled ? fetched.citations : const {},
       visuals: toggles.step3SummaryEnabled ? fetched.visuals : const {},
+      guidelinePacks: fetched.guidelinePacks,
+      // The checklist belongs to the AI summary, like its citations.
+      trimesterChecklist:
+          toggles.step3SummaryEnabled ? fetched.trimesterChecklist : null,
+      provisional: fetched.provisional,
     );
   }
 
   Future<void> _onAccepted(NabaResponse naba) async {
-    debugPrint('[_Step3AiRecoState] _onAccepted naba=${naba}');
+    debugPrint('[_Step3AiRecoState] _onAccepted naba=$naba');
     if (_accepted) return;
     setState(() => _accepted = true);
     if (!mounted) return;
@@ -3128,8 +3134,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
       .map((a) => a.assessmentType)
       .toList(growable: false);
 
-  bool _isNabaOffline(NabaResponse naba) =>
-      naba.modelVersion == 'rule-based-fallback';
+  bool _isNabaOffline(NabaResponse naba) => naba.isOffline;
 
   /// Offline / missing NABA reason → Step 2 [PwRiskFactors] labels.
   String _mobilePwRiskBody() => widget.pwRiskFactors
@@ -3224,7 +3229,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     final clinical = widget.referredReasons.isNotEmpty
         ? widget.referredReasons.join('\n')
         : null;
-    final isOffline = naba.modelVersion == 'rule-based-fallback';
+    final isOffline = naba.isOffline;
     if (isOffline) {
       return clinical ??
           naba.referralRecommendation?.reason ??
@@ -3301,7 +3306,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
           // ── Offline fallback notice — naba.modelVersion tags whether this
           // ── is a real AI response or the local rule-based substitute used
           // ── when the AI call couldn't be reached (see _fetchNaba).
-          if (naba.modelVersion == 'rule-based-fallback') ...[
+          if (naba.isOffline) ...[
             const _OfflineFallbackBanner(),
             const SizedBox(height: 12),
           ],
@@ -3837,7 +3842,7 @@ class _ReferralAlertCard extends StatelessWidget {
                     color: accent,
                   ),
                 ),
-                if (subtitle != null && subtitle.isNotEmpty) ...[
+                if (subtitle.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
                     subtitle,

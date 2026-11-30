@@ -548,6 +548,92 @@ Map<String, List<List<String>>> parseNabaCitations(Object? raw) {
   return Map.unmodifiable(out);
 }
 
+/// `modelVersion` values the app itself produces (the server sends its own).
+abstract final class NabaModelVersion {
+  /// Today's local rule-based care plan.
+  static const String ruleBasedFallback = 'rule-based-fallback';
+
+  /// A care plan composed on the device from the downloaded guideline packs.
+  static const String offlineGuideline = 'offline-guideline-v1';
+}
+
+/// Which guideline pack version produced a response (server `GuidelinePackRef`).
+class NabaGuidelinePackRef {
+  const NabaGuidelinePackRef({
+    required this.programme,
+    required this.packVersion,
+    this.pointerCount = 0,
+    this.fullPointerCount = 0,
+    this.packHash,
+  });
+
+  final String programme;
+  final String packVersion;
+  final int pointerCount;
+  final int fullPointerCount;
+  final String? packHash;
+
+  /// Null when [raw] is not a map with a string programme and packVersion.
+  static NabaGuidelinePackRef? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final programme = raw['programme'];
+    final packVersion = raw['packVersion'];
+    if (programme is! String || packVersion is! String) return null;
+    final count = raw['pointerCount'];
+    final full = raw['fullPointerCount'];
+    final hash = raw['packHash'];
+    return NabaGuidelinePackRef(
+      programme: programme,
+      packVersion: packVersion,
+      pointerCount: count is int ? count : 0,
+      fullPointerCount: full is int ? full : 0,
+      packHash: hash is String ? hash : null,
+    );
+  }
+}
+
+/// The stage-specific counselling a visit was required to convey (server
+/// `TrimesterChecklist`).
+class NabaTrimesterChecklist {
+  const NabaTrimesterChecklist({
+    required this.gestationalWeeks,
+    required this.trimester,
+    this.pointerIds = const [],
+    this.backfilledCounselling = const [],
+    this.backfilledWhatsapp = const [],
+  });
+
+  final int gestationalWeeks;
+  final int trimester;
+  final List<String> pointerIds;
+  final List<String> backfilledCounselling;
+  final List<String> backfilledWhatsapp;
+
+  /// Null when [raw] is not a map with integer weeks and trimester.
+  static NabaTrimesterChecklist? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final weeks = raw['gestationalWeeks'];
+    final trimester = raw['trimester'];
+    if (weeks is! int || trimester is! int) return null;
+    List<String> ids(Object? v) =>
+        v is List ? List.unmodifiable(v.whereType<String>()) : const [];
+    return NabaTrimesterChecklist(
+      gestationalWeeks: weeks,
+      trimester: trimester,
+      pointerIds: ids(raw['pointerIds']),
+      backfilledCounselling: ids(raw['backfilledCounselling']),
+      backfilledWhatsapp: ids(raw['backfilledWhatsapp']),
+    );
+  }
+}
+
+List<NabaGuidelinePackRef> parseNabaGuidelinePacks(Object? raw) {
+  if (raw is! List) return const [];
+  return List.unmodifiable([
+    for (final item in raw) ?NabaGuidelinePackRef.tryParse(item),
+  ]);
+}
+
 class NabaResponse {
   const NabaResponse({
     required this.requestId,
@@ -568,6 +654,9 @@ class NabaResponse {
     this.contextTruncated = false,
     this.citations = const {},
     this.visuals = const {},
+    this.guidelinePacks = const [],
+    this.trimesterChecklist,
+    this.provisional = false,
   });
 
   final String requestId;
@@ -594,6 +683,23 @@ class NabaResponse {
   /// Guideline images keyed by pointer id — only cited pointers that have
   /// images. Empty when absent (rule-based fallback, older servers).
   final Map<String, NabaGuidelineVisual> visuals;
+
+  /// The guideline pack versions the response was grounded in. Empty for the
+  /// rule-based fallback and older servers.
+  final List<NabaGuidelinePackRef> guidelinePacks;
+
+  /// The stage-specific counselling the visit had to convey; null when the
+  /// visit has none or its stage is unknown.
+  final NabaTrimesterChecklist? trimesterChecklist;
+
+  /// True for a response composed on the device that a server pass may later
+  /// replace. Never sent by today's server.
+  final bool provisional;
+
+  /// True for any response produced on the device rather than by the server.
+  bool get isOffline =>
+      modelVersion == NabaModelVersion.ruleBasedFallback ||
+      modelVersion == NabaModelVersion.offlineGuideline;
 
   factory NabaResponse.fromJson(Map<String, dynamic> j) => NabaResponse(
         requestId: j['requestId'] as String? ?? '',
@@ -626,5 +732,9 @@ class NabaResponse {
         contextTruncated: j['contextTruncated'] as bool? ?? false,
         citations: parseNabaCitations(j['citations']),
         visuals: parseNabaVisuals(j['visuals']),
+        guidelinePacks: parseNabaGuidelinePacks(j['guidelinePacks']),
+        trimesterChecklist:
+            NabaTrimesterChecklist.tryParse(j['trimesterChecklist']),
+        provisional: j['provisional'] == true,
       );
 }
