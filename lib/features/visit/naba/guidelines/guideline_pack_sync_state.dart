@@ -30,7 +30,8 @@ class GuidelinePackSyncSnapshot {
 
 /// Persists [GuidelinePackSyncSnapshot] in `sync_meta` (so a different-SK
 /// wipe clears it with everything else), one row per value, reusing the
-/// columns: `lastSyncTime` holds the timestamp, `cursor` the failure count.
+/// columns: `lastSyncTime` holds the timestamp, `cursor` the failure count
+/// (or, for the offline switch row, 1 or 0).
 ///
 /// A device clock that jumps cannot lock refresh out: a stamp beyond its
 /// legitimate horizon (last valid in the future, a backoff or Retry-After
@@ -44,6 +45,9 @@ class GuidelinePackSyncState {
   static const String _backoffEntity = 'guidelinePacks.backoff';
   static const String _retryAfterEntity = 'guidelinePacks.retryAfter';
   static const String _attemptEntity = 'guidelinePacks.attempt';
+
+  /// The server's offline switch, kept in `cursor` as 1 (on) or 0 (off).
+  static const String _offlineEnabledEntity = 'guidelinePacks.offlineEnabled';
 
   /// The saved state as of [now], with impossible stamps dropped and a crashed
   /// attempt counted as a failure (both written back).
@@ -88,6 +92,18 @@ class GuidelinePackSyncState {
       failures: failures,
     );
   }
+
+  /// The server's switch for offline care plans from the last valid response.
+  /// On when never synced, so a fresh device behaves as before.
+  Future<bool> offlineEnabled() async =>
+      (await _meta.read(_offlineEnabledEntity))?.cursor != 0;
+
+  /// Stores the server's switch. Called as soon as a response envelope
+  /// parses, before its schema or packs are judged, so a rejected response
+  /// still delivers it. Never called when the field is absent.
+  Future<void> saveOfflineEnabled(bool enabled) => _meta.upsert(
+    SyncMetaRow(entity: _offlineEnabledEntity, cursor: enabled ? 1 : 0),
+  );
 
   /// Marks a request as in flight. If it is not cleared by a recorded result
   /// (a crash, or any unexpected exception that escapes the service), the

@@ -1,5 +1,6 @@
 import '../../../../core/api/endpoints.dart';
 import '../../../../core/api/frappe_client.dart';
+import '../../../../core/debug/console_log.dart';
 import 'guideline_pack_limits.dart';
 
 /// The response of `get_guideline_packs`, shape-checked at the top level only.
@@ -10,11 +11,17 @@ class GuidelinePackDownload {
     required this.schemaVersion,
     required this.packs,
     required this.unavailable,
+    this.offlineEnabled,
   });
 
   final int schemaVersion;
   final List<Map<String, dynamic>> packs;
   final List<String> unavailable;
+
+  /// The server's switch for offline care plans: null when the field is
+  /// absent (keep the stored value), the value when it is a bool, and false
+  /// when it is present but not a bool (the safe state: the template).
+  final bool? offlineEnabled;
 }
 
 abstract interface class GuidelinePackRemoteSource {
@@ -54,6 +61,15 @@ class FrappeGuidelinePackRemoteSource implements GuidelinePackRemoteSource {
       schemaVersion: schemaVersion,
       packs: packs.cast<Map<String, dynamic>>(),
       unavailable: unavailable.cast<String>(),
+      offlineEnabled: _offlineEnabled(message),
     );
+  }
+
+  static bool? _offlineEnabled(Map<String, dynamic> message) {
+    if (!message.containsKey('offlineEnabled')) return null;
+    final raw = message['offlineEnabled'];
+    if (raw is bool) return raw;
+    ConsoleLog.warn('[GuidelinePacks] offlineEnabled: notBool, treated as off');
+    return false;
   }
 }

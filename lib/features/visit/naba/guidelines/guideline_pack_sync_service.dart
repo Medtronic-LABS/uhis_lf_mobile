@@ -117,6 +117,12 @@ class GuidelinePackSyncService {
           .take(GuidelinePackLimits.maxKnownHashes);
       await _state.markAttempt(_now());
       final download = await _remote.fetch(knownHashes: hashes);
+      // The switch travels with the envelope: store it before the schema or
+      // the packs are judged and before any pack is written, so a rejected
+      // response still delivers it and a crash cannot leave new packs with a
+      // stale switch.
+      final switchValue = download.offlineEnabled;
+      if (switchValue != null) await _state.saveOfflineEnabled(switchValue);
       if (download.schemaVersion > GuidelineEngine.supportedSchemaVersion) {
         throw GuidelinePackSchemaException(download.schemaVersion);
       }

@@ -491,11 +491,13 @@ class _UhisNextAppState extends State<UhisNextApp>
   late final AssessmentDraftDao _draftDao = AssessmentDraftDao(widget.appDb);
   late final AiResponseCacheDao _aiCacheDao = AiResponseCacheDao(widget.appDb);
   late final GuidelinePackDao _guidelinePackDao = GuidelinePackDao(widget.appDb);
+  late final GuidelinePackSyncState _guidelinePackState =
+      GuidelinePackSyncState(_syncMetaDao);
   late final GuidelinePackSyncService _guidelinePackSync =
       GuidelinePackSyncService(
     remote: FrappeGuidelinePackRemoteSource(_spiceNextAiClient),
     dao: _guidelinePackDao,
-    state: GuidelinePackSyncState(_syncMetaDao),
+    state: _guidelinePackState,
   );
   late final UserHierarchyService _userHierarchy = UserHierarchyService(
     widget.api,
@@ -783,6 +785,7 @@ class _UhisNextAppState extends State<UhisNextApp>
           return NabaPlanSource(
             online: naba.generate,
             offline: offline.generate,
+            serverOfflineEnabled: _guidelinePackState.offlineEnabled,
           );
         }),
         // AI Card Extraction — Gemini-vision date read for scanned EPI cards

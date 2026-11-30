@@ -4027,18 +4027,6 @@
   {
    "labs": [
     {
-     "name": "fbs glucose",
-     "unit": "mmol/L",
-     "value": "5.5"
-    }
-   ],
-   "line": "আজকের পরিমাপ: রক্তে শর্করা 5.5 mmol/L",
-   "name": "lab_name_fbs_glucose",
-   "vitals": null
-  },
-  {
-   "labs": [
-    {
      "name": "Glucose FBS",
      "unit": "mmol/L",
      "value": "5.5"

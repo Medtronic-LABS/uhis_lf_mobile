@@ -33,10 +33,12 @@ GuidelinePackDownload download(
   List<Map<String, dynamic>> packs, {
   int schemaVersion = 1,
   List<String> unavailable = const [],
+  bool? offlineEnabled,
 }) => GuidelinePackDownload(
   schemaVersion: schemaVersion,
   packs: packs,
   unavailable: unavailable,
+  offlineEnabled: offlineEnabled,
 );
 
 /// Scripted remote source: returns or throws the next queued outcome, records

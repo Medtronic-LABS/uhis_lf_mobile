@@ -64,4 +64,40 @@ void main() {
       );
     });
   }
+
+  group('offlineEnabled', () {
+    Future<bool?> parse(Object? value, {bool present = true}) async {
+      final (client, _) = scriptedFrappeClient([
+        (_) async => jsonResponseBody({
+          'message': {
+            'schemaVersion': 1,
+            'packs': [],
+            'unavailable': [],
+            if (present) 'offlineEnabled': value,
+          },
+        }),
+      ]);
+      final r = await FrappeGuidelinePackRemoteSource(
+        client,
+      ).fetch(knownHashes: const []);
+      return r.offlineEnabled;
+    }
+
+    test('true and false are read as sent', () async {
+      expect(await parse(true), isTrue);
+      expect(await parse(false), isFalse);
+    });
+
+    test('absent means "no change" (null), not on', () async {
+      expect(await parse(null, present: false), isNull);
+    });
+
+    test('present but not a bool means off', () async {
+      expect(await parse(0), isFalse);
+      expect(await parse('0'), isFalse);
+      expect(await parse('false'), isFalse);
+      expect(await parse('true'), isFalse);
+      expect(await parse(null), isFalse);
+    });
+  });
 }

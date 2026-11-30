@@ -33,6 +33,7 @@ void main() {
     Object? online, // NabaResponse or exception
     NabaResponse? offline,
     bool enabled = true,
+    Future<bool> Function()? server,
   }) => NabaPlanSource(
     online: (_) async {
       onlineCalls++;
@@ -44,6 +45,7 @@ void main() {
       return offline;
     },
     offlineEnabled: enabled,
+    serverOfflineEnabled: server,
   );
 
   final online = _naba('naba-spice-next-ai-1');
@@ -158,6 +160,78 @@ void main() {
         },
         offlineEnabled: true,
       ).resolve(_req, allToggleOff: true);
+      expect(plan.origin, NabaPlanOrigin.none);
+    });
+  });
+
+  group('server offline switch', () {
+    test('off: a Frappe failure gives none', () async {
+      final plan = await source(
+        online: frappeDown,
+        offline: offline,
+        server: () async => false,
+      ).resolve(_req, allToggleOff: false);
+      expect(plan.origin, NabaPlanOrigin.none);
+      expect(offlineCalls, 0);
+    });
+
+    test('off: all toggles off gives none, no network', () async {
+      final plan = await source(
+        online: online,
+        offline: offline,
+        server: () async => false,
+      ).resolve(_req, allToggleOff: true);
+      expect(plan.origin, NabaPlanOrigin.none);
+      expect(onlineCalls, 0);
+      expect(offlineCalls, 0);
+    });
+
+    test('on: offline as before', () async {
+      final plan = await source(
+        online: frappeDown,
+        offline: offline,
+        server: () async => true,
+      ).resolve(_req, allToggleOff: false);
+      expect(plan.origin, NabaPlanOrigin.offline);
+    });
+
+    test('no reader given (never synced): on', () async {
+      final plan = await source(
+        online: frappeDown,
+        offline: offline,
+      ).resolve(_req, allToggleOff: false);
+      expect(plan.origin, NabaPlanOrigin.offline);
+    });
+
+    test('both the build flag and the server value must be on', () async {
+      final plan = await source(
+        online: frappeDown,
+        offline: offline,
+        enabled: false,
+        server: () async => true,
+      ).resolve(_req, allToggleOff: false);
+      expect(plan.origin, NabaPlanOrigin.none);
+    });
+
+    test('the server value is not read when the build flag is off', () async {
+      var reads = 0;
+      await source(
+        online: frappeDown,
+        enabled: false,
+        server: () async {
+          reads++;
+          return true;
+        },
+      ).resolve(_req, allToggleOff: false);
+      expect(reads, 0);
+    });
+
+    test('a reader that throws degrades to none', () async {
+      final plan = await source(
+        online: frappeDown,
+        offline: offline,
+        server: () async => throw StateError('db'),
+      ).resolve(_req, allToggleOff: false);
       expect(plan.origin, NabaPlanOrigin.none);
     });
   });

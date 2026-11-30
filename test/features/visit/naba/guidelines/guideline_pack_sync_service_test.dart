@@ -30,6 +30,29 @@ class _CountingDao extends GuidelinePackDao {
   }
 }
 
+/// Records when packs are written, to order them against the switch write.
+class _OrderDao extends GuidelinePackDao {
+  _OrderDao(super.db, this.order);
+  final List<String> order;
+
+  @override
+  Future<void> upsertAll(List<GuidelinePackRow> rows) {
+    order.add('packs');
+    return super.upsertAll(rows);
+  }
+}
+
+class _OrderState extends GuidelinePackSyncState {
+  _OrderState(super.meta, this.order);
+  final List<String> order;
+
+  @override
+  Future<void> saveOfflineEnabled(bool enabled) {
+    order.add('switch');
+    return super.saveOfflineEnabled(enabled);
+  }
+}
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -882,6 +905,141 @@ void main() {
 
     expect(snapshot.lastValidAt, isNull);
     expect(snapshot.backoffUntil, isNull);
+  });
+
+  group('server offline switch', () {
+    GuidelinePackSyncState freshState() =>
+        GuidelinePackSyncState(SyncMetaDao(db));
+
+    test('never synced: on', () async {
+      expect(await freshState().offlineEnabled(), isTrue);
+    });
+
+    test('a valid response persists the value', () async {
+      await service(
+        FakeGuidelinePackRemoteSource([
+          download([ancWireEntry()], offlineEnabled: false),
+        ]),
+      ).refresh();
+      expect(await freshState().offlineEnabled(), isFalse);
+    });
+
+    test('it follows the latest valid response', () async {
+      final remote = FakeGuidelinePackRemoteSource([
+        download([ancWireEntry()], offlineEnabled: false),
+        download([], offlineEnabled: true),
+      ]);
+      final svc = service(remote);
+      await svc.refresh();
+      await svc.refresh(force: true);
+      expect(await freshState().offlineEnabled(), isTrue);
+    });
+
+    test('a failed request leaves the stored value alone', () async {
+      final remote = FakeGuidelinePackRemoteSource([
+        download([ancWireEntry()], offlineEnabled: false),
+        frappeError(FrappeErrorKind.network),
+      ]);
+      final svc = service(remote);
+      await svc.refresh();
+      await svc.refresh(force: true);
+      expect(await freshState().offlineEnabled(), isFalse);
+    });
+
+    test('absent after an explicit off stays off', () async {
+      final remote = FakeGuidelinePackRemoteSource([
+        download([ancWireEntry()], offlineEnabled: false),
+        download([]),
+      ]);
+      final svc = service(remote);
+      await svc.refresh();
+      await svc.refresh(force: true);
+      expect(await freshState().offlineEnabled(), isFalse);
+    });
+
+    test('absent when never stored stays on', () async {
+      await service(
+        FakeGuidelinePackRemoteSource([
+          download([ancWireEntry()]),
+        ]),
+      ).refresh();
+      expect(await freshState().offlineEnabled(), isTrue);
+    });
+
+    test('a too-new schema response still delivers the switch', () async {
+      await seed();
+      final remote = FakeGuidelinePackRemoteSource([
+        download([ancWireEntry()], schemaVersion: 2, offlineEnabled: false),
+      ]);
+      final svc = service(remote);
+
+      final result = await svc.refresh();
+
+      expect(result.requestError, GuidelinePackSyncError.schemaTooNew);
+      expect(await freshState().offlineEnabled(), isFalse);
+      await expectOldKept();
+      // The failure still backs off, as before.
+      expect((await svc.refresh()).skipped, isTrue);
+    });
+
+    test('rejected packs still deliver the switch', () async {
+      final bad = {...ancWireEntry(), 'pointers': 'nope'};
+      await service(
+        FakeGuidelinePackRemoteSource([
+          download([bad], offlineEnabled: false),
+        ]),
+      ).refresh();
+      expect(await freshState().offlineEnabled(), isFalse);
+    });
+
+    test('an unavailable pack still delivers the switch', () async {
+      await service(
+        FakeGuidelinePackRemoteSource([
+          download([], unavailable: ['ANC'], offlineEnabled: false),
+        ]),
+      ).refresh();
+      expect(await freshState().offlineEnabled(), isFalse);
+    });
+
+    test('the switch is stored before the packs are written', () async {
+      final order = <String>[];
+      final spy = _OrderDao(db, order);
+      final svc = GuidelinePackSyncService(
+        remote: FakeGuidelinePackRemoteSource([
+          download([ancWireEntry()], offlineEnabled: false),
+        ]),
+        dao: spy,
+        state: _OrderState(SyncMetaDao(db), order),
+        now: () => clock,
+        loginRetryDelay: Duration.zero,
+      );
+      await svc.refresh();
+      expect(order.indexOf('switch'), isNonNegative);
+      expect(order.indexOf('switch'), lessThan(order.indexOf('packs')));
+    });
+
+    test('it survives a restart', () async {
+      await service(
+        FakeGuidelinePackRemoteSource([
+          download([ancWireEntry()], offlineEnabled: false),
+        ]),
+      ).refresh();
+      // A brand-new state object over the same database.
+      expect(
+        await GuidelinePackSyncState(SyncMetaDao(db)).offlineEnabled(),
+        isFalse,
+      );
+    });
+
+    test('a different-SK wipe clears it back to on', () async {
+      await service(
+        FakeGuidelinePackRemoteSource([
+          download([ancWireEntry()], offlineEnabled: false),
+        ]),
+      ).refresh();
+      await db.wipeAllData();
+      expect(await freshState().offlineEnabled(), isTrue);
+    });
   });
 
   test('login refresh forces and retries once after a failure', () async {
