@@ -1,0 +1,608 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:uhis_next/core/clinical/anc_conditions.dart';
+import 'package:uhis_next/core/clinical/guidelines/guideline_engine.dart';
+import 'package:uhis_next/core/clinical/guidelines/guideline_models.dart';
+import 'package:uhis_next/core/constants/app_strings.dart';
+import 'package:uhis_next/core/i18n/app_locale.dart';
+import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_repository.dart';
+import 'package:uhis_next/features/visit/naba/naba_models.dart';
+import 'package:uhis_next/features/visit/naba/offline/anc_offline_naba_composer.dart';
+import 'package:uhis_next/features/visit/naba/offline/anc_pointer_selector.dart';
+import 'package:uhis_next/features/visit/naba/offline/offline_naba_service.dart';
+
+class _FakePacks implements GuidelinePackRepository {
+  _FakePacks(this.packs);
+  final Map<String, GuidelinePack> packs;
+
+  @override
+  Future<GuidelinePack?> packFor(String programme) async => packs[programme];
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadTranslations);
+  final golden =
+      jsonDecode(
+            File(
+              'test/fixtures/naba/offline_golden_v1.json',
+            ).readAsStringSync(),
+          )
+          as Map<String, dynamic>;
+  final packJson = {
+    ...(golden['pack'] as Map<String, dynamic>),
+    'scopes': golden['scopes'],
+  };
+  final pack = GuidelinePack.fromJson(packJson);
+  final fixedNow = DateTime.utc(2026, 12, 1, 8);
+  late List<String> logs;
+  final savedLanguage = AppLocale.current;
+
+  setUp(() => logs = []);
+  tearDown(() => AppLocale.current = savedLanguage);
+
+  OfflineNabaService serviceFor(
+    GuidelinePack? p, {
+    Map<String, GuidelinePack>? packs,
+  }) => OfflineNabaService(
+    _FakePacks(packs ?? {'ANC': ?p}),
+    const [AncPointerSelector()],
+    AncOfflineNabaComposer(now: () => fixedNow),
+    log: logs.add,
+  );
+
+  NabaRequest req({
+    int? weeks = 20,
+    List<String> programmes = const ['ANC'],
+    List<String> reasons = const [],
+    Map<String, dynamic> inputs = const {},
+    String language = 'bn',
+    bool referred = false,
+    String? referralReason,
+    NabaVitalSnapshot? vitals,
+    List<NabaLabResult> labs = const [],
+    List<NabaReferralAssessment> extra = const [],
+  }) => NabaRequest(
+    requestId: 'visit-1',
+    patientId: 'patient-secret-id',
+    appLanguage: language,
+    gestationalWeeks: weeks,
+    activeProgrammes: programmes,
+    referredReasons: reasons,
+    isReferred: referred,
+    referralReason: referralReason,
+    currentVitals: vitals,
+    labResults: labs,
+    assessments: [
+      if (programmes.contains('ANC'))
+        NabaReferralAssessment(assessmentType: 'ANC', referralInputs: inputs),
+      ...extra,
+    ],
+  );
+
+  Future<NabaResponse> generate(NabaRequest r, {GuidelinePack? with_}) async =>
+      (await serviceFor(with_ ?? pack).generate(r))!;
+
+  List<String> whatsappLines(NabaResponse n) => [
+    for (final l in (n.whatsappSummary ?? '').split('\n'))
+      if (l.trim().isNotEmpty) l.trim(),
+  ];
+
+  group('service', () {
+    test('null when no pack is stored', () async {
+      expect(await serviceFor(null).generate(req()), isNull);
+    });
+
+    test('null for a programme with no selector', () async {
+      expect(
+        await serviceFor(pack).generate(req(programmes: const ['NCD'])),
+        isNull,
+      );
+    });
+
+    test('null for PWPROFILE when the pack carries no scope data', () async {
+      final noScopes = GuidelinePack.fromJson({...packJson, 'scopes': {}});
+      final r = await serviceFor(
+        noScopes,
+      ).generate(req(programmes: const ['PWPROFILE']));
+      expect(r, isNull, reason: 'a missing scope must not mean the whole pack');
+      expect(logs.join(), contains('ANC'));
+    });
+
+    test(
+      'PWPROFILE only, with scope data, grounds in the scoped ids',
+      () async {
+        final n = await generate(
+          req(programmes: const ['PWPROFILE'], weeks: 10),
+        );
+        expect(n.trimesterChecklist, isNull);
+        expect(n.rationale.guidelineIds, ['ANC-3.3', 'ANC-3.5', 'ANC-3.6']);
+        expect(n.guidelinePacks.single.pointerCount, 3);
+        expect(n.guidelinePacks.single.fullPointerCount, 66);
+      },
+    );
+
+    test('missing ids are logged with programme and ids only', () async {
+      final trimmed = GuidelinePack(
+        programme: pack.programme,
+        packVersion: pack.packVersion,
+        packHash: pack.packHash,
+        source: pack.source,
+        pointers: [
+          for (final p in pack.pointers)
+            if (p.id != 'ANC-7.9') p,
+        ],
+        scopes: pack.scopes,
+      );
+      await generate(
+        req(reasons: const [AncConditions.dangerSigns]),
+        with_: trimmed,
+      );
+      final line = logs.singleWhere((l) => l.contains('ANC-7.9'));
+      expect(line, contains('ANC'));
+      expect(logs.join(), isNot(contains('patient-secret-id')));
+      expect(logs.join(), isNot(contains('visit-1')));
+    });
+
+    test(
+      'scope ids absent from the pack are logged before the scope applies',
+      () async {
+        final noThreeSix = GuidelinePack(
+          programme: pack.programme,
+          packVersion: pack.packVersion,
+          packHash: pack.packHash,
+          source: pack.source,
+          pointers: [
+            for (final p in pack.pointers)
+              if (p.id != 'ANC-3.6') p,
+          ],
+          scopes: pack.scopes,
+        );
+        await generate(req(programmes: const ['PWPROFILE']), with_: noThreeSix);
+        expect(logs.join(), contains('ANC-3.6'));
+      },
+    );
+  });
+
+  group('response stamp', () {
+    test(
+      'offline version, provisional, empty visuals, review required',
+      () async {
+        final n = await generate(req());
+        expect(n.modelVersion, NabaModelVersion.offlineGuideline);
+        expect(n.isOffline, isTrue);
+        expect(n.provisional, isTrue);
+        expect(n.visuals, isEmpty);
+        expect(n.rationale.modelVersion, NabaModelVersion.offlineGuideline);
+        expect(n.rationale.humanReviewRequired, isTrue);
+        expect(n.rationale.confidence, 0.7);
+        expect(n.requestId, 'visit-1');
+        expect(n.generatedAt, fixedNow.toIso8601String());
+        expect(n.clinicalFindings, isEmpty);
+        expect(n.familyCounselling, isEmpty);
+        expect(n.medicationAdvice, isEmpty);
+        expect(n.doctorHandover, isNull);
+      },
+    );
+
+    test('guidelinePacks come from packSummary of the visit pack', () async {
+      final n = await generate(req(weeks: 10));
+      final expected = GuidelineEngine.packSummary([
+        pack.forGestation(10),
+      ]).single;
+      final ref = n.guidelinePacks.single;
+      expect(ref.programme, expected['programme']);
+      expect(ref.packVersion, expected['packVersion']);
+      expect(ref.packHash, expected['packHash']);
+      expect(ref.pointerCount, expected['pointerCount']);
+      expect(ref.fullPointerCount, expected['fullPointerCount']);
+    });
+
+    test('trimesterChecklist for a known stage, null when unknown', () async {
+      final n = await generate(req(weeks: 20));
+      expect(n.trimesterChecklist!.trimester, 2);
+      expect(n.trimesterChecklist!.gestationalWeeks, 20);
+      expect(n.trimesterChecklist!.pointerIds.first, 'ANC-2.7');
+      expect(n.trimesterChecklist!.backfilledCounselling, isEmpty);
+      expect((await generate(req(weeks: null))).trimesterChecklist, isNull);
+    });
+
+    test('rationale lists every cited id once', () async {
+      final n = await generate(
+        req(
+          weeks: 24,
+          reasons: const [
+            AncConditions.dangerSigns,
+            AncConditions.severeAnaemia,
+          ],
+        ),
+      );
+      final cited = {
+        for (final rows in n.citations.values)
+          for (final row in rows) ...row,
+      };
+      expect(n.rationale.guidelineIds.toSet(), cited);
+      expect(
+        n.rationale.guidelineIds.toSet(),
+        hasLength(n.rationale.guidelineIds.length),
+      );
+    });
+  });
+
+  group('citation alignment', () {
+    NabaResponse? last;
+    Future<void> check(NabaRequest r) async {
+      final n = await generate(r);
+      last = n;
+      final c = n.citations;
+      expect(c['counselling']!.length, n.counselling.length);
+      expect(c['next_actions']!.length, n.nextActions.length);
+      expect(c['danger_signs']!.length, n.dangerSigns.length);
+      expect(c['follow_up']!.length, n.followUp.length);
+      expect(c['visit_summary']!.length, 1);
+      expect(c['whatsapp_summary']!.length, whatsappLines(n).length);
+      expect(
+        c['referral_recommendation']!.length,
+        n.referralRecommendation == null ? 0 : 1,
+      );
+    }
+
+    test('plain visit', () async => check(req()));
+    test('unknown stage', () async => check(req(weeks: null)));
+    test('week 38 with gaps, danger signs and referral', () async {
+      await check(
+        req(
+          weeks: 38,
+          referred: true,
+          reasons: const [
+            AncConditions.dangerSigns,
+            AncConditions.highBloodPressure,
+          ],
+          inputs: {
+            'dangerSignsExperienced28To40': ['Vaginal bleeding'],
+            'ancVisitNumber': 1,
+            'facilityIdentifiedForDelivery': 'homeDelivery',
+          },
+          vitals: const NabaVitalSnapshot(
+            bloodPressureSystolic: 150,
+            bloodPressureDiastolic: 95,
+            weight: 61.2,
+          ),
+        ),
+      );
+    });
+
+    test(
+      'cited lines carry their pointer id; generic lines carry none',
+      () async {
+        await check(req(weeks: 20));
+        final n = last!;
+        expect(n.citations['counselling']!.first, [
+          n.trimesterChecklist!.pointerIds.first,
+        ]);
+        expect(
+          n.citations['follow_up']!.single,
+          isEmpty,
+          reason: "today's follow-up copy cites nothing",
+        );
+        expect(n.citations['visit_summary']!.single, isEmpty);
+      },
+    );
+
+    test('measurements line is cited as empty', () async {
+      await check(req(vitals: const NabaVitalSnapshot(weight: 60)));
+      final n = last!;
+      final lines = whatsappLines(n);
+      final i = lines.indexWhere((l) => l.startsWith('আজকের পরিমাপ:'));
+      expect(i, isNonNegative);
+      expect(n.citations['whatsapp_summary']![i], isEmpty);
+    });
+  });
+
+  group('counselling language', () {
+    String line(GuidelinePointer p, bool bn) =>
+        GuidelineEngine.checklistLine(p, bn);
+
+    test(
+      'Bangla app: approved Bangla with English where none exists',
+      () async {
+        final n = await generate(req(weeks: 30, language: 'bn'));
+        final p25 = pack.byId('ANC-2.5')!;
+        final p55 = pack.byId('ANC-5.5')!;
+        expect(n.counselling, contains(line(p25, true)));
+        expect(n.counselling, contains(line(p55, true)));
+        expect(line(p55, true), contains(p55.text), reason: 'no bn: English');
+      },
+    );
+
+    test('English app: the English text', () async {
+      final n = await generate(req(weeks: 30, language: 'en'));
+      expect(n.counselling, contains(line(pack.byId('ANC-2.5')!, false)));
+      expect(n.counselling, isNot(contains(line(pack.byId('ANC-2.5')!, true))));
+    });
+  });
+
+  group('WhatsApp message', () {
+    test('is Bangla even when the app is English', () async {
+      AppLocale.current = AppLanguage.english;
+      final n = await generate(req(weeks: 20, language: 'en', referred: true));
+      final text = n.whatsappSummary!;
+      expect(text, contains('হ্যালো!'));
+      expect(text, isNot(contains('Hello!')));
+      expect(text, contains(pack.byId('ANC-5.3')!.bn!));
+      expect(text, isNot(contains(pack.byId('ANC-5.3')!.text)));
+      expect(text, contains('গর্ভাবস্থা (ANC)'));
+      expect(text, contains('উপজেলা স্বাস্থ্য কমপ্লেক্স'));
+      expect(text, contains('পরবর্তী প্রসবপূর্ব সেবা ভিজিট'));
+      expect(AppLocale.current, AppLanguage.english, reason: 'locale restored');
+    });
+
+    test('digits follow Bangla in the gestational line', () async {
+      AppLocale.current = AppLanguage.english;
+      final n = await generate(req(weeks: 20, language: 'en'));
+      expect(n.whatsappSummary, contains('২০'));
+    });
+
+    test('measurements line comes from vitals, labs and ANC inputs', () async {
+      final n = await generate(
+        req(
+          vitals: const NabaVitalSnapshot(weight: 58.4),
+          labs: const [
+            NabaLabResult(name: 'Hemoglobin', value: '11.8', unit: 'g/dL'),
+          ],
+          inputs: {'bloodPressureSystolic': 112, 'bloodPressureDiastolic': 72},
+        ),
+      );
+      expect(
+        n.whatsappSummary,
+        contains(
+          'আজকের পরিমাপ: রক্তচাপ 112/72 mmHg, ওজন 58.4 কেজি, হিমোগ্লোবিন 11.8 g/dL',
+        ),
+      );
+    });
+
+    test('no measurements, no measurements line', () async {
+      expect(
+        (await generate(req())).whatsappSummary,
+        isNot(contains('আজকের পরিমাপ')),
+      );
+    });
+
+    test('currentVitals wins over the ANC input', () async {
+      final n = await generate(
+        req(
+          vitals: const NabaVitalSnapshot(weight: 60),
+          inputs: {'weight': 99},
+        ),
+      );
+      expect(n.whatsappSummary, contains('ওজন 60.0 কেজি'));
+      expect(n.whatsappSummary, isNot(contains('99')));
+    });
+  });
+
+  group('family-facing WhatsApp sections', () {
+    String bnLine(String id) =>
+        GuidelineEngine.checklistLine(pack.byId(id)!, true);
+
+    test(
+      'registration-only: counselling keeps ANC-3, WhatsApp omits it',
+      () async {
+        final n = await generate(
+          req(programmes: const ['PWPROFILE'], weeks: 10),
+        );
+        for (final id in ['ANC-3.3', 'ANC-3.5', 'ANC-3.6']) {
+          expect(n.counselling, contains(bnLine(id)), reason: id);
+          expect(n.whatsappSummary, isNot(contains(bnLine(id))), reason: id);
+        }
+        expect(
+          n.citations['whatsapp_summary']!.every((r) => r.isEmpty),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'high BP: ANC-4.3 stays out of WhatsApp, 7.3 and 7.9 stay in',
+      () async {
+        final n = await generate(
+          req(reasons: const [AncConditions.highBloodPressure]),
+        );
+        expect(n.whatsappSummary, isNot(contains(bnLine('ANC-4.3'))));
+        expect(n.whatsappSummary, contains(bnLine('ANC-7.3')));
+        expect(n.whatsappSummary, contains(bnLine('ANC-7.9')));
+        expect(
+          n.dangerSigns,
+          contains(GuidelineEngine.pointerText(pack.byId('ANC-4.3')!, true)),
+          reason: "the SK's own list still has 4.3",
+        );
+      },
+    );
+
+    test(
+      'ANC-5 to ANC-8 findings go to the family; ANC-4 and ANC-3 do not',
+      () async {
+        final n = await generate(
+          req(
+            weeks: 24,
+            reasons: const [
+              AncConditions.abnormalFundalHeight,
+              AncConditions.severeAnaemia,
+            ],
+            inputs: {'facilityIdentifiedForDelivery': 'homeDelivery'},
+          ),
+        );
+        final text = n.whatsappSummary!;
+        expect(n.counselling, contains(bnLine('ANC-4.5')));
+        expect(text, isNot(contains(bnLine('ANC-4.5'))));
+        expect(n.counselling, contains(bnLine('ANC-6.3')));
+        expect(text, contains(bnLine('ANC-6.3')));
+      },
+    );
+
+    test('citations stay aligned per non-empty line', () async {
+      final n = await generate(
+        req(reasons: const [AncConditions.highBloodPressure], referred: true),
+      );
+      expect(n.citations['whatsapp_summary']!.length, whatsappLines(n).length);
+    });
+  });
+
+  group('week 35+', () {
+    test('all 21 checklist items are in counselling and WhatsApp', () async {
+      final n = await generate(req(weeks: 36));
+      final ids = n.trimesterChecklist!.pointerIds;
+      expect(ids, hasLength(21));
+      for (final id in ids) {
+        final p = pack.byId(id)!;
+        expect(
+          n.counselling,
+          contains(GuidelineEngine.checklistLine(p, true)),
+          reason: id,
+        );
+        expect(
+          n.whatsappSummary,
+          contains(GuidelineEngine.checklistLine(p, true)),
+          reason: id,
+        );
+      }
+    });
+  });
+
+  group('next actions', () {
+    test('the existing ANC copy is kept, in urgency order', () async {
+      final n = await generate(req(weeks: 38));
+      final texts = n.nextActions.map((a) => a.action).toList();
+      expect(texts, contains(VisitFlowStrings.ancActionNearTerm));
+      expect(texts, contains(VisitFlowStrings.ancAction1));
+      expect(texts, contains(VisitFlowStrings.ancAction4));
+      final rank = {'Now': 0, 'Today': 1, 'This week': 2};
+      final ranks = [for (final a in n.nextActions) rank[a.urgency]!];
+      expect([...ranks]..sort(), ranks);
+      expect([
+        for (var i = 0; i < n.nextActions.length; i++) i + 1,
+      ], n.nextActions.map((a) => a.priority).toList());
+      expect(n.nextActions.every((a) => a.programme == 'ANC'), isTrue);
+    });
+
+    test(
+      'pointer-backed actions use the pointer text in the app language',
+      () async {
+        final n = await generate(
+          req(
+            weeks: 20,
+            language: 'bn',
+            reasons: const [AncConditions.dangerSigns],
+          ),
+        );
+        final p = pack.byId('ANC-7.9')!;
+        final a = n.nextActions.firstWhere(
+          (a) => a.action == GuidelineEngine.pointerText(p, true),
+        );
+        expect(a.urgency, 'Now');
+        final idx = n.nextActions.indexOf(a);
+        expect(n.citations['next_actions']![idx], ['ANC-7.9']);
+      },
+    );
+
+    test('an uncited action still renders its trigger label', () async {
+      final n = await generate(req(weeks: 30, inputs: {'ttTdCompleted': 'no'}));
+      final label = VisitFlowStrings.reasonGapsInAntenatalCare;
+      final i = n.nextActions.indexWhere((a) => a.action == label);
+      expect(i, isNonNegative);
+      expect(n.nextActions[i].urgency, 'This week');
+      expect(n.citations['next_actions']![i], isEmpty);
+    });
+  });
+
+  group('other fields', () {
+    test('danger signs are the cited pointer text', () async {
+      final n = await generate(
+        req(
+          weeks: 24,
+          inputs: {
+            'dangerSignsExperienced13To27': ['Vaginal bleeding'],
+          },
+        ),
+      );
+      expect(n.dangerSigns, [
+        GuidelineEngine.pointerText(pack.byId('ANC-7.1')!, true),
+        GuidelineEngine.pointerText(pack.byId('ANC-7.9')!, true),
+      ]);
+      expect(n.citations['danger_signs'], [
+        ['ANC-7.1'],
+        ['ANC-7.9'],
+      ]);
+    });
+
+    test('follow-up is the existing ANC four-week copy', () async {
+      final n = await generate(req());
+      expect(n.followUp.single.activity, VisitFlowStrings.ancFollowUpActivity);
+      expect(
+        n.followUp.single.timeline,
+        VisitFlowStrings.followUpTimelineFourWeeks,
+      );
+      expect(n.followUp.single.programme, 'ANC');
+    });
+
+    test('visit summary is the ANC title and vitals summary', () async {
+      final n = await generate(req());
+      expect(n.visitSummary.title, VisitFlowStrings.summaryTitleAnc);
+      expect(n.visitSummary.summary, VisitFlowStrings.ancVitalsNoData);
+    });
+
+    test(
+      'referral verdict is Step 2 unchanged, plus the guideline id',
+      () async {
+        final n = await generate(
+          req(
+            referred: true,
+            referralReason: 'Danger signs present',
+            reasons: const [AncConditions.dangerSigns],
+          ),
+        );
+        final r = n.referralRecommendation!;
+        expect(r.required_, isTrue);
+        expect(r.reason, 'Danger signs present');
+        expect(r.guidelineId, 'ANC-7.9');
+        expect(
+          r.destination,
+          VisitFlowStrings.referralDestinationUpazilaHealthComplex,
+        );
+        expect(n.citations['referral_recommendation'], [
+          ['ANC-7.9'],
+        ]);
+      },
+    );
+
+    test(
+      'reason falls back to the joined reasons, then the generic text',
+      () async {
+        final a = await generate(
+          req(
+            referred: true,
+            reasons: const [
+              AncConditions.highBloodPressure,
+              AncConditions.mildFever,
+            ],
+          ),
+        );
+        expect(
+          a.referralRecommendation!.reason,
+          '${AncConditions.highBloodPressure}\n${AncConditions.mildFever}',
+        );
+        final b = await generate(req(referred: true));
+        expect(
+          b.referralRecommendation!.reason,
+          VisitFlowStrings.referralRecommendedFallback,
+        );
+      },
+    );
+
+    test('no referral, no recommendation', () async {
+      expect((await generate(req())).referralRecommendation, isNull);
+    });
+  });
+}

@@ -100,8 +100,7 @@ class AncPointerSelector implements ProgrammePointerSelector {
     final scope = resolved[programme];
     // The pack this visit is grounded in (server parity): narrowed by the
     // tag's scope, then by stage.
-    final visitPack = (scope == null ? pack : pack.scopedTo(scope))
-        .forGestation(weeks);
+    final visitPack = GuidelineEngine.forVisit(pack, scope, weeks);
 
     final inputs = _ancInputs(req);
     final reasons = req.referredReasons.toSet();

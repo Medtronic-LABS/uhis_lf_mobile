@@ -288,4 +288,31 @@ void main() {
     expect(out['scopes'], golden['scopes']);
     expect(GuidelinePack.fromJson(out).toJson(), out);
   });
+
+  group('engine helpers for the offline service', () {
+    test('programmeOf and isScopedTag normalise like resolve', () {
+      expect(GuidelineEngine.programmeOf('Pw-Profile'), 'ANC');
+      expect(GuidelineEngine.programmeOf('epi'), 'IMMUNIZATION');
+      expect(GuidelineEngine.programmeOf('nope'), isNull);
+      expect(GuidelineEngine.isScopedTag('pw_profile'), isTrue);
+      expect(GuidelineEngine.isScopedTag('ANC'), isFalse);
+    });
+
+    test('forVisit narrows by scope then by stage', () {
+      expect(GuidelineEngine.forVisit(pack, null, null).pointers, hasLength(66));
+      expect(
+        GuidelineEngine.forVisit(pack, pack.scopes['PWPROFILE'], 20).pointers,
+        hasLength(3),
+      );
+      expect(GuidelineEngine.forVisit(pack, null, 10).pointers, hasLength(48));
+    });
+
+    test('pointerText prefers approved Bangla, else English', () {
+      final withBn = pack.byId('ANC-2.5')!;
+      final withoutBn = pack.byId('ANC-5.5')!;
+      expect(GuidelineEngine.pointerText(withBn, true), withBn.bn);
+      expect(GuidelineEngine.pointerText(withBn, false), withBn.text);
+      expect(GuidelineEngine.pointerText(withoutBn, true), withoutBn.text);
+    });
+  });
 }

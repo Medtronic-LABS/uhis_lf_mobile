@@ -66,6 +66,7 @@ import 'naba/naba_models.dart';
 import 'naba/prior_visit_mapper.dart';
 import 'naba/naba_repository.dart';
 import 'naba/guideline_visual_selector.dart';
+import 'naba/offline/anc_visit_summary.dart';
 import 'naba/widgets/guideline_visual_strip.dart';
 import 'pathway/pathway_engine.dart';
 import '../dashboard/mission_dashboard_repository.dart';
@@ -2131,26 +2132,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     _loadedLabs = labs;
   }
 
-  String _ancVitalsSummary() {
-    final v = _loadedVitals;
-    if (v == null) {
-      return VisitFlowStrings.ancVitalsNoData;
-    }
-    final bpPart = (v.bloodPressureSystolic != null && v.bloodPressureDiastolic != null)
-        ? VisitFlowStrings.bpPartFor(v.bloodPressureSystolic!, v.bloodPressureDiastolic!)
-        : VisitFlowStrings.bpAssessedFallback;
-    final wtPart = v.weight != null ? VisitFlowStrings.weightPartFor(v.weight!.toStringAsFixed(1)) : '';
-    final hb = _loadedLabs.firstWhere(
-      (l) => l.name == 'Hemoglobin',
-      orElse: () => const NabaLabResult(name: '', value: '', unit: ''),
-    );
-    final hbPart = hb.name.isNotEmpty
-        ? VisitFlowStrings.hbPartFor(hb.value, hb.abnormal)
-        : '';
-    final bpHigh = v.bloodPressureSystolic != null && v.bloodPressureSystolic! >= 140;
-    final status = bpHigh ? VisitFlowStrings.ancStatusHigh : VisitFlowStrings.ancStatusNormal;
-    return '$bpPart$wtPart$hbPart. $status';
-  }
+  String _ancVitalsSummary() => ancVitalsSummary(_loadedVitals, _loadedLabs);
 
   String _ncdVitalsSummary() {
     final v = _loadedVitals;
