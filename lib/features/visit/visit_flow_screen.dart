@@ -107,6 +107,7 @@ class VisitFlowScreen extends StatefulWidget {
     this.postpartumWeeks,
     this.origin,
     this.debugInitialStep,
+    this.debugConfirmedProgrammes,
   });
 
   final String visitId;
@@ -128,6 +129,11 @@ class VisitFlowScreen extends StatefulWidget {
   /// 1 and 2 (which require the full Provider chain of DAOs).
   @visibleForTesting
   final int? debugInitialStep;
+
+  /// Test-only hook: the programmes Steps 1-2 would have confirmed, so a
+  /// widget test that starts at Step 3 builds its NABA request for them.
+  @visibleForTesting
+  final Set<Programme>? debugConfirmedProgrammes;
 
   @override
   State<VisitFlowScreen> createState() => _VisitFlowState();
@@ -459,7 +465,8 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   String? _otherSymptoms;
 
   /// Programmes the SK confirmed in Step 2 — drives Step 3 form composition.
-  Set<Programme> _confirmedProgrammes = const <Programme>{};
+  late Set<Programme> _confirmedProgrammes =
+      widget.debugConfirmedProgrammes ?? const <Programme>{};
 
   /// Programmes the patient is already enrolled in, resolved once from Step
   /// 1's `PatientContext` (see `SymptomPickerScreen.onEnrolledProgrammesResolved`)
@@ -484,7 +491,8 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   Set<Programme> _step1LiveProgrammes = {};
 
   /// Set when Step 3 completes — handed to Step 4 for the recommendation card.
-  Programme _primaryProgramme = Programme.unknown;
+  late Programme _primaryProgramme =
+      widget.debugConfirmedProgrammes?.firstOrNull ?? Programme.unknown;
   bool _referralRecommended = false;
   List<String> _referredReasons = const [];
   List<String> _pwRiskFactors = const [];

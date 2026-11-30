@@ -21,6 +21,7 @@ import 'package:uhis_next/core/db/patient_dao.dart';
 import 'package:uhis_next/core/db/patient_programmes_dao.dart';
 import 'package:uhis_next/core/models/assessment_history_item.dart';
 import 'package:uhis_next/core/models/patient.dart';
+import 'package:uhis_next/core/models/programme.dart';
 import 'package:uhis_next/core/preferences/ai_feature_toggles_notifier.dart';
 import 'package:uhis_next/core/telemetry/telemetry_service.dart';
 import 'package:uhis_next/features/visit/assessment_repository.dart';
@@ -147,6 +148,7 @@ Future<GoRouter> pumpVisitFlowAtStep3(
   String patientId = 'p1',
   String? patientName = 'Test Patient',
   int? gestationalWeeks,
+  Set<Programme> confirmedProgrammes = const {},
 }) async {
   final router = GoRouter(
     initialLocation: '/flow',
@@ -158,6 +160,7 @@ Future<GoRouter> pumpVisitFlowAtStep3(
           patientId: patientId,
           patientName: patientName,
           gestationalWeeks: gestationalWeeks,
+          debugConfirmedProgrammes: confirmedProgrammes,
           debugInitialStep: 2,
         ),
       ),
