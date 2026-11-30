@@ -1,0 +1,174 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:uhis_next/core/api/frappe_client.dart';
+import 'package:uhis_next/features/visit/naba/naba_models.dart';
+import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
+
+NabaResponse _naba(String version) => NabaResponse(
+  requestId: 'v',
+  modelVersion: version,
+  generatedAt: 'now',
+  rationale: NabaRationale(
+    guidelineIds: const [],
+    sourceObservations: const [],
+    modelVersion: version,
+    confidence: 0.7,
+    humanReviewRequired: true,
+  ),
+  visitSummary: const NabaVisitSummary(title: 't', summary: 's'),
+);
+
+const _req = NabaRequest(requestId: 'v', patientId: 'p');
+
+void main() {
+  late int onlineCalls;
+  late int offlineCalls;
+
+  setUp(() {
+    onlineCalls = 0;
+    offlineCalls = 0;
+  });
+
+  NabaPlanSource source({
+    Object? online, // NabaResponse or exception
+    NabaResponse? offline,
+    bool enabled = true,
+  }) => NabaPlanSource(
+    online: (_) async {
+      onlineCalls++;
+      if (online is NabaResponse) return online;
+      throw online!;
+    },
+    offline: (_) async {
+      offlineCalls++;
+      return offline;
+    },
+    offlineEnabled: enabled,
+  );
+
+  final online = _naba('naba-spice-next-ai-1');
+  final offline = _naba(NabaModelVersion.offlineGuideline);
+  final frappeDown = const FrappeException(FrappeErrorKind.network, 'down');
+
+  test(
+    'online success is returned untouched; offline is not consulted',
+    () async {
+      final plan = await source(
+        online: online,
+        offline: offline,
+      ).resolve(_req, allToggleOff: false);
+      expect(plan.origin, NabaPlanOrigin.online);
+      expect(plan.response, same(online));
+      expect(offlineCalls, 0);
+    },
+  );
+
+  test('a Frappe failure with a pack gives the offline plan', () async {
+    final plan = await source(
+      online: frappeDown,
+      offline: offline,
+    ).resolve(_req, allToggleOff: false);
+    expect(plan.origin, NabaPlanOrigin.offline);
+    expect(plan.response, same(offline));
+    expect(onlineCalls, 1);
+  });
+
+  test('a Frappe failure without a pack gives none (rule-based)', () async {
+    final plan = await source(
+      online: frappeDown,
+    ).resolve(_req, allToggleOff: false);
+    expect(plan.origin, NabaPlanOrigin.none);
+    expect(plan.response, isNull);
+  });
+
+  test('every toggle off: the network is skipped, offline is used', () async {
+    final plan = await source(
+      online: online,
+      offline: offline,
+    ).resolve(_req, allToggleOff: true);
+    expect(onlineCalls, 0);
+    expect(plan.origin, NabaPlanOrigin.offline);
+  });
+
+  test('every toggle off without a pack gives none', () async {
+    final plan = await source(online: online).resolve(_req, allToggleOff: true);
+    expect(onlineCalls, 0);
+    expect(plan.origin, NabaPlanOrigin.none);
+  });
+
+  group('kill switch off behaves exactly as before', () {
+    test('Frappe failure: none, offline never asked', () async {
+      final plan = await source(
+        online: frappeDown,
+        offline: offline,
+        enabled: false,
+      ).resolve(_req, allToggleOff: false);
+      expect(plan.origin, NabaPlanOrigin.none);
+      expect(offlineCalls, 0);
+    });
+
+    test('all toggles off: none, no network, offline never asked', () async {
+      final plan = await source(
+        online: online,
+        offline: offline,
+        enabled: false,
+      ).resolve(_req, allToggleOff: true);
+      expect(plan.origin, NabaPlanOrigin.none);
+      expect(onlineCalls, 0);
+      expect(offlineCalls, 0);
+    });
+
+    test('online success is unchanged', () async {
+      final plan = await source(
+        online: online,
+        enabled: false,
+      ).resolve(_req, allToggleOff: false);
+      expect(plan.origin, NabaPlanOrigin.online);
+    });
+  });
+
+  group('an offline service that throws degrades to none', () {
+    NabaPlanSource throwing(Object error) => NabaPlanSource(
+      online: (_) async => throw frappeDown,
+      offline: (_) async => throw error,
+      offlineEnabled: true,
+    );
+
+    test('after a Frappe failure', () async {
+      final plan = await throwing(
+        StateError('bug'),
+      ).resolve(_req, allToggleOff: false);
+      expect(plan.origin, NabaPlanOrigin.none);
+      expect(plan.response, isNull);
+    });
+
+    test('with every toggle off', () async {
+      final plan = await throwing(
+        const FormatException('bad'),
+      ).resolve(_req, allToggleOff: true);
+      expect(plan.origin, NabaPlanOrigin.none);
+    });
+
+    test('a null-check bug in the composer is contained too', () async {
+      final plan = await NabaPlanSource(
+        online: (_) async => online,
+        offline: (_) async {
+          Object? missing;
+          return missing! as NabaResponse;
+        },
+        offlineEnabled: true,
+      ).resolve(_req, allToggleOff: true);
+      expect(plan.origin, NabaPlanOrigin.none);
+    });
+  });
+
+  test('errors other than FrappeException still propagate', () async {
+    await expectLater(
+      source(
+        online: StateError('bug'),
+        offline: offline,
+      ).resolve(_req, allToggleOff: false),
+      throwsStateError,
+    );
+  });
+}

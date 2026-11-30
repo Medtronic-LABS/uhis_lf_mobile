@@ -30,7 +30,6 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/locale_provider.dart';
-import '../../core/api/api_client.dart';
 import '../../core/api/scribe_api_service.dart';
 import '../../core/auth/user_hierarchy_service.dart';
 import '../../core/db/app_database.dart';
@@ -38,7 +37,6 @@ import '../../core/db/audio_sample_dao.dart';
 import '../../core/db/encounter_dao.dart';
 import '../../core/clinical/referral_evaluator.dart';
 import '../../core/config/app_config.dart';
-import '../../core/api/frappe_client.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/sync/sync_connectivity_service.dart';
 import '../../core/telemetry/share_telemetry.dart';
@@ -66,7 +64,10 @@ import 'naba/naba_models.dart';
 import 'naba/prior_visit_mapper.dart';
 import 'naba/naba_repository.dart';
 import 'naba/guideline_visual_selector.dart';
+import 'naba/naba_effective.dart';
+import 'naba/naba_plan_source.dart';
 import 'naba/offline/anc_visit_summary.dart';
+import 'naba/offline/offline_banner_suffix.dart';
 import 'naba/widgets/guideline_visual_strip.dart';
 import 'pathway/pathway_engine.dart';
 import '../dashboard/mission_dashboard_repository.dart';
@@ -1739,9 +1740,78 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     }
   }
 
+  /// The request sent to the AI service, and the one the offline plan is
+  /// composed from, so both sources see exactly the same visit.
+  NabaRequest _buildNabaRequest(
+    String visitUuid,
+    List<NabaPriorVisit> priorVisits,
+  ) {
+    final programmes = <String>[
+      for (final p in widget.confirmedProgrammes)
+        if (p != Programme.unknown) p.wireTag,
+    ];
+    // Vaccination-only used to leave confirmedProgrammes empty; also cover
+    // any path where primary/summary says EPI but the set was not re-seeded.
+    if ((widget.primaryProgramme == Programme.epi ||
+            widget.epiVisitSummary != null) &&
+        !programmes.contains(Programme.epi.wireTag)) {
+      programmes.add(Programme.epi.wireTag);
+    }
+
+    // Ensure CHILD_IMMUNIZATION assessment is present when we have an EPI
+    // summary (e.g. Step 3 rebuilt without re-running vaccination advance).
+    var assessments = widget.nabaReferralAssessments;
+    final epi = widget.epiVisitSummary;
+    if (epi != null &&
+        !assessments.any((a) => a.assessmentType == 'CHILD_IMMUNIZATION')) {
+      assessments = [
+        ...assessments,
+        NabaReferralAssessment(
+          assessmentType: 'CHILD_IMMUNIZATION',
+          referralInputs: epi.toNabaReferralInputs(),
+        ),
+      ];
+    }
+
+    final gestationalWeeks = resolveNabaGestationalWeeks(
+      visitGestationalWeeks: widget.gestationalWeeks,
+      lmpMs: widget.lmpMs,
+      assessments: assessments,
+    );
+    final isPregnant = resolveNabaIsPregnant(programmes);
+
+    return NabaRequest(
+      requestId: widget.visitId,
+      patientId: widget.patientId,
+      visitUuid: visitUuid,
+      // Same contract as briefing (symptom_picker_screen) and the assistant:
+      // drives the backend's output-language instruction.
+      appLanguage: AppLocale.isBangla ? 'bn' : 'en',
+      visitType: 'routine',
+      ageYears: widget.patientAge,
+      sex: widget.patientGender,
+      activeProgrammes: programmes,
+      gestationalWeeks: gestationalWeeks,
+      isPregnant: isPregnant ? true : null,
+      manuallySelectedSymptoms: widget.confirmedSymptoms.toList(),
+      currentVitals: _loadedVitals,
+      labResults: _loadedLabs,
+      // Oldest-first: the backend slices the TAIL of this list, so a
+      // newest-first list would deliver the three oldest visits instead.
+      priorVisits: priorVisits,
+      assessments: assessments,
+      // Same clinical copy the Step 3 referral card shows offline / as fallback.
+      isReferred: widget.referralRecommended,
+      referredReasons: widget.referredReasons,
+      referralReason: widget.referralRecommended
+          ? _offlineReferralReasonText()
+          : null,
+    );
+  }
+
   Future<NabaResponse> _fetchNabaInner() async {
     debugPrint('[_Step3AiRecoState] _fetchNaba');
-    final apiClient = context.read<ApiClient>(); // read before any await
+    final planSource = context.read<NabaPlanSource>(); // read before any await
     final toggles =
         context.read<AiFeatureTogglesNotifier>().toggles; // ditto
     final visitUuid =
@@ -1749,110 +1819,21 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     final assessmentRepo = context.read<AssessmentRepository>(); // ditto
     await _loadVitalsAndLabs();
     final priorVisits = await _loadPriorVisits(assessmentRepo);
-    if (!toggles.step3SummaryEnabled &&
+    final req = _buildNabaRequest(visitUuid, priorVisits);
+    // Every Step 3 AI surface off: no network call (saves the SK's data).
+    final allToggleOff = !toggles.step3SummaryEnabled &&
         !toggles.step3ReferralAlertEnabled &&
-        !toggles.step3WhatsAppEnabled) {
-      // Every Step 3 AI surface is off — skip the network call entirely
-      // (saves the SK's data) rather than fetch and discard the result.
-      return _ruleBasedNaba();
-    }
-    try {
-      final repo = NabaRepository(buildFrappeAiClient(
-        apiClient,
-        baseUrl: AppConfig.spiceNextAiApiBaseUrl,
-      ));
-      final programmes = <String>[
-        for (final p in widget.confirmedProgrammes)
-          if (p != Programme.unknown) p.wireTag,
-      ];
-      // Vaccination-only used to leave confirmedProgrammes empty; also cover
-      // any path where primary/summary says EPI but the set was not re-seeded.
-      if ((widget.primaryProgramme == Programme.epi ||
-              widget.epiVisitSummary != null) &&
-          !programmes.contains(Programme.epi.wireTag)) {
-        programmes.add(Programme.epi.wireTag);
-      }
-
-      // Ensure CHILD_IMMUNIZATION assessment is present when we have an EPI
-      // summary (e.g. Step 3 rebuilt without re-running vaccination advance).
-      var assessments = widget.nabaReferralAssessments;
-      final epi = widget.epiVisitSummary;
-      if (epi != null &&
-          !assessments.any((a) => a.assessmentType == 'CHILD_IMMUNIZATION')) {
-        assessments = [
-          ...assessments,
-          NabaReferralAssessment(
-            assessmentType: 'CHILD_IMMUNIZATION',
-            referralInputs: epi.toNabaReferralInputs(),
-          ),
-        ];
-      }
-
-      final gestationalWeeks = resolveNabaGestationalWeeks(
-        visitGestationalWeeks: widget.gestationalWeeks,
-        lmpMs: widget.lmpMs,
-        assessments: assessments,
-      );
-      final isPregnant = resolveNabaIsPregnant(programmes);
-
-      final req = NabaRequest(
-        requestId: widget.visitId,
-        patientId: widget.patientId,
-        visitUuid: visitUuid,
-        // Same contract as briefing (symptom_picker_screen) and the assistant:
-        // drives the backend's output-language instruction.
-        appLanguage: AppLocale.isBangla ? 'bn' : 'en',
-        visitType: 'routine',
-        ageYears: widget.patientAge,
-        sex: widget.patientGender,
-        activeProgrammes: programmes,
-        gestationalWeeks: gestationalWeeks,
-        isPregnant: isPregnant ? true : null,
-        manuallySelectedSymptoms: widget.confirmedSymptoms.toList(),
-        currentVitals: _loadedVitals,
-        labResults: _loadedLabs,
-        // Oldest-first: the backend slices the TAIL of this list, so a
-        // newest-first list would deliver the three oldest visits instead.
-        priorVisits: priorVisits,
-        assessments: assessments,
-        // Same clinical copy the Step 3 referral card shows offline / as fallback.
-        isReferred: widget.referralRecommended,
-        referredReasons: widget.referredReasons,
-        referralReason: widget.referralRecommended
-            ? _offlineReferralReasonText()
-            : null,
-      );
-      final ai = await repo.generate(req);
-      _gaSummaryFromAi = true;
-      // Backfill empty fields from rule-based fallback so the UI always
-      // has counselling and follow-up content even when AI data is sparse.
-      if (ai.counselling.isEmpty || ai.followUp.isEmpty) {
-        final fallback = _ruleBasedNaba();
-        return NabaResponse(
-          requestId: ai.requestId,
-          modelVersion: ai.modelVersion,
-          generatedAt: ai.generatedAt,
-          rationale: ai.rationale,
-          visitSummary: ai.visitSummary,
-          clinicalFindings: ai.clinicalFindings,
-          nextActions: ai.nextActions.isNotEmpty ? ai.nextActions : fallback.nextActions,
-          dangerSigns: ai.dangerSigns.isNotEmpty ? ai.dangerSigns : fallback.dangerSigns,
-          followUp: ai.followUp.isNotEmpty ? ai.followUp : fallback.followUp,
-          counselling: ai.counselling.isNotEmpty ? ai.counselling : fallback.counselling,
-          familyCounselling: ai.familyCounselling,
-          medicationAdvice: ai.medicationAdvice,
-          whatsappSummary: ai.whatsappSummary ?? fallback.whatsappSummary,
-          doctorHandover: ai.doctorHandover,
-          referralRecommendation: ai.referralRecommendation,
-          contextTruncated: ai.contextTruncated,
-          citations: ai.citations,
-          visuals: ai.visuals,
-          guidelinePacks: ai.guidelinePacks,
-          trimesterChecklist: ai.trimesterChecklist,
-          provisional: ai.provisional,
-        );
-      }
-      if (ai.whatsappSummary != null) return ai;
+        !toggles.step3WhatsAppEnabled;
+    final plan = await planSource.resolve(req, allToggleOff: allToggleOff);
+    final ai = plan.response;
+    if (ai == null) return _ruleBasedNaba();
+    // The offline guideline plan is complete; nothing to backfill.
+    if (plan.origin == NabaPlanOrigin.offline) return ai;
+    _gaSummaryFromAi = true;
+    // Backfill empty fields from rule-based fallback so the UI always
+    // has counselling and follow-up content even when AI data is sparse.
+    if (ai.counselling.isEmpty || ai.followUp.isEmpty) {
+      final fallback = _ruleBasedNaba();
       return NabaResponse(
         requestId: ai.requestId,
         modelVersion: ai.modelVersion,
@@ -1860,13 +1841,13 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         rationale: ai.rationale,
         visitSummary: ai.visitSummary,
         clinicalFindings: ai.clinicalFindings,
-        nextActions: ai.nextActions,
-        dangerSigns: ai.dangerSigns,
-        followUp: ai.followUp,
-        counselling: ai.counselling,
+        nextActions: ai.nextActions.isNotEmpty ? ai.nextActions : fallback.nextActions,
+        dangerSigns: ai.dangerSigns.isNotEmpty ? ai.dangerSigns : fallback.dangerSigns,
+        followUp: ai.followUp.isNotEmpty ? ai.followUp : fallback.followUp,
+        counselling: ai.counselling.isNotEmpty ? ai.counselling : fallback.counselling,
         familyCounselling: ai.familyCounselling,
         medicationAdvice: ai.medicationAdvice,
-        whatsappSummary: _ruleBasedWhatsAppMessage(),
+        whatsappSummary: ai.whatsappSummary ?? fallback.whatsappSummary,
         doctorHandover: ai.doctorHandover,
         referralRecommendation: ai.referralRecommendation,
         contextTruncated: ai.contextTruncated,
@@ -1876,10 +1857,31 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         trimesterChecklist: ai.trimesterChecklist,
         provisional: ai.provisional,
       );
-    } on FrappeException catch (e) {
-      debugPrint('[NABA] AI failed — rule-based fallback: $e');
-      return _ruleBasedNaba();
     }
+    if (ai.whatsappSummary != null) return ai;
+    return NabaResponse(
+      requestId: ai.requestId,
+      modelVersion: ai.modelVersion,
+      generatedAt: ai.generatedAt,
+      rationale: ai.rationale,
+      visitSummary: ai.visitSummary,
+      clinicalFindings: ai.clinicalFindings,
+      nextActions: ai.nextActions,
+      dangerSigns: ai.dangerSigns,
+      followUp: ai.followUp,
+      counselling: ai.counselling,
+      familyCounselling: ai.familyCounselling,
+      medicationAdvice: ai.medicationAdvice,
+      whatsappSummary: _ruleBasedWhatsAppMessage(),
+      doctorHandover: ai.doctorHandover,
+      referralRecommendation: ai.referralRecommendation,
+      contextTruncated: ai.contextTruncated,
+      citations: ai.citations,
+      visuals: ai.visuals,
+      guidelinePacks: ai.guidelinePacks,
+      trimesterChecklist: ai.trimesterChecklist,
+      provisional: ai.provisional,
+    );
   }
 
   /// The patient's earlier encounters, oldest-first, at most three.
@@ -2690,58 +2692,13 @@ class _Step3AiRecoState extends State<_Step3AiReco>
   /// Blends [fetched] (AI, or already rule-based if the AI call failed or
   /// was skipped) with a purely local [_ruleBasedNaba()] per Step 3 toggle,
   /// so a disabled sub-toggle substitutes local content for that specific
-  /// card even when the AI response already contains a value for it.
-  NabaResponse _effectiveNaba(NabaResponse fetched) {
-    final toggles = context.read<AiFeatureTogglesNotifier>().toggles;
-    if (toggles.step3SummaryEnabled &&
-        toggles.step3ReferralAlertEnabled &&
-        toggles.step3WhatsAppEnabled) {
-      return fetched;
-    }
-    final local = _ruleBasedNaba();
-    return NabaResponse(
-      requestId: fetched.requestId,
-      modelVersion: fetched.modelVersion,
-      generatedAt: fetched.generatedAt,
-      rationale: fetched.rationale,
-      visitSummary:
-          toggles.step3SummaryEnabled ? fetched.visitSummary : local.visitSummary,
-      clinicalFindings: toggles.step3SummaryEnabled
-          ? fetched.clinicalFindings
-          : local.clinicalFindings,
-      nextActions:
-          toggles.step3SummaryEnabled ? fetched.nextActions : local.nextActions,
-      dangerSigns:
-          toggles.step3ReferralAlertEnabled ? fetched.dangerSigns : local.dangerSigns,
-      followUp: toggles.step3SummaryEnabled ? fetched.followUp : local.followUp,
-      counselling:
-          toggles.step3SummaryEnabled ? fetched.counselling : local.counselling,
-      familyCounselling: toggles.step3SummaryEnabled
-          ? fetched.familyCounselling
-          : local.familyCounselling,
-      medicationAdvice: toggles.step3SummaryEnabled
-          ? fetched.medicationAdvice
-          : local.medicationAdvice,
-      whatsappSummary: toggles.step3WhatsAppEnabled
-          ? fetched.whatsappSummary
-          : local.whatsappSummary,
-      doctorHandover:
-          toggles.step3SummaryEnabled ? fetched.doctorHandover : local.doctorHandover,
-      referralRecommendation: toggles.step3ReferralAlertEnabled
-          ? fetched.referralRecommendation
-          : local.referralRecommendation,
-      contextTruncated: fetched.contextTruncated,
-      // Guideline pictures illustrate the AI summary; with that card replaced
-      // by local content, AI-cited pictures would no longer match it.
-      citations: toggles.step3SummaryEnabled ? fetched.citations : const {},
-      visuals: toggles.step3SummaryEnabled ? fetched.visuals : const {},
-      guidelinePacks: fetched.guidelinePacks,
-      // The checklist belongs to the AI summary, like its citations.
-      trimesterChecklist:
-          toggles.step3SummaryEnabled ? fetched.trimesterChecklist : null,
-      provisional: fetched.provisional,
-    );
-  }
+  /// card even when the AI response already contains a value for it. The
+  /// offline guideline plan is kept as is (see [effectiveNaba]).
+  NabaResponse _effectiveNaba(NabaResponse fetched) => effectiveNaba(
+        fetched,
+        context.read<AiFeatureTogglesNotifier>().toggles,
+        _ruleBasedNaba,
+      );
 
   Future<void> _onAccepted(NabaResponse naba) async {
     debugPrint('[_Step3AiRecoState] _onAccepted naba=$naba');
@@ -3289,7 +3246,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
           // ── is a real AI response or the local rule-based substitute used
           // ── when the AI call couldn't be reached (see _fetchNaba).
           if (naba.isOffline) ...[
-            const _OfflineFallbackBanner(),
+            _OfflineFallbackBanner(suffix: offlineBannerSuffix(naba)),
             const SizedBox(height: 12),
           ],
           // ── Household member strip ──────────────────────────────────
@@ -3687,7 +3644,10 @@ class _RmnchReferralFacilityPicker extends StatelessWidget {
 /// silently substituted the local rule-based recommendation — makes that
 /// substitution visible instead of letting it pass as a full AI response.
 class _OfflineFallbackBanner extends StatelessWidget {
-  const _OfflineFallbackBanner();
+  const _OfflineFallbackBanner({this.suffix});
+
+  /// Appended to the banner text (the offline plan's pack version).
+  final String? suffix;
 
   static const _amberBg = Color(0xFFFFFBEB);
   static const _amberBorder = Color(0xFFFDE68A);
@@ -3709,7 +3669,7 @@ class _OfflineFallbackBanner extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              ComposerStrings.offlineFallbackBannerText,
+              '${ComposerStrings.offlineFallbackBannerText}${suffix ?? ''}',
               style: const TextStyle(
                 fontSize: 13,
                 color: _amberText,

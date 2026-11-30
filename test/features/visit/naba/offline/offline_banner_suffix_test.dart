@@ -1,0 +1,50 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:uhis_next/features/visit/naba/naba_models.dart';
+import 'package:uhis_next/features/visit/naba/offline/offline_banner_suffix.dart';
+
+NabaResponse _naba(String version, {List<NabaGuidelinePackRef> packs = const []}) =>
+    NabaResponse(
+      requestId: 'v',
+      modelVersion: version,
+      generatedAt: 'n',
+      rationale: NabaRationale(
+        guidelineIds: const [],
+        sourceObservations: const [],
+        modelVersion: version,
+        confidence: 0.7,
+        humanReviewRequired: true,
+      ),
+      visitSummary: const NabaVisitSummary(title: 't', summary: 's'),
+      guidelinePacks: packs,
+    );
+
+void main() {
+  test('the offline guideline plan appends the pack version', () {
+    expect(
+      offlineBannerSuffix(_naba(
+        NabaModelVersion.offlineGuideline,
+        packs: const [NabaGuidelinePackRef(programme: 'ANC', packVersion: '2026.2')],
+      )),
+      ' · 2026.2',
+    );
+  });
+
+  test('no pack ref, no suffix', () {
+    expect(offlineBannerSuffix(_naba(NabaModelVersion.offlineGuideline)), isNull);
+  });
+
+  test('the legacy fallback banner is unchanged', () {
+    expect(
+      offlineBannerSuffix(_naba(
+        NabaModelVersion.ruleBasedFallback,
+        packs: const [NabaGuidelinePackRef(programme: 'ANC', packVersion: '2026.2')],
+      )),
+      isNull,
+    );
+  });
+
+  test('an online response has no suffix', () {
+    expect(offlineBannerSuffix(_naba('naba-spice-next-ai-1')), isNull);
+  });
+}

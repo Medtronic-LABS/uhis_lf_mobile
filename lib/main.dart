@@ -105,6 +105,11 @@ import 'features/visit/naba/guidelines/guideline_pack_remote_source.dart';
 import 'features/visit/naba/guidelines/guideline_pack_repository.dart';
 import 'features/visit/naba/guidelines/guideline_pack_sync_service.dart';
 import 'features/visit/naba/guidelines/guideline_pack_sync_state.dart';
+import 'features/visit/naba/naba_plan_source.dart';
+import 'features/visit/naba/naba_repository.dart';
+import 'features/visit/naba/offline/anc_offline_naba_composer.dart';
+import 'features/visit/naba/offline/anc_pointer_selector.dart';
+import 'features/visit/naba/offline/offline_naba_service.dart';
 import 'core/api/frappe_client.dart';
 import 'features/visit/immunisation/epi_date_extraction_repository.dart';
 import 'features/visit/anc/anc_visit_extraction_repository.dart';
@@ -766,6 +771,20 @@ class _UhisNextAppState extends State<UhisNextApp>
         Provider<GuidelinePackSyncService>.value(value: _guidelinePackSync),
         Provider<GuidelinePackRepository>(
             create: (_) => LocalGuidelinePackRepository(_guidelinePackDao)),
+        // Step 3 care plan: the AI service, or the offline guideline plan
+        // composed from the stored packs when it is unreachable.
+        Provider<NabaPlanSource>(create: (ctx) {
+          final naba = NabaRepository(_spiceNextAiClient);
+          final offline = OfflineNabaService(
+            ctx.read<GuidelinePackRepository>(),
+            const [AncPointerSelector()],
+            AncOfflineNabaComposer(),
+          );
+          return NabaPlanSource(
+            online: naba.generate,
+            offline: offline.generate,
+          );
+        }),
         // AI Card Extraction — Gemini-vision date read for scanned EPI cards
         Provider<EpiDateExtractionRepository>(
             create: (_) => EpiDateExtractionRepository(_spiceNextAiClient)),
