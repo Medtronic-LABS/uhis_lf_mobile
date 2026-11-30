@@ -11,6 +11,7 @@ import '../core/telemetry/assistant_content_uploader.dart';
 import '../features/dashboard/mission_dashboard_repository.dart';
 import '../features/dashboard/sk_spice_dashboard_repository.dart';
 import '../features/referral/referral_repository.dart';
+import '../features/visit/naba/guidelines/guideline_pack_sync_service.dart';
 import '../features/worklist/worklist_repository.dart';
 
 /// Recomputes derived data and refreshes the dashboard when a sync finishes.
@@ -35,6 +36,7 @@ class PostSyncRefresher {
     VisitContentUploader? visitContent,
     AssistantContentUploader? assistantContent,
     SkSpiceDashboardRepository? skDashboardMah,
+    GuidelinePackSyncService? guidelinePacks,
   })  : _progress = progress,
         _worklist = worklist,
         _referrals = referrals,
@@ -43,7 +45,8 @@ class PostSyncRefresher {
         _telemetry = telemetry,
         _valueAudit = valueAudit,
         _visitContent = visitContent,
-        _assistantContent = assistantContent;
+        _assistantContent = assistantContent,
+        _guidelinePacks = guidelinePacks;
 
   final Stream<SyncProgress> _progress;
   final WorklistRepository _worklist;
@@ -69,6 +72,10 @@ class PostSyncRefresher {
   /// AI assistant ("Ask") question/answer PHI content — drained on the same
   /// trigger through its own uploader, gated independently.
   final AssistantContentUploader? _assistantContent;
+
+  /// Offline NABA guideline packs. Optional so existing constructions and
+  /// tests are unaffected; the service throttles itself.
+  final GuidelinePackSyncService? _guidelinePacks;
 
   StreamSubscription<SyncProgress>? _sub;
 
@@ -108,6 +115,7 @@ class PostSyncRefresher {
     unawaited(_flushValueAudit());
     unawaited(_flushVisitContent());
     unawaited(_flushAssistantContent());
+    unawaited(_refreshGuidelinePacks());
   }
 
   void attach() {
@@ -157,6 +165,18 @@ class PostSyncRefresher {
       }
     } on Object catch (e) {
       telemetryUploadLog('[PostSync] visit content flush failed: $e');
+    }
+  }
+
+  /// Refreshes the guideline packs. The service never throws; the catch is
+  /// belt and braces so nothing can escape a fire-and-forget call.
+  Future<void> _refreshGuidelinePacks() async {
+    final packs = _guidelinePacks;
+    if (packs == null) return;
+    try {
+      await packs.refresh();
+    } on Object catch (e) {
+      debugPrint('[PostSync] guideline pack refresh failed: ${e.runtimeType}');
     }
   }
 

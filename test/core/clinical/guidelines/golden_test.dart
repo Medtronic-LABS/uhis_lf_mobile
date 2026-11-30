@@ -276,4 +276,16 @@ void main() {
       isNull,
     );
   });
+
+  test('toJson re-serialises the wire fields the pack was parsed from', () {
+    final wire = {...packJson}..remove('scopes');
+    final out = pack.toJson();
+    expect(out['pointerCount'], pack.pointers.length);
+    expect(out['pointers'], wire['pointers']);
+    for (final key in ['programme', 'packVersion', 'packHash', 'source']) {
+      expect(out[key], wire[key], reason: key);
+    }
+    expect(out['scopes'], golden['scopes']);
+    expect(GuidelinePack.fromJson(out).toJson(), out);
+  });
 }

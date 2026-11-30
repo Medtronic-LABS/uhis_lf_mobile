@@ -11,6 +11,8 @@ class SyncMetaRow {
   });
 
   final String entity;
+  /// `guidelinePacks.*` rows reuse this and [cursor] for pacing state, as
+  /// documented on `GuidelinePackSyncState`.
   final int? lastSyncTime;
   final int? lastFullSyncAt;
 
@@ -48,15 +50,17 @@ class SyncMetaDao {
   Future<void> upsert(SyncMetaRow row) async {
     await _db.db.insert(
       AppDatabase.tableSyncMeta,
-      {
+      _toMap(row),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  static Map<String, Object?> _toMap(SyncMetaRow row) => {
         'entity': row.entity,
         'last_sync_time': row.lastSyncTime,
         'last_full_sync_at': row.lastFullSyncAt,
         'cursor': row.cursor,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
+      };
 
   Future<void> stampWarm(String entity, DateTime when) async {
     final existing = await read(entity);
@@ -77,6 +81,21 @@ class SyncMetaDao {
       lastFullSyncAt: ts,
       cursor: existing?.cursor,
     ));
+  }
+
+  /// Writes [rows] in one transaction: all land or none do.
+  Future<void> upsertAll(List<SyncMetaRow> rows) async {
+    await _db.db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final row in rows) {
+        batch.insert(
+          AppDatabase.tableSyncMeta,
+          _toMap(row),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   /// Advances [entity]'s `sync_seq` cursor -- see `CallLogSyncService`.

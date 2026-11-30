@@ -51,6 +51,16 @@ class GuidelinePointer {
   final Set<int> trimesters;
   final int? minWeeks;
 
+  /// The wire entry this pointer was parsed from.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'section': section,
+    'text': text,
+    'bn': bn,
+    'trimesters': trimesters.toList()..sort(),
+    'minWeeks': minWeeks,
+  };
+
   bool get isStaged => trimesters.isNotEmpty || minWeeks != null;
 
   /// The tag as written in the pack, e.g. `T1,T3` or `W35+`.
@@ -121,6 +131,18 @@ class GuidelinePack {
 
   /// Wire tag (normalised, upper-case) -> the pointer ids it loads.
   final Map<String, Set<String>> scopes;
+
+  /// The wire entry this pack was parsed from (whole packs only: the count
+  /// is that of [pointers]).
+  Map<String, Object?> toJson() => {
+    'programme': programme,
+    'packVersion': packVersion,
+    'packHash': packHash,
+    'source': source,
+    'pointerCount': pointers.length,
+    'scopes': {for (final e in scopes.entries) e.key: e.value.toList()..sort()},
+    'pointers': [for (final p in pointers) p.toJson()],
+  };
 
   GuidelinePointer? byId(String id) {
     for (final p in pointers) {

@@ -15,6 +15,7 @@ import '../../core/sync/sync_report.dart';
 import '../../core/auth/user_hierarchy_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_version_label.dart';
+import '../visit/naba/guidelines/guideline_pack_sync_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.fromLock = false});
@@ -214,6 +215,14 @@ class _LoginScreenState extends State<LoginScreen> {
     // this service's other trigger point).
     context.read<CallLogSyncService>().pull().catchError((Object e) {
       debugPrint('[_LoginScreenState] background call-log history pull failed: $e');
+    });
+
+    // Offline NABA guideline packs: forced so a brand-new device has them
+    // within seconds of login. The service handles its own failures and
+    // retries once; the catchError covers anything unforeseen.
+    context.read<GuidelinePackSyncService>().refreshForLogin().catchError((Object e) {
+      debugPrint('[_LoginScreenState] guideline pack refresh failed: ${e.runtimeType}');
+      return const GuidelinePackSyncResult();
     });
   }
 

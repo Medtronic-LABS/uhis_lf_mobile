@@ -88,6 +88,14 @@ class GuidelinePackDao {
     return rows.map(GuidelinePackRow.fromMap).toList();
   }
 
+  /// How many packs are stored (a cheap check; nothing is parsed).
+  Future<int> count() async {
+    final rows = await _db.db.rawQuery(
+      'SELECT COUNT(*) AS n FROM ${AppDatabase.tableGuidelinePacks}',
+    );
+    return rows.first['n'] as int;
+  }
+
   /// Inserts or replaces every row in one transaction: either all land or the
   /// previous rows are untouched.
   Future<void> upsertAll(List<GuidelinePackRow> rows) async {

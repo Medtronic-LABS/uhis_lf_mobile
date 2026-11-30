@@ -31,6 +31,7 @@ import 'core/auth/biometric_service.dart';
 import 'core/constants/app_strings.dart';
 import 'features/visit/forms/form_config.dart';
 import 'core/db/ai_response_cache_dao.dart';
+import 'core/db/guideline_pack_dao.dart';
 import 'core/db/app_database.dart';
 import 'core/db/assessment_dao.dart';
 import 'core/db/encounter_dao.dart';
@@ -100,6 +101,10 @@ import 'features/visit/household_repository.dart';
 import 'features/visit/observation_repository.dart';
 import 'features/visit/briefing/visit_briefing_repository.dart';
 import 'features/visit/naba/guideline_visual_repository.dart';
+import 'features/visit/naba/guidelines/guideline_pack_remote_source.dart';
+import 'features/visit/naba/guidelines/guideline_pack_repository.dart';
+import 'features/visit/naba/guidelines/guideline_pack_sync_service.dart';
+import 'features/visit/naba/guidelines/guideline_pack_sync_state.dart';
 import 'core/api/frappe_client.dart';
 import 'features/visit/immunisation/epi_date_extraction_repository.dart';
 import 'features/visit/anc/anc_visit_extraction_repository.dart';
@@ -470,6 +475,7 @@ class _UhisNextAppState extends State<UhisNextApp>
     visitContent: _visitContentUploader,
     assistantContent: _assistantContentUploader,
     skDashboardMah: _skSpiceDashboardRepo,
+    guidelinePacks: _guidelinePackSync,
   );
   late final SyncForegroundController _syncForeground = SyncForegroundController(
     progress: _sync.progressStream,
@@ -479,6 +485,13 @@ class _UhisNextAppState extends State<UhisNextApp>
   );
   late final AssessmentDraftDao _draftDao = AssessmentDraftDao(widget.appDb);
   late final AiResponseCacheDao _aiCacheDao = AiResponseCacheDao(widget.appDb);
+  late final GuidelinePackDao _guidelinePackDao = GuidelinePackDao(widget.appDb);
+  late final GuidelinePackSyncService _guidelinePackSync =
+      GuidelinePackSyncService(
+    remote: FrappeGuidelinePackRemoteSource(_spiceNextAiClient),
+    dao: _guidelinePackDao,
+    state: GuidelinePackSyncState(_syncMetaDao),
+  );
   late final UserHierarchyService _userHierarchy = UserHierarchyService(
     widget.api,
     widget.authRepo,
@@ -749,6 +762,10 @@ class _UhisNextAppState extends State<UhisNextApp>
         // NABA guideline pictures (Step 3) — Frappe spice_next_ai, cached on disk
         Provider<GuidelineVisualRepository>(
             create: (_) => GuidelineVisualRepository(_spiceNextAiClient)),
+        // Offline NABA guideline packs: download/refresh and local read
+        Provider<GuidelinePackSyncService>.value(value: _guidelinePackSync),
+        Provider<GuidelinePackRepository>(
+            create: (_) => LocalGuidelinePackRepository(_guidelinePackDao)),
         // AI Card Extraction — Gemini-vision date read for scanned EPI cards
         Provider<EpiDateExtractionRepository>(
             create: (_) => EpiDateExtractionRepository(_spiceNextAiClient)),
