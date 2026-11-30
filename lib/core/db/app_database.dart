@@ -24,7 +24,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 59;
+  static const int schemaVersion = 60;
   static const String _fileName = 'uhis_offline.db';
 
   static const String tableHouseholds = 'households';
@@ -51,6 +51,11 @@ class AppDatabase {
   static const String tableAiSuggestions = 'ai_suggestions';
   static const String tableEvalLog = 'eval_log';
   static const String tableAiResponseCache = 'ai_response_cache';
+
+  /// Programme guideline packs for offline NABA: one row per programme, the
+  /// pack wire JSON as served. Programme content only, no patient data; in
+  /// [_allTables] so it is cleared with everything else on an SK handover.
+  static const String tableGuidelinePacks = 'guideline_packs';
   static const String tableCoachingModules = 'coaching_modules';
   static const String tableCoachingProgress = 'coaching_progress';
   static const String tableChatMessages = 'chat_messages';
@@ -992,7 +997,22 @@ class AppDatabase {
     await db.execute(
         'CREATE INDEX idx_assistant_content_upload '
         'ON $tableAssistantContentTelemetry(upload_status)');
+
+    await _createGuidelinePacks(db);
   }
+
+  /// v60 — offline guideline packs. Shared by [createSchema] and the
+  /// `from < 60` upgrade step; `IF NOT EXISTS` keeps a re-run harmless.
+  static Future<void> _createGuidelinePacks(Database db) => db.execute('''
+    CREATE TABLE IF NOT EXISTS $tableGuidelinePacks (
+      programme TEXT PRIMARY KEY,
+      pack_version TEXT NOT NULL,
+      pack_hash TEXT NOT NULL,
+      schema_version INTEGER NOT NULL,
+      pointer_count INTEGER NOT NULL,
+      payload_json TEXT NOT NULL,
+      fetched_at INTEGER NOT NULL
+    )''');
 
   /// Runs the incremental migration chain. Exposed (not private) so tests
   /// can drive it directly against an in-memory FFI database, the same
@@ -2529,6 +2549,10 @@ class AppDatabase {
       // left to carry forward from whatever this device had queued.
       await db.execute('DROP TABLE IF EXISTS teleconsult_consent_log');
     }
+    if (from < 60) {
+      // v60 — offline guideline packs.
+      await _createGuidelinePacks(db);
+    }
   }
 
   // Single source of truth for "every table" — used by wipeAllData() so a
@@ -2566,6 +2590,7 @@ class AppDatabase {
     tableVisitContentTelemetry,
     tableTeleconsultPrescriptions, tableCallLogHistory,
     tableAssistantContentTelemetry,
+    tableGuidelinePacks,
   ];
 
   /// Test-only view of [_allTables] so wipe tests can assert against the
