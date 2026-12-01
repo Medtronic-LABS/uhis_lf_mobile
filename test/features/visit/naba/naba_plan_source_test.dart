@@ -18,6 +18,8 @@ NabaResponse _naba(String version) => NabaResponse(
   visitSummary: const NabaVisitSummary(title: 't', summary: 's'),
 );
 
+Future<bool> _serverOn() async => true;
+
 const _req = NabaRequest(requestId: 'v', patientId: 'p');
 
 void main() {
@@ -33,7 +35,7 @@ void main() {
     Object? online, // NabaResponse or exception
     NabaResponse? offline,
     bool enabled = true,
-    Future<bool> Function()? server,
+    Future<bool> Function() server = _serverOn,
   }) => NabaPlanSource(
     online: (_) async {
       onlineCalls++;
@@ -134,6 +136,7 @@ void main() {
       online: (_) async => throw frappeDown,
       offline: (_) async => throw error,
       offlineEnabled: true,
+      serverOfflineEnabled: _serverOn,
     );
 
     test('after a Frappe failure', () async {
@@ -159,6 +162,7 @@ void main() {
           return missing! as NabaResponse;
         },
         offlineEnabled: true,
+        serverOfflineEnabled: _serverOn,
       ).resolve(_req, allToggleOff: true);
       expect(plan.origin, NabaPlanOrigin.none);
     });

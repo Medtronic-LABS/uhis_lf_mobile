@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:sqflite/sqflite.dart' show DatabaseException;
 
 import '../../../../core/api/frappe_client.dart';
@@ -181,9 +182,15 @@ class GuidelinePackSyncService {
     } on DatabaseException {
       return _requestFailed(GuidelinePackSyncError.storage, snapshot);
     } catch (e) {
-      // Deliberately catch-all: the service never throws to its
-      // fire-and-forget triggers, and an odd pack entry can raise a
-      // TypeError or StateError. Logged by type only, never the payload.
+      // Deliberately catch-all: an odd pack entry can raise a TypeError or
+      // StateError, and the fire-and-forget triggers should not see those.
+      // Callers still guard: an exception inside this body (e.g. recordFailure
+      // failing with a non-DatabaseException) can still escape. In debug,
+      // other Errors (programming bugs) are rethrown so they surface.
+      // Logged by type only, never the payload.
+      if (kDebugMode && e is Error && e is! TypeError && e is! StateError) {
+        rethrow;
+      }
       ConsoleLog.warn('[GuidelinePacks] refresh: unexpected ${e.runtimeType}');
       return _requestFailed(GuidelinePackSyncError.badResponse, snapshot);
     }

@@ -138,6 +138,7 @@ NabaPlanSource offlineOnlyRuleBased() => NabaPlanSource(
   ),
   offline: (_) async => null,
   offlineEnabled: false,
+  serverOfflineEnabled: () async => false,
 );
 
 /// Pumps [VisitFlowScreen] at Step 3 and settles. Returns the router.

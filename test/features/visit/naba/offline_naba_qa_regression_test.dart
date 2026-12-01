@@ -115,7 +115,7 @@ void main() {
             throw const FrappeException(FrappeErrorKind.network, 'down'),
         offline: offlineService().generate,
         offlineEnabled: buildFlag,
-        serverOfflineEnabled: useSwitch ? state.offlineEnabled : null,
+        serverOfflineEnabled: useSwitch ? state.offlineEnabled : () async => true,
       );
 
   NabaRequest req({
@@ -507,9 +507,9 @@ void main() {
       expect((await resolveOffline()).origin, NabaPlanOrigin.none);
     });
 
-    test('a response without the field keeps the previous off', () async {
+    test('a response without the field stores off', () async {
       await syncWith([
-        download([ancWireEntry()], offlineEnabled: false),
+        download([ancWireEntry()], offlineEnabled: true),
       ]).refresh(force: true);
       now = now.add(const Duration(hours: 7));
 

@@ -32,21 +32,20 @@ class NabaPlanSource {
     required Future<NabaResponse> Function(NabaRequest req) online,
     required Future<NabaResponse?> Function(NabaRequest req) offline,
     bool? offlineEnabled,
-    Future<bool> Function()? serverOfflineEnabled,
+    required Future<bool> Function() serverOfflineEnabled,
   }) : _online = online,
        _offline = offline,
        _offlineEnabled = offlineEnabled ?? AppConfig.offlineNabaEnabled,
-       _serverOfflineEnabled = serverOfflineEnabled ?? _alwaysOn;
+       _serverOfflineEnabled = serverOfflineEnabled;
 
   final Future<NabaResponse> Function(NabaRequest) _online;
   final Future<NabaResponse?> Function(NabaRequest) _offline;
   final bool _offlineEnabled;
 
-  /// The server's offline switch, read at the moment offline is needed (one
+  /// The server's offline switch (required: no default, so a missing wiring
+  /// can never silently turn offline plans on), read at the moment offline is needed (one
   /// primary-key lookup per Step 3 fetch, so there is no cache to go stale).
   final Future<bool> Function() _serverOfflineEnabled;
-
-  static Future<bool> _alwaysOn() async => true;
 
   /// With [allToggleOff] the network is skipped entirely (saves the SK's
   /// data). A [FrappeException] from the service falls back to offline;

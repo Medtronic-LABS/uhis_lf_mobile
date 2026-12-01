@@ -640,6 +640,13 @@ void main() {
     expect(snap.backoffUntil, clock.add(const Duration(minutes: 5)));
   });
 
+  test('in debug a programming Error is rethrown, not swallowed', () async {
+    await seed();
+    final svc = service(FakeGuidelinePackRemoteSource([ArgumentError('bug')]));
+
+    await expectLater(svc.refresh(), throwsArgumentError);
+  });
+
   test('a request error backs off 5 min, doubling to a 6 h cap', () async {
     await seed();
     final remote = FakeGuidelinePackRemoteSource([

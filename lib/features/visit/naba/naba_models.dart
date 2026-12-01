@@ -144,39 +144,50 @@ class NabaReferralAssessment {
 /// (same bound as the backend's `_MAX_GESTATIONAL_WEEKS`).
 const int _maxNabaGestationalWeeks = 45;
 
+/// [weeks] when it is a plausible gestational age (0..45), else null. The one
+/// bound every NABA gestational-age input passes through.
+int? plausibleGestationalWeeks(int? weeks) =>
+    weeks != null && weeks >= 0 && weeks <= _maxNabaGestationalWeeks
+    ? weeks
+    : null;
+
+/// Whole weeks from [lmp] to now, null for an LMP in the future. Days are
+/// checked first: ~/ truncates, so an LMP up to 6 days ahead would otherwise
+/// pass as week 0.
+int? _weeksSinceLmp(DateTime lmp) {
+  final days = DateTime.now().difference(lmp).inDays;
+  return days >= 0 ? days ~/ 7 : null;
+}
+
 /// Top-level [NabaRequest.gestationalWeeks]: visit snapshot first, then the
 /// Step 2 ANC assessment, then the LMP entered on this visit's PW profile
 /// (a pregnancy registered today has no snapshot yet), then LMP
-/// back-calculation from the snapshot.
+/// back-calculation from the snapshot. Every candidate must be plausible
+/// ([plausibleGestationalWeeks]) or the next source is tried.
 int? resolveNabaGestationalWeeks({
   int? visitGestationalWeeks,
   int? lmpMs,
   List<NabaReferralAssessment> assessments = const [],
 }) {
-  if (visitGestationalWeeks != null) return visitGestationalWeeks;
+  final visit = plausibleGestationalWeeks(visitGestationalWeeks);
+  if (visit != null) return visit;
   for (final a in assessments) {
     if (a.assessmentType != 'ANC') continue;
     final raw = a.referralInputs['gestationalWeeks'];
-    if (raw is int) return raw;
-    if (raw is num) return raw.toInt();
+    final weeks = plausibleGestationalWeeks(raw is num ? raw.toInt() : null);
+    if (weeks != null) return weeks;
   }
   for (final a in assessments) {
     if (a.assessmentType != 'PWPROFILE') continue;
     final lmp = DateTime.tryParse(a.referralInputs['lmp']?.toString() ?? '');
     if (lmp == null) continue;
-    // Check days, not weeks: ~/ truncates, so an LMP up to 6 days in the
-    // future would otherwise pass as week 0.
-    final days = DateTime.now().difference(lmp).inDays;
-    final weeks = days ~/ 7;
-    if (days >= 0 && weeks <= _maxNabaGestationalWeeks) return weeks;
+    final weeks = plausibleGestationalWeeks(_weeksSinceLmp(lmp));
+    if (weeks != null) return weeks;
   }
   if (lmpMs != null) {
-    final weeks =
-        DateTime.now()
-            .difference(DateTime.fromMillisecondsSinceEpoch(lmpMs))
-            .inDays ~/
-        7;
-    if (weeks >= 0 && weeks <= _maxNabaGestationalWeeks) return weeks;
+    return plausibleGestationalWeeks(
+      _weeksSinceLmp(DateTime.fromMillisecondsSinceEpoch(lmpMs)),
+    );
   }
   return null;
 }
