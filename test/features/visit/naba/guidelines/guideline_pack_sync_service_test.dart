@@ -62,6 +62,14 @@ class _FailingIntervalState extends GuidelinePackSyncState {
       throw _TestDatabaseException();
 }
 
+class _FailingSwitchState extends GuidelinePackSyncState {
+  _FailingSwitchState(super.meta);
+
+  @override
+  Future<void> saveOfflineEnabled(bool enabled) =>
+      throw _TestDatabaseException();
+}
+
 class _TestDatabaseException extends DatabaseException {
   _TestDatabaseException() : super('write failed');
 
@@ -1079,6 +1087,36 @@ void main() {
       final r = await svc.refresh();
       expect(r.requestError, GuidelinePackSyncError.badResponse);
       expect(await freshState().offlineEnabled(), isFalse);
+    });
+
+    test('a failed switch save still persists the interval', () async {
+      final svc = GuidelinePackSyncService(
+        remote: FakeGuidelinePackRemoteSource([
+          GuidelinePackEnvelopeException(
+            'malformed',
+            offlineEnabled: false,
+            refreshAfterSeconds: 7200,
+          ),
+        ]),
+        dao: dao,
+        state: _FailingSwitchState(SyncMetaDao(db)),
+        now: () => clock,
+        loginRetryDelay: Duration.zero,
+      );
+      final r = await svc.refresh();
+      expect(r.requestError, GuidelinePackSyncError.badResponse);
+      expect(await freshState().refreshAfterSeconds(), 7200);
+    });
+
+    test('a malformed envelope without it keeps the stored value', () async {
+      await freshState().saveRefreshAfterSeconds(7200);
+      final r = await service(
+        FakeGuidelinePackRemoteSource([
+          GuidelinePackEnvelopeException('malformed'),
+        ]),
+      ).refresh();
+      expect(r.requestError, GuidelinePackSyncError.badResponse);
+      expect(await freshState().refreshAfterSeconds(), 7200);
     });
   });
 
