@@ -1,5 +1,5 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uhis_next/core/api/frappe_client.dart';
 import 'package:uhis_next/core/constants/app_strings.dart';
 import 'package:uhis_next/core/i18n/bn_numerals.dart';
 import 'package:uhis_next/features/visit/immunisation/card_extraction_transport.dart';
@@ -31,38 +31,23 @@ void main() {
   });
 
   group('CardExtractionTransport failure mapping', () {
-    CardScanFailure map(DioException e) =>
-        CardExtractionTransport.failureFor(e);
+    CardScanFailure map(FrappeErrorKind kind, {int? status}) =>
+        CardExtractionTransport.failureFor(
+            FrappeException(kind, 'x', statusCode: status));
 
-    DioException dio(DioExceptionType t, {int? status}) => DioException(
-          requestOptions: RequestOptions(path: '/x'),
-          type: t,
-          response: status == null
-              ? null
-              : Response(
-                  requestOptions: RequestOptions(path: '/x'),
-                  statusCode: status,
-                ),
-        );
-
-    test('422 is unreadable', () {
-      expect(map(dio(DioExceptionType.badResponse, status: 422)),
+    test('417 (photo cannot be read) is unreadable', () {
+      expect(map(FrappeErrorKind.unavailable, status: 417),
           CardScanFailure.unreadable);
     });
 
-    test('timeouts and connection errors are offline', () {
-      for (final t in [
-        DioExceptionType.connectionError,
-        DioExceptionType.connectionTimeout,
-        DioExceptionType.sendTimeout,
-        DioExceptionType.receiveTimeout,
-      ]) {
-        expect(map(dio(t)), CardScanFailure.offline);
-      }
+    test('no response (offline, DNS, timeout) is offline', () {
+      expect(map(FrappeErrorKind.network), CardScanFailure.offline);
     });
 
     test('other server errors are serviceUnavailable', () {
-      expect(map(dio(DioExceptionType.badResponse, status: 500)),
+      expect(map(FrappeErrorKind.unavailable, status: 500),
+          CardScanFailure.serviceUnavailable);
+      expect(map(FrappeErrorKind.badResponse),
           CardScanFailure.serviceUnavailable);
     });
   });
