@@ -13,3 +13,15 @@ String nabaSummaryResult(NabaResponse naba, {bool offlineError = false}) =>
         NabaModelVersion.ruleBasedFallback => AnalyticsValue.offlineTemplate,
         _ => AnalyticsValue.success,
       };
+
+/// Whole days between the download of the guideline pack behind an offline
+/// guideline plan and [now]; null for any other plan or an unknown download
+/// time. A count only, never visit content.
+int? offlinePackAgeDays(NabaResponse naba, DateTime now) {
+  if (naba.modelVersion != NabaModelVersion.offlineGuideline) return null;
+  if (naba.guidelinePacks.isEmpty) return null;
+  final fetched = naba.guidelinePacks.first.fetchedAt;
+  if (fetched == null) return null;
+  final days = now.difference(fetched).inDays;
+  return days < 0 ? 0 : days;
+}

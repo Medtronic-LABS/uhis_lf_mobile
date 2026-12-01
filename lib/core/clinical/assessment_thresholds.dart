@@ -159,7 +159,9 @@ const double weightLowKg = 45.0;
 // pointer selector cites ANC-3.5/3.6 only when a request meets THESE. They
 // mirror the pack wording and must be reviewed on any pack edit.
 
-/// ANC-3.5: pregnancy at 35 years or above (the app flags above 35).
+/// ANC-3.5: pregnancy at 35 years or above. The app only raises
+/// `AncConditions.highRiskAge` above 35, so a 35-year-old is not cited until
+/// the clinical lead decides (spec decision 4/15).
 const int ancPackHighRiskAgeFrom = 35;
 
 /// ANC-3.5: weight below 40 kg (the app flags below 45).

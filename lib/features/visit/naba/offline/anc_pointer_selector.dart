@@ -79,6 +79,16 @@ class AncPointerSelector implements ProgrammePointerSelector {
   /// Option names this selector knows, for the field-library sync test.
   static Iterable<String> get mappedDangerSignOptions => _dangerOptionIds.keys;
 
+  /// Options for signs the pack has no pointer for (the "Other" free-text
+  /// option is left out: it names nothing to show). A ticked one is reported
+  /// as [PointerSelection.unmatchedDangerSigns].
+  static Iterable<String> get noPointerDangerSignOptions => [
+    for (final e in _dangerByName.entries)
+      if (e.value.isEmpty && e.key != _otherOption) e.key,
+  ];
+
+  static const _otherOption = 'other';
+
   static String normaliseOption(String name) =>
       name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
@@ -165,6 +175,14 @@ class AncPointerSelector implements ProgrammePointerSelector {
       _goToHospital,
     ];
     out.danger.addAll(ids);
+    final noPointer = {...noPointerDangerSignOptions};
+    final seen = <String>{};
+    out.unmatchedDangerSigns.addAll([
+      for (final option in signs.allDangerSigns)
+        if (noPointer.contains(normaliseOption(option)) &&
+            seen.add(normaliseOption(option)))
+          option.trim(),
+    ]);
     out.action(AncActionTriggers.dangerSigns, ActionUrgency.now, ids);
     out.referral.add(_goToHospital);
   }
@@ -230,7 +248,10 @@ class AncPointerSelector implements ProgrammePointerSelector {
     final height = _number(inputs['height']);
     final weight = _number(inputs['weight']) ?? req.currentVitals?.weight;
     final meets =
-        // Pack: pregnancy below 18 years, or at 35 years or above.
+        // Pack: pregnancy below 18 years, or at 35 years or above. The app
+        // only raises highRiskAge above 35, so the >= 35 side cannot fire at
+        // exactly 35: a 35-year-old is not cited until the clinical lead
+        // decides (spec decision 4/15).
         (reasons.contains(AncConditions.highRiskAge) &&
             age != null &&
             (age < pregnancyAgeMin || age >= ancPackHighRiskAgeFrom)) ||
@@ -324,6 +345,7 @@ class AncPointerSelector implements ProgrammePointerSelector {
 class _Picks {
   final counselling = <String>[];
   final danger = <String>[];
+  final unmatchedDangerSigns = <String>[];
   final referral = <String>[];
   final _actions = <(String, ActionUrgency, List<String>)>[];
 
@@ -386,6 +408,7 @@ class _Picks {
       checklist: keep(checklist),
       counselling: keep(counselling),
       dangerSigns: keep(danger),
+      unmatchedDangerSigns: unmatchedDangerSigns,
       actions: ordered,
       referralGuidelineId: referralId,
       gestationalWeeks: weeks,

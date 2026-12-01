@@ -577,6 +577,7 @@ class NabaGuidelinePackRef {
     this.pointerCount = 0,
     this.fullPointerCount = 0,
     this.packHash,
+    this.fetchedAt,
   });
 
   final String programme;
@@ -584,6 +585,10 @@ class NabaGuidelinePackRef {
   final int pointerCount;
   final int fullPointerCount;
   final String? packHash;
+
+  /// When this device downloaded the pack (offline plans only; never parsed
+  /// from or sent over the wire).
+  final DateTime? fetchedAt;
 
   /// Null when [raw] is not a map with a string programme and packVersion.
   static NabaGuidelinePackRef? tryParse(Object? raw) {

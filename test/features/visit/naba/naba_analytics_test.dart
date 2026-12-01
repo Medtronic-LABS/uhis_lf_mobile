@@ -18,7 +18,87 @@ NabaResponse _naba(String version) => NabaResponse(
   visitSummary: const NabaVisitSummary(title: 't', summary: 's'),
 );
 
+NabaResponse _withPack(String version, DateTime? fetchedAt) => NabaResponse(
+  requestId: 'v',
+  modelVersion: version,
+  generatedAt: 'now',
+  rationale: NabaRationale(
+    guidelineIds: const [],
+    sourceObservations: const [],
+    modelVersion: version,
+    confidence: 0.7,
+    humanReviewRequired: true,
+  ),
+  visitSummary: const NabaVisitSummary(title: 't', summary: 's'),
+  guidelinePacks: [
+    NabaGuidelinePackRef(
+      programme: 'ANC',
+      packVersion: '2026.2',
+      fetchedAt: fetchedAt,
+    ),
+  ],
+);
+
 void main() {
+  group('offlinePackAgeDays', () {
+    final now = DateTime(2026, 12, 1, 8);
+
+    test('whole days since the pack was downloaded', () {
+      expect(
+        offlinePackAgeDays(
+          _withPack(NabaModelVersion.offlineGuideline, DateTime(2026, 11, 20)),
+          now,
+        ),
+        11,
+      );
+      expect(
+        offlinePackAgeDays(
+          _withPack(NabaModelVersion.offlineGuideline, now),
+          now,
+        ),
+        0,
+      );
+    });
+
+    test('never negative (clock moved back)', () {
+      expect(
+        offlinePackAgeDays(
+          _withPack(NabaModelVersion.offlineGuideline, DateTime(2026, 12, 5)),
+          now,
+        ),
+        0,
+      );
+    });
+
+    test('null unless an offline guideline plan with a download time', () {
+      expect(
+        offlinePackAgeDays(
+          _withPack(NabaModelVersion.offlineGuideline, null),
+          now,
+        ),
+        isNull,
+      );
+      expect(
+        offlinePackAgeDays(
+          _withPack(NabaModelVersion.ruleBasedFallback, DateTime(2026, 11, 20)),
+          now,
+        ),
+        isNull,
+      );
+      expect(
+        offlinePackAgeDays(
+          _withPack('naba-spice-next-ai-1', DateTime(2026, 11, 20)),
+          now,
+        ),
+        isNull,
+      );
+    });
+
+    test('the parameter name is fixed vocabulary', () {
+      expect(AnalyticsParam.packAgeDays, 'pack_age_days');
+    });
+  });
+
   test('the offline guideline value is fixed vocabulary', () {
     expect(AnalyticsValue.offlineGuideline, 'offline_guideline');
     expect(AnalyticsValue.offlineTemplate, 'offline_template');

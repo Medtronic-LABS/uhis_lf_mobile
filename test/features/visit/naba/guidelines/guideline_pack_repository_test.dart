@@ -71,6 +71,23 @@ void main() {
     expect(pack.scopes['PWPROFILE'], isNotEmpty);
   });
 
+  test('the stored download time travels with the pack', () async {
+    final sync = GuidelinePackSyncService(
+      remote: FakeGuidelinePackRemoteSource([
+        download([ancWireEntry()]),
+      ]),
+      dao: dao,
+      state: GuidelinePackSyncState(SyncMetaDao(db)),
+      now: () => DateTime.utc(2026, 12, 1, 8),
+    );
+    await sync.refresh();
+
+    final pack = (await repo.packFor('ANC'))!;
+    expect(pack.fetchedAt, (await dao.get('ANC'))!.fetchedAt);
+    expect(pack.forGestation(20).fetchedAt, pack.fetchedAt);
+    expect(pack.toJson().containsKey('fetchedAt'), isFalse);
+  });
+
   test('null, not a throw, for a corrupt stored row', () async {
     await storeRaw('{not json');
     expect(await repo.packFor('ANC'), isNull);

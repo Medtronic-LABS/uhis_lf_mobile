@@ -38,6 +38,24 @@ void main() {
     );
   });
 
+  test('the download date follows the version as dd-MM-yyyy', () {
+    expect(
+      offlineBannerSuffix(
+        _naba(
+          NabaModelVersion.offlineGuideline,
+          packs: [
+            NabaGuidelinePackRef(
+              programme: 'ANC',
+              packVersion: '2026.2',
+              fetchedAt: DateTime(2026, 12, 1, 23, 59),
+            ),
+          ],
+        ),
+      ),
+      ' · 2026.2 · 01-12-2026',
+    );
+  });
+
   test('no pack ref, no suffix', () {
     expect(
       offlineBannerSuffix(_naba(NabaModelVersion.offlineGuideline)),
@@ -65,5 +83,9 @@ void main() {
 
   test('the suffix format lives in ComposerStrings', () {
     expect(ComposerStrings.offlineBannerPackSuffix('2026.2'), ' · 2026.2');
+    expect(
+      ComposerStrings.offlineBannerPackSuffix('2026.2', '01-12-2026'),
+      ' · 2026.2 · 01-12-2026',
+    );
   });
 }

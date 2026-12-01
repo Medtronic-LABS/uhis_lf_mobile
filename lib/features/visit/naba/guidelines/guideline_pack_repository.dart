@@ -26,7 +26,7 @@ GuidelinePack? parseStoredPack(GuidelinePackRow row) {
     if (json is! Map<String, dynamic>) {
       throw const FormatException('stored guideline pack is not an object');
     }
-    final pack = GuidelinePack.fromJson(json);
+    final pack = GuidelinePack.fromJson(json).withFetchedAt(row.fetchedAt);
     if (!pack.hasContent) {
       ConsoleLog.warn(
         '[GuidelinePacks] ${GuidelinePackLimits.logName(row.programme)}: '
@@ -44,13 +44,15 @@ GuidelinePack? parseStoredPack(GuidelinePackRow row) {
 }
 
 /// Reads packs from [GuidelinePackDao]. The parse is cached per programme and
-/// keyed by pack hash, so a sync that replaces a pack is picked up on the next
+/// keyed by pack hash and download time, so a sync that replaces a pack is
+/// picked up on the next
 /// read without any invalidation call.
 class LocalGuidelinePackRepository implements GuidelinePackRepository {
   LocalGuidelinePackRepository(this._dao);
 
   final GuidelinePackDao _dao;
-  final Map<String, ({String hash, GuidelinePack pack})> _parsed = {};
+  final Map<String, ({String hash, DateTime fetchedAt, GuidelinePack pack})>
+  _parsed = {};
 
   @override
   Future<GuidelinePack?> packFor(String programme) async {
@@ -60,13 +62,21 @@ class LocalGuidelinePackRepository implements GuidelinePackRepository {
       return null;
     }
     final cached = _parsed[programme];
-    if (cached != null && cached.hash == row.packHash) return cached.pack;
+    if (cached != null &&
+        cached.hash == row.packHash &&
+        cached.fetchedAt == row.fetchedAt) {
+      return cached.pack;
+    }
     final pack = parseStoredPack(row);
     if (pack == null) {
       _parsed.remove(programme);
       return null;
     }
-    _parsed[programme] = (hash: row.packHash, pack: pack);
+    _parsed[programme] = (
+      hash: row.packHash,
+      fetchedAt: row.fetchedAt,
+      pack: pack,
+    );
     return pack;
   }
 }

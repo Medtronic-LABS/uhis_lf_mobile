@@ -27,6 +27,7 @@ class PointerSelection {
     this.checklist = const [],
     this.counselling = const [],
     this.dangerSigns = const [],
+    this.unmatchedDangerSigns = const [],
     this.actions = const [],
     this.referralGuidelineId,
     this.gestationalWeeks,
@@ -37,6 +38,10 @@ class PointerSelection {
   final List<String> checklist;
   final List<String> counselling;
   final List<String> dangerSigns;
+
+  /// Option names of the danger signs the SK ticked that map to no pointer,
+  /// as ticked, once each. Uncited: the composer shows their own labels.
+  final List<String> unmatchedDangerSigns;
   final List<SelectedAction> actions;
   final String? referralGuidelineId;
   final int? gestationalWeeks;

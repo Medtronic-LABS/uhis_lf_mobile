@@ -90,6 +90,7 @@ class GuidelinePack {
     required List<GuidelinePointer> pointers,
     int? fullPointerCount,
     Map<String, Set<String>> scopes = const {},
+    this.fetchedAt,
   }) : pointers = List.unmodifiable(pointers),
        fullPointerCount = fullPointerCount ?? pointers.length,
        scopes = Map.unmodifiable({
@@ -131,6 +132,22 @@ class GuidelinePack {
 
   /// Wire tag (normalised, upper-case) -> the pointer ids it loads.
   final Map<String, Set<String>> scopes;
+
+  /// When this device downloaded the pack; null for a pack not read from
+  /// storage. Local metadata only: never part of [toJson] or the wire entry.
+  final DateTime? fetchedAt;
+
+  /// This pack stamped with its stored download time.
+  GuidelinePack withFetchedAt(DateTime fetchedAt) => GuidelinePack(
+    programme: programme,
+    packVersion: packVersion,
+    packHash: packHash,
+    source: source,
+    pointers: pointers,
+    fullPointerCount: fullPointerCount,
+    scopes: scopes,
+    fetchedAt: fetchedAt,
+  );
 
   /// The wire entry this pack was parsed from (whole packs only: the count
   /// is that of [pointers]).
@@ -192,6 +209,7 @@ class GuidelinePack {
     pointers: kept,
     fullPointerCount: fullPointerCount,
     scopes: scopes,
+    fetchedAt: fetchedAt,
   );
 }
 

@@ -10,6 +10,7 @@ import '../naba_models.dart';
 import 'anc_offline_contract.dart';
 import 'anc_offline_section.dart';
 import 'anc_pointer_selector.dart';
+import 'danger_sign_labels.dart';
 import 'offline_measurements.dart';
 import 'offline_naba_result.dart';
 import 'programme_pointer_selector.dart';
@@ -17,10 +18,14 @@ import 'programme_pointer_selector.dart';
 /// Builds the offline ANC [NabaResponse] (spec §9) from a [PointerSelection].
 /// Guideline text comes from the pack only; the rest is existing app copy.
 class AncOfflineNabaComposer {
-  AncOfflineNabaComposer({DateTime Function()? now})
+  AncOfflineNabaComposer({DateTime Function()? now, this.dangerSignLabels})
     : _now = now ?? DateTime.now;
 
   final DateTime Function() _now;
+
+  /// Where the label of a ticked sign with no pointer comes from; without
+  /// it those signs add no line.
+  final DangerSignLabels? dangerSignLabels;
 
   static const _programme = 'ANC';
 
@@ -83,7 +88,13 @@ class AncOfflineNabaComposer {
     String text(String id) =>
         GuidelineEngine.pointerText(pack.byId(id)!, bangla);
 
-    final dangerSigns = [for (final id in selection.dangerSigns) text(id)];
+    // The ticked signs the pack has no pointer for lead, as their own
+    // (uncited) labels, then the cited pointer lines.
+    final ownSigns = _ownSignLabels(selection, bangla);
+    final dangerSigns = [
+      ...ownSigns,
+      for (final id in selection.dangerSigns) text(id),
+    ];
     final whatsapp = AppLocale.runAs(
       AppLanguage.bangla,
       () => familyMessageFrame(section.familyLines, referred: req.isReferred),
@@ -94,6 +105,7 @@ class AncOfflineNabaComposer {
       'visit_summary': [const []],
       'next_actions': [for (final a in section.nextActions) a.ids],
       'danger_signs': [
+        for (final _ in ownSigns) const <String>[],
         for (final id in selection.dangerSigns) [id],
       ],
       'follow_up': [for (final f in section.followUp) f.ids],
@@ -127,6 +139,8 @@ class AncOfflineNabaComposer {
         guidelineIds: guidelineIds,
         sourceObservations: const [],
         modelVersion: NabaModelVersion.offlineGuideline,
+        // Required by the model; nothing reads it for an offline plan, which
+        // is always flagged for human review.
         confidence: 0.7,
         humanReviewRequired: true,
       ),
@@ -149,6 +163,7 @@ class AncOfflineNabaComposer {
             pointerCount: s['pointerCount']! as int,
             fullPointerCount: s['fullPointerCount']! as int,
             packHash: s['packHash'] as String?,
+            fetchedAt: visitPack.fetchedAt,
           ),
       ],
       trimesterChecklist:
@@ -161,6 +176,17 @@ class AncOfflineNabaComposer {
           : null,
       provisional: true,
     );
+  }
+
+  /// The app's own label for each ticked sign with no pointer, in [bangla] or
+  /// English; a sign the app has no label for is left out.
+  List<String> _ownSignLabels(PointerSelection selection, bool bangla) {
+    final labels = dangerSignLabels;
+    if (labels == null) return const [];
+    return [
+      for (final option in selection.unmatchedDangerSigns)
+        ?labels.labelFor(option, bangla: bangla),
+    ];
   }
 
   /// Today's ANC action copy plus the selector's pointer-backed actions, in

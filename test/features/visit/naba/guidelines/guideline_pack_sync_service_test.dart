@@ -640,12 +640,29 @@ void main() {
     expect(snap.backoffUntil, clock.add(const Duration(minutes: 5)));
   });
 
-  test('in debug a programming Error is rethrown, not swallowed', () async {
-    await seed();
-    final svc = service(FakeGuidelinePackRemoteSource([ArgumentError('bug')]));
+  test(
+    'in debug a programming Error is reported and still backs off',
+    () async {
+      await seed();
+      final svc = service(
+        FakeGuidelinePackRemoteSource([ArgumentError('bug')]),
+      );
+      final reported = <FlutterErrorDetails>[];
+      final saved = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = saved);
 
-    await expectLater(svc.refresh(), throwsArgumentError);
-  });
+      final r = await svc.refresh();
+
+      expect(r.requestError, GuidelinePackSyncError.badResponse);
+      final snap = await GuidelinePackSyncState(SyncMetaDao(db)).load(clock);
+      expect(snap.failures, 1);
+      expect(snap.backoffUntil, clock.add(const Duration(minutes: 5)));
+      expect(reported, hasLength(1));
+      expect(reported.single.exception.toString(), contains('ArgumentError'));
+      expect(reported.single.exception.toString(), isNot(contains('bug')));
+    },
+  );
 
   test('a request error backs off 5 min, doubling to a 6 h cap', () async {
     await seed();

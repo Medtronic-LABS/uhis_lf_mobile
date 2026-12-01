@@ -109,6 +109,7 @@ import 'features/visit/naba/naba_plan_source.dart';
 import 'features/visit/naba/naba_repository.dart';
 import 'features/visit/naba/offline/anc_offline_naba_composer.dart';
 import 'features/visit/naba/offline/anc_pointer_selector.dart';
+import 'features/visit/naba/offline/danger_sign_labels.dart';
 import 'features/visit/naba/offline/offline_naba_service.dart';
 import 'core/api/frappe_client.dart';
 import 'features/visit/immunisation/epi_date_extraction_repository.dart';
@@ -780,7 +781,9 @@ class _UhisNextAppState extends State<UhisNextApp>
           final offline = OfflineNabaService(
             ctx.read<GuidelinePackRepository>(),
             const [AncPointerSelector()],
-            AncOfflineNabaComposer(),
+            AncOfflineNabaComposer(
+              dangerSignLabels: FormConfigDangerSignLabels(FormConfig.instance),
+            ),
           );
           return NabaPlanSource(
             online: naba.generate,

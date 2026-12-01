@@ -91,6 +91,7 @@ class _LoginScreenState extends State<LoginScreen> {
           .read<UserHierarchyService>()
           .prefetch(forceRefresh: true)
           .ignore();
+      _refreshGuidelinePacks(context);
       debugPrint('[_LoginScreenState] post-login: onboardingComplete=${auth.onboardingComplete} pinEnabled=${auth.pinEnabled} biometricEnabled=${auth.biometricEnabled} sameUserRelogin=${auth.sameUserRelogin} skipLoginSync=$skipLoginSync');
       if (skipLoginSync) {
         // UHIS parity: ResourceLoadingScreen skips download when
@@ -216,10 +217,13 @@ class _LoginScreenState extends State<LoginScreen> {
     context.read<CallLogSyncService>().pull().catchError((Object e) {
       debugPrint('[_LoginScreenState] background call-log history pull failed: $e');
     });
+  }
 
-    // Offline NABA guideline packs: forced so a brand-new device has them
-    // within seconds of login. The service handles its own failures and
-    // retries once; the catchError covers anything unforeseen.
+  /// Offline NABA guideline packs, refreshed once on every successful online
+  /// login (new and returning users alike) and forced so a new device has them
+  /// within seconds. Fire-and-forget: the service handles its own failures and
+  /// retries once; the catchError covers anything unforeseen.
+  void _refreshGuidelinePacks(BuildContext context) {
     context.read<GuidelinePackSyncService>().refreshForLogin().catchError((Object e) {
       debugPrint('[_LoginScreenState] guideline pack refresh failed: ${e.runtimeType}');
       return const GuidelinePackSyncResult();

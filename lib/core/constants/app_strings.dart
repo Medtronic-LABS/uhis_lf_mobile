@@ -3499,9 +3499,11 @@ abstract final class ComposerStrings {
   static String get resumeButton => getTranslatedString('resumeButton', 'Resume');
   static String get discardButton => getTranslatedString('discardButton', 'Discard');
   static String get startOverButton => getTranslatedString('startOverButton', 'Start Over');
-  /// Appended to the offline banner for the guideline plan: separator and
-  /// pack version only, so nothing to translate.
-  static String offlineBannerPackSuffix(String version) => ' · $version';
+  /// Appended to the offline banner for the guideline plan: separator, pack
+  /// version and (when known) the formatted download date, so nothing to
+  /// translate.
+  static String offlineBannerPackSuffix(String version, [String? date]) =>
+      date == null ? ' · $version' : ' · $version · $date';
   static String get offlineFallbackBannerText => getTranslatedString('offlineFallbackBannerText', 'Offline — showing basic guidance. Connect to internet for the full AI recommendation.');
   static String get nextButton => getTranslatedString('nextButton', 'Next');
   static String get dismissOkButton => getTranslatedString('dismissOkButton', 'OK');

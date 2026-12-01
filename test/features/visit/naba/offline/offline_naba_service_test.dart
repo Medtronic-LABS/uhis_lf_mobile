@@ -11,6 +11,7 @@ import 'package:uhis_next/core/i18n/app_locale.dart';
 import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_repository.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/naba/offline/anc_offline_naba_composer.dart';
+import 'package:uhis_next/features/visit/naba/offline/danger_sign_labels.dart';
 import 'package:uhis_next/features/visit/naba/offline/anc_pointer_selector.dart';
 import 'package:uhis_next/features/visit/naba/offline/offline_naba_service.dart';
 
@@ -20,6 +21,15 @@ class _FakePacks implements GuidelinePackRepository {
 
   @override
   Future<GuidelinePack?> packFor(String programme) async => packs[programme];
+}
+
+class _FakeLabels implements DangerSignLabels {
+  const _FakeLabels({this.skip = const {}});
+  final Set<String> skip;
+
+  @override
+  String? labelFor(String optionName, {required bool bangla}) =>
+      skip.contains(optionName) ? null : '${bangla ? 'bn' : 'en'}:$optionName';
 }
 
 void main() {
@@ -265,6 +275,19 @@ void main() {
       expect(ref.packHash, expected['packHash']);
       expect(ref.pointerCount, expected['pointerCount']);
       expect(ref.fullPointerCount, expected['fullPointerCount']);
+    });
+
+    test('the pack ref carries the pack download time', () async {
+      final downloaded = DateTime.utc(2026, 11, 20, 9);
+      final n = await generate(
+        req(weeks: 10),
+        with_: pack.withFetchedAt(downloaded),
+      );
+      expect(n.guidelinePacks.single.fetchedAt, downloaded);
+      expect(
+        (await generate(req(weeks: 10))).guidelinePacks.single.fetchedAt,
+        isNull,
+      );
     });
 
     test('trimesterChecklist for a known stage, null when unknown', () async {
@@ -601,6 +624,82 @@ void main() {
         ['ANC-7.1'],
         ['ANC-7.9'],
       ]);
+    });
+
+    group('ticked signs with no pointer', () {
+      Future<NabaResponse> withLabels(
+        DangerSignLabels? labels, {
+        String language = 'bn',
+      }) async =>
+          (await OfflineNabaService(
+                _FakePacks({'ANC': pack}),
+                const [AncPointerSelector()],
+                AncOfflineNabaComposer(
+                  now: () => fixedNow,
+                  dangerSignLabels: labels,
+                ),
+                log: logs.add,
+              ).generate(
+                req(
+                  weeks: 24,
+                  language: language,
+                  inputs: {
+                    'dangerSignsExperienced13To27': [
+                      'Vaginal bleeding',
+                      'Severe abdominal pain',
+                      'Leaking of fluid from vagina',
+                    ],
+                  },
+                ),
+              ))!
+              .response;
+
+      test('show their own label first, uncited', () async {
+        final n = await withLabels(const _FakeLabels());
+        expect(n.dangerSigns, [
+          'bn:Severe abdominal pain',
+          'bn:Leaking of fluid from vagina',
+          GuidelineEngine.pointerText(pack.byId('ANC-7.1')!, true),
+          GuidelineEngine.pointerText(pack.byId('ANC-7.9')!, true),
+        ]);
+        expect(n.citations['danger_signs'], [
+          isEmpty,
+          isEmpty,
+          ['ANC-7.1'],
+          ['ANC-7.9'],
+        ]);
+        final without = await withLabels(null);
+        expect(n.rationale.guidelineIds, without.rationale.guidelineIds);
+      });
+
+      test('use the app language for the label', () async {
+        final n = await withLabels(const _FakeLabels(), language: 'en');
+        expect(n.dangerSigns.first, 'en:Severe abdominal pain');
+      });
+
+      test('a sign with no translated label is skipped', () async {
+        final n = await withLabels(
+          const _FakeLabels(skip: {'Severe abdominal pain'}),
+        );
+        expect(n.dangerSigns.take(2), [
+          'bn:Leaking of fluid from vagina',
+          GuidelineEngine.pointerText(pack.byId('ANC-7.1')!, true),
+        ]);
+        expect(n.citations['danger_signs']!.length, n.dangerSigns.length);
+      });
+
+      test('without labels the plan is as before', () async {
+        final n = await withLabels(null);
+        expect(n.dangerSigns, [
+          GuidelineEngine.pointerText(pack.byId('ANC-7.1')!, true),
+          GuidelineEngine.pointerText(pack.byId('ANC-7.9')!, true),
+        ]);
+      });
+
+      test('are not in the family WhatsApp message', () async {
+        final n = await withLabels(const _FakeLabels());
+        expect(n.whatsappSummary, isNot(contains('Severe abdominal pain')));
+      });
     });
 
     test('follow-up is the existing ANC four-week copy', () async {

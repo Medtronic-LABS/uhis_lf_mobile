@@ -168,8 +168,8 @@ class PostSyncRefresher {
     }
   }
 
-  /// Refreshes the guideline packs. The service never throws; the catch is
-  /// belt and braces so nothing can escape a fire-and-forget call.
+  /// Refreshes the guideline packs. The service normally does not throw; this
+  /// catch is required so nothing can escape a fire-and-forget call.
   Future<void> _refreshGuidelinePacks() async {
     final packs = _guidelinePacks;
     if (packs == null) return;

@@ -232,6 +232,54 @@ void main() {
       });
     });
 
+    group('signs that map to no pointer are reported by name', () {
+      List<String> unmatched(List<String> ticked, {String field = '13To27'}) =>
+          run(
+            req(inputs: {'dangerSignsExperienced$field': ticked}),
+          ).unmatchedDangerSigns;
+
+      test('in the order ticked, once each', () {
+        expect(
+          unmatched([
+            'Severe abdominal pain',
+            'Vaginal bleeding',
+            'Leaking of fluid from vagina',
+            'Severe abdominal pain',
+          ]),
+          ['Severe abdominal pain', 'Leaking of fluid from vagina'],
+        );
+      });
+
+      test('pointer-backed signs, Other, None and unknown values are not', () {
+        expect(
+          unmatched([
+            'Vaginal bleeding',
+            'Fits/Convulsions',
+            'Other',
+            'None',
+            'Something new',
+          ]),
+          isEmpty,
+        );
+      });
+
+      test('names match as the mapping does (case, spacing)', () {
+        expect(unmatched(['  severe   ABDOMINAL pain']), [
+          '  severe   ABDOMINAL pain'.trim(),
+        ]);
+      });
+
+      test('none when no sign was ticked', () {
+        expect(run(req()).unmatchedDangerSigns, isEmpty);
+        expect(
+          run(
+            req(reasons: const [AncConditions.dangerSigns]),
+          ).unmatchedDangerSigns,
+          isEmpty,
+        );
+      });
+    });
+
     test('a non-list field and a null item are ignored, not thrown', () {
       final s = run(
         req(

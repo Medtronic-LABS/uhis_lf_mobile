@@ -1742,6 +1742,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         ),
         AnalyticsParam.generationMs:
             DateTime.now().millisecondsSinceEpoch - started,
+        AnalyticsParam.packAgeDays: ?offlinePackAgeDays(naba, DateTime.now()),
       });
       return naba;
     } on Object catch (e) {
@@ -3053,7 +3054,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
             patientGender: widget.patientGender,
             patientDob: widget.patientDob,
             visitNumber: widget.visitNumber,
-            gestationalWeeks: widget.gestationalWeeks,
+            gestationalWeeks: _nabaGestationalWeeks(),
             clinicalContextSummary: _clinicalContextSummary,
             whatsappMessage: naba.whatsappSummary,
             confirmedSymptoms: widget.confirmedSymptoms,
