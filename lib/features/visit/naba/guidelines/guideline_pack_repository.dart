@@ -26,7 +26,15 @@ GuidelinePack? parseStoredPack(GuidelinePackRow row) {
     if (json is! Map<String, dynamic>) {
       throw const FormatException('stored guideline pack is not an object');
     }
-    return GuidelinePack.fromJson(json);
+    final pack = GuidelinePack.fromJson(json);
+    if (!pack.hasContent) {
+      ConsoleLog.warn(
+        '[GuidelinePacks] ${GuidelinePackLimits.logName(row.programme)}: '
+        'emptyStoredPack',
+      );
+      return null;
+    }
+    return pack;
   } on FormatException {
     ConsoleLog.warn(
       '[GuidelinePacks] ${GuidelinePackLimits.logName(row.programme)}: unparsableStoredPack',

@@ -317,8 +317,6 @@ void main() {
         // must not present a plan with nothing behind it as a guideline plan.
         expect(plan.origin, NabaPlanOrigin.none);
       },
-      skip:
-          'defect: parseStoredPack accepts an empty-pointer pack, so Step 3 shows an offline plan with no guideline content (unreachable via sync, which rejects empty packs)',
     );
   });
 

@@ -235,7 +235,7 @@ class GuidelinePackSyncService {
     try {
       final pack = GuidelinePack.fromJson(entry);
       final declared = entry['pointerCount'];
-      if (pack.pointers.isEmpty || declared != pack.pointers.length) {
+      if (!pack.hasContent || declared != pack.pointers.length) {
         throw const FormatException('guideline pack: pointer count mismatch');
       }
       final reason = _outOfBounds(pack);

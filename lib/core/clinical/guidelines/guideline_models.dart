@@ -144,6 +144,10 @@ class GuidelinePack {
     'pointers': [for (final p in pointers) p.toJson()],
   };
 
+  /// A pack with no pointers has no guidance to give: it is never stored and
+  /// never used for a care plan.
+  bool get hasContent => pointers.isNotEmpty;
+
   GuidelinePointer? byId(String id) {
     for (final p in pointers) {
       if (p.id == id) return p;
