@@ -2154,6 +2154,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// applied, for the caller's confirmation UI / telemetry.
   int applyScannedAncVisit(AncVisitExtraction visit) {
     var appliedCount = 0;
+    if (_applyScannedLmp(visit.lmpDate)) appliedCount++;
     final scanned = _ancScanFieldMap(visit);
     if (scanned.isNotEmpty) _gaScanCards.add('anc'); // GA (LEAP-152)
     for (final entry in scanned.entries) {
@@ -2175,6 +2176,34 @@ class UnifiedFormNotifier extends ChangeNotifier {
       notifyListeners();
     }
     return appliedCount;
+  }
+
+  /// Applies the card header's LMP to the PW Profile's `lmp` field — only
+  /// when PW Profile is part of this visit (a new woman registered with
+  /// PW + ANC together), the SK hasn't set it, and the date is plausible
+  /// (not future, within [FieldVisibilityRules.lmpMinDaysBefore]). Goes
+  /// through [_applyPwProfileLmpChange] so EDD, gestational age and ANC
+  /// visibility update exactly as if the SK had picked the date. Returns
+  /// whether the field was applied.
+  bool _applyScannedLmp(DateTime? lmp) {
+    if (lmp == null || !_activeFormTypes.contains('pwProfile')) return false;
+    if (_isSkOwned('lmp')) {
+      debugPrint('[AncScan] SKIPPED [lmp] SK-owned');
+      return false;
+    }
+    final days = CalendarDay.daysBetween(lmp, DateTime.now());
+    if (days < 0 || days > FieldVisibilityRules.lmpMinDaysBefore) {
+      debugPrint('[AncScan] SKIPPED [lmp] $lmp outside plausible window');
+      return false;
+    }
+    final iso = DateTime(lmp.year, lmp.month, lmp.day)
+        .toIso8601String()
+        .substring(0, 10);
+    _data = _data.setValue('lmp', iso);
+    _fieldSources['lmp'] = FieldSource.scanPending;
+    _applyPwProfileLmpChange(iso);
+    debugPrint('[AncScan] APPLIED [lmp] = $iso');
+    return true;
   }
 
   // Maps `NcdVisitExtraction`'s fields to this form's field ids (from

@@ -22,6 +22,8 @@ class AncVisitExtraction {
     this.edemaPresent,
     this.ttTdCompleted,
     this.usgDone,
+    this.lmpDate,
+    this.eddDate,
     this.confidence = 0.0,
     this.rawText,
     this.columnBoundingBox,
@@ -58,6 +60,13 @@ class AncVisitExtraction {
   /// "done"/"notDone") by `UnifiedFormNotifier._ancScanFieldMap`.
   final bool? usgDone;
 
+  /// LMP / EDD from the card HEADER (printed once above the visit table, not
+  /// per column). The backend returns them alongside every visit column;
+  /// `lmpDate` feeds the PW Profile's `lmp` field when PW + ANC are opened
+  /// together. Null when illegible/absent — never a guessed value.
+  final DateTime? lmpDate;
+  final DateTime? eddDate;
+
   /// Model-reported confidence (0-1) for this visit column overall.
   final double confidence;
 
@@ -88,6 +97,8 @@ class AncVisitExtraction {
         edemaPresent: json['edemaPresent'] as bool?,
         ttTdCompleted: json['ttTdCompleted'] as bool?,
         usgDone: json['usgDone'] as bool?,
+        lmpDate: _parseIsoDate(json['lmpDate']),
+        eddDate: _parseIsoDate(json['eddDate']),
         confidence: (json['confidence'] as num?)?.toDouble() ?? 0.0,
         rawText: json['rawText'] as String?,
         columnBoundingBox: json['columnBoundingBox'] != null
@@ -111,7 +122,12 @@ class AncVisitExtraction {
       urinaryBilirubinPresent != null ||
       edemaPresent != null ||
       ttTdCompleted != null ||
-      usgDone != null;
+      usgDone != null ||
+      lmpDate != null ||
+      eddDate != null;
+
+  static DateTime? _parseIsoDate(Object? raw) =>
+      raw is String ? DateTime.tryParse(raw) : null;
 }
 
 /// Result of a Gemini-vision ANC visit extraction call.
