@@ -47,6 +47,10 @@ dependencies:
   camera: ^0.12.0+1
   geolocator: ^13.0.2
   google_mlkit_barcode_scanning: ^0.14.2
+  # Experiment: offline Bangla handwriting card reader (card_reader app's engine)
+  onnxruntime: ^1.4.1
+  tflite_flutter: ^0.12.1
+  opencv_dart: ^2.2.2
   # Vendored under plugins/ — upstream 0.4.31 Android build.gradle predates AGP 8
   # (jcenter + own buildscript) and fails on this project's AGP 9 / Gradle 9.
   flutter_tesseract_ocr:
@@ -58,6 +62,7 @@ dependencies:
       ref: main
   in_app_update: ^4.2.3
   flutter_html: 3.0.0-beta.2
+  file_picker: ^8.3.7
 
 dev_dependencies:
   flutter_test:
@@ -76,6 +81,13 @@ hooks:
     sqlite3:
       source: source
       path: third_party/sqlite/sqlite3.c
+    dartcv4:
+      include_modules:   # SIFT + homography for matching a photo to the blank card template
+        - imgproc
+        - imgcodecs
+        - features2d
+        - calib3d
+        - flann
 
 flutter:
   uses-material-design: true
@@ -86,6 +98,7 @@ flutter:
     - assets/translations/
     - assets/tessdata/
     - assets/tessdata_config.json
+    - assets/packs/
 
   fonts:
     - family: Nunito

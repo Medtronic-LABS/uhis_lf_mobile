@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
@@ -20,6 +21,7 @@ import '../../../core/theme/app_theme.dart';
 import '../widgets/form_fields/age_or_dob_field.dart';
 import '../widgets/form_fields/radio_form_field.dart';
 import '../anc/anc_card_scan_screen.dart';
+import '../anc/debug_cells_sheet.dart';
 import '../anc/anc_visit_extraction_models.dart';
 import '../anc/anc_visit_extraction_repository.dart';
 import '../ncd/ncd_card_scan_screen.dart';
@@ -2036,7 +2038,7 @@ class _AncScanFab extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(result.flagged && result.flagReason != null
-            ? '$applied field(s) filled from card · ${Step2AsrStrings.scanFilledBadge} — double-check against the card'
+            ? '$applied field(s) filled from card · ${result.flagReason}'
             : '$applied field(s) filled from card'),
       ),
     );
@@ -2044,7 +2046,7 @@ class _AncScanFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FloatingActionButton.extended(
+    final scan = FloatingActionButton.extended(
       heroTag: 'ancScanFab',
       backgroundColor: AppColors.statusInfo,
       foregroundColor: Colors.white,
@@ -2053,6 +2055,29 @@ class _AncScanFab extends StatelessWidget {
       label: Text(
         EpiStrings.scanAncCardCta,
         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      ),
+    );
+    if (!kDebugMode) return scan;
+    // Debug builds: reopen the last scan's cell-by-cell view once the scan screen has closed.
+    return ValueListenableBuilder<LastScanDebug?>(
+      valueListenable: LastScanDebug.last,
+      builder: (context, last, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (last != null) ...[
+            FloatingActionButton.small(
+              heroTag: 'ancDebugCellsFab',
+              tooltip: 'Debug cells (last scan)',
+              backgroundColor: Colors.white,
+              foregroundColor: AppColors.statusInfo,
+              onPressed: () => showDebugCellsSheet(context, last.visitNumber, last.cells),
+              child: const Icon(Icons.bug_report_outlined),
+            ),
+            const SizedBox(height: 8),
+          ],
+          scan,
+        ],
       ),
     );
   }
@@ -2097,7 +2122,7 @@ class _NcdScanFab extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(result.flagged && result.flagReason != null
-            ? '$applied field(s) filled from card · ${Step2AsrStrings.scanFilledBadge} — double-check against the card'
+            ? '$applied field(s) filled from card · ${result.flagReason}'
             : '$applied field(s) filled from card'),
       ),
     );
@@ -2105,7 +2130,7 @@ class _NcdScanFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FloatingActionButton.extended(
+    final scan = FloatingActionButton.extended(
       heroTag: 'ncdScanFab',
       backgroundColor: AppColors.statusInfo,
       foregroundColor: Colors.white,
@@ -2114,6 +2139,29 @@ class _NcdScanFab extends StatelessWidget {
       label: Text(
         EpiStrings.scanNcdCardCta,
         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      ),
+    );
+    if (!kDebugMode) return scan;
+    // Debug builds: reopen the last scan's cell-by-cell view once the scan screen has closed.
+    return ValueListenableBuilder<LastScanDebug?>(
+      valueListenable: LastScanDebug.lastNcd,
+      builder: (context, last, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (last != null) ...[
+            FloatingActionButton.small(
+              heroTag: 'ncdDebugCellsFab',
+              tooltip: 'Debug cells (last scan)',
+              backgroundColor: Colors.white,
+              foregroundColor: AppColors.statusInfo,
+              onPressed: () => showDebugCellsSheet(context, last.visitNumber, last.cells),
+              child: const Icon(Icons.bug_report_outlined),
+            ),
+            const SizedBox(height: 8),
+          ],
+          scan,
+        ],
       ),
     );
   }

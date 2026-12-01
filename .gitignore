@@ -153,3 +153,7 @@ demo_jul_1/
 # Claude Code local settings (per-developer permission grants, machine-specific paths)
 .claude/settings.local.json
 .superpowers/
+
+# Trained card packs hold readers trained on real cards: never commit them (add them through Settings > Card packs, or drop one in locally)
+assets/packs/*.cardpack
+env.training.json

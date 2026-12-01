@@ -100,6 +100,8 @@ import 'features/visit/observation_repository.dart';
 import 'features/visit/briefing/visit_briefing_repository.dart';
 import 'features/visit/immunisation/epi_date_extraction_repository.dart';
 import 'features/visit/anc/anc_visit_extraction_repository.dart';
+import 'features/visit/local_reader/local_anc_visit_extraction_repository.dart';
+import 'features/visit/local_reader/local_ncd_visit_extraction_repository.dart';
 import 'features/visit/ncd/ncd_visit_extraction_repository.dart';
 import 'features/visit/visit_controller.dart';
 import 'core/config/app_config.dart';
@@ -719,10 +721,14 @@ class _UhisNextAppState extends State<UhisNextApp>
             create: (_) => EpiDateExtractionRepository(widget.api)),
         // AI Card Extraction — Gemini-vision vitals read for scanned ANC cards
         Provider<AncVisitExtractionRepository>(
-            create: (_) => AncVisitExtractionRepository(widget.api)),
+            create: (_) => const bool.fromEnvironment('LOCAL_CARD_READER')
+                ? LocalAncVisitExtractionRepository()
+                : AncVisitExtractionRepository(widget.api)),
         // AI Card Extraction — Gemini-vision vitals read for scanned NCD cards
         Provider<NcdVisitExtractionRepository>(
-            create: (_) => NcdVisitExtractionRepository(widget.api)),
+            create: (_) => const bool.fromEnvironment('LOCAL_CARD_READER')
+                ? LocalNcdVisitExtractionRepository()
+                : NcdVisitExtractionRepository(widget.api)),
         // AI Assistant — conversational Q&A (Tab 3)
         Provider<AssistantRepository>(
             create: (_) => AssistantRepository(widget.api)),

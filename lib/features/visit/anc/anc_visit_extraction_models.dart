@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import '../immunisation/card_extraction_transport.dart' show CardBoundingBox;
 
 /// Data models for the Gemini-vision ANC card visit-vitals extraction
@@ -114,13 +115,39 @@ class AncVisitExtraction {
       usgDone != null;
 }
 
+/// One cell of the card as the local reader saw it, for the debug view of a scan (debug builds only).
+class DebugCell {
+  const DebugCell({
+    required this.field,
+    required this.text,
+    required this.confidence,
+    required this.plausible,
+    required this.flagged,
+    this.crop,
+  });
+
+  /// The card's field key (e.g. `bp`), the text read, and the reader's confidence in it (0 to 1).
+  final String field, text;
+  final double confidence;
+
+  /// Whether the value fits the field's rules, and whether the scan asked a person to check it.
+  final bool plausible, flagged;
+
+  /// PNG of the cell as the reader was given it (null for a cell with no pixels).
+  final Uint8List? crop;
+}
+
 /// Result of a Gemini-vision ANC visit extraction call.
 class AncVisitExtractionResult {
   const AncVisitExtractionResult({
     this.visit,
     this.flagged = false,
     this.flagReason,
+    this.debugCells = const [],
   });
+
+  /// Every cell of the visit column the local reader read, with its crop; empty for the cloud reader.
+  final List<DebugCell> debugCells;
 
   /// Null when the requested visit column wasn't found on the card at all.
   final AncVisitExtraction? visit;

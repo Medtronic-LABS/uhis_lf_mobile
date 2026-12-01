@@ -19,6 +19,7 @@ import '../../core/config/app_config.dart';
 import '../../core/widgets/app_version_label.dart';
 import '../debug/db_viewer_screen.dart';
 import '../debug/telemetry_viewer_screen.dart';
+import '../visit/local_reader/ui/card_packs_screen.dart';
 import 'settings_actions.dart';
 import 'widgets/profile_card.dart';
 import 'widgets/settings_row.dart';
@@ -231,6 +232,20 @@ class _SettingsBody extends StatelessWidget {
                   );
                   if (chosen != null) await locale.setLanguage(chosen);
                 },
+              ),
+              const Divider(height: 20),
+              _SettingsTapRow(
+                row: SettingsRow(
+                  emoji: '📇',
+                  chipColor: AppColors.catHomeSurface,
+                  title: SettingsStrings.cardPacks,
+                  subtitle: SettingsStrings.cardPacksSubtitle,
+                ),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CardPacksScreen(),
+                  ),
+                ),
               ),
               if (kDebugMode || AppConfig.telemetryScreenEnabled) ...[
                 const Divider(height: 20),
