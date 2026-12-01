@@ -1,6 +1,7 @@
 import '../../../../core/models/programme.dart';
 import '../../forms/visit_summary_details.dart';
 import '../../immunisation/epi_visit_summary.dart';
+import '../cited_item.dart';
 import '../naba_models.dart';
 
 /// Everything the rule-based NABA template reads about the visit. A plain
@@ -112,7 +113,7 @@ class RuleBasedSection {
   final List<String> counselling;
   final List<NabaFollowUpItem> followUp;
 
-  /// The programme's block of the family message, one entry per line (an
-  /// empty string is a blank line). Empty when the programme adds none.
-  final List<String> whatsappLines;
+  /// The programme's block of the family message, one cited entry per line
+  /// (an empty value is a blank line). Empty when the programme adds none.
+  final List<CitedItem<String>> whatsappLines;
 }

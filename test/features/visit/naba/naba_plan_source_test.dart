@@ -1,10 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:uhis_next/core/api/frappe_client.dart';
+import 'package:uhis_next/core/constants/app_strings.dart';
+import 'package:uhis_next/core/models/programme.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
 import 'package:uhis_next/features/visit/naba/offline/anc_offline_section.dart';
+import 'package:uhis_next/features/visit/naba/offline/offline_naba_plan_merger.dart';
 import 'package:uhis_next/features/visit/naba/offline/offline_naba_service.dart';
+import 'package:uhis_next/features/visit/naba/rule_based/rule_based_naba_builder.dart';
+import 'package:uhis_next/features/visit/naba/rule_based/rule_based_naba_input.dart';
 import '../../../helpers/rule_based_builder.dart';
 
 NabaResponse _naba(String version) => NabaResponse(
@@ -29,6 +34,25 @@ const _emptySection = AncOfflineSection(
 );
 
 Future<bool> _serverOn() async => true;
+
+class _ThrowingMerger extends OfflineNabaPlanMerger {
+  const _ThrowingMerger();
+
+  @override
+  NabaResponse merge(OfflineNabaResult offline, RuleBasedNabaBuilder builder) =>
+      throw StateError('merge bug');
+}
+
+RuleBasedNabaBuilder _ancNcdBuilder() => RuleBasedNabaBuilder(
+  const RuleBasedNabaInput(
+    visitId: 'v',
+    confirmedProgrammes: {Programme.anc, Programme.ncd},
+    primaryProgramme: Programme.pw,
+    submittedAssessmentTypes: [],
+    referralRecommended: false,
+    referralReason: '',
+  ),
+);
 
 const _req = NabaRequest(requestId: 'v', patientId: 'p');
 
@@ -178,6 +202,39 @@ void main() {
       ).resolve(_req, allToggleOff: true, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.none);
     });
+  });
+
+  test('a merger that throws degrades to none (rule-based)', () async {
+    final plan = await NabaPlanSource(
+      online: (_) async => throw frappeDown,
+      offline: (_) async => OfflineNabaResult(offline, _emptySection),
+      offlineEnabled: true,
+      serverOfflineEnabled: _serverOn,
+      merger: const _ThrowingMerger(),
+    ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
+    expect(plan.origin, NabaPlanOrigin.none);
+    expect(plan.response.modelVersion, NabaModelVersion.ruleBasedFallback);
+  });
+
+  test('a mixed visit resolves to the offline plan with the template '
+      'sections merged in', () async {
+    final plan = await source(
+      online: frappeDown,
+      offline: offline,
+    ).resolve(_req, allToggleOff: false, ruleBased: _ancNcdBuilder);
+    expect(plan.origin, NabaPlanOrigin.offline);
+    expect(plan.response.modelVersion, NabaModelVersion.offlineGuideline);
+    expect(
+      plan.response.counselling,
+      contains(VisitFlowStrings.ncdCounselling1),
+    );
+    expect(
+      plan.response.citations['whatsapp_summary']!.length,
+      plan.response.whatsappSummary!
+          .split('\n')
+          .where((l) => l.trim().isNotEmpty)
+          .length,
+    );
   });
 
   group('server offline switch', () {

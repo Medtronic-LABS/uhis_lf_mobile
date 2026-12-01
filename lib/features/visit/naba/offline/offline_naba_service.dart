@@ -4,17 +4,10 @@ import '../../../../core/debug/console_log.dart';
 import '../guidelines/guideline_pack_repository.dart';
 import '../naba_models.dart';
 import 'anc_offline_naba_composer.dart';
-import 'anc_offline_section.dart';
+import 'offline_naba_result.dart';
 import 'programme_pointer_selector.dart';
 
-/// An offline plan: the finished ANC [response] and the [ancSection] it was
-/// built from, which the mixed-plan merger reuses.
-class OfflineNabaResult {
-  const OfflineNabaResult(this.response, this.ancSection);
-
-  final NabaResponse response;
-  final AncOfflineSection ancSection;
-}
+export 'offline_naba_result.dart';
 
 /// Composes a NABA care plan on the device from the stored guideline packs.
 ///
@@ -67,20 +60,11 @@ class OfflineNabaService {
       final selection = selector.select(req, pack);
       _logMissing(programme, selection.missingIds);
       if (programme != _anc) continue;
-      final section = _composer.buildSection(
+      return _composer.compose(
         req,
         pack: pack,
+        visitPack: GuidelineEngine.forVisit(pack, scope, weeks),
         selection: selection,
-      );
-      return OfflineNabaResult(
-        _composer.compose(
-          req,
-          pack: pack,
-          visitPack: GuidelineEngine.forVisit(pack, scope, weeks),
-          selection: selection,
-          section: section,
-        ),
-        section,
       );
     }
     return null;

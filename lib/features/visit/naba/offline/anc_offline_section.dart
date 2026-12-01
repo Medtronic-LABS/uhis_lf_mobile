@@ -1,13 +1,5 @@
+import '../cited_item.dart';
 import '../naba_models.dart';
-
-/// A plan item with the guideline pointer ids that cite it (empty when it
-/// comes from app copy rather than the pack).
-class CitedItem<T> {
-  const CitedItem(this.value, this.ids);
-
-  final T value;
-  final List<String> ids;
-}
 
 /// The ANC part of an offline plan as data, before any framing: what the
 /// composer frames for an ANC-only visit and the mixed-plan merger frames with

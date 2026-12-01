@@ -1,6 +1,8 @@
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/models/programme.dart';
 import '../../forms/visit_summary_details.dart';
+import '../cited_item.dart';
+import '../family_message_frame.dart';
 import '../naba_models.dart';
 import '../offline/anc_visit_summary.dart';
 import 'rule_based_naba_input.dart';
@@ -117,34 +119,35 @@ class RuleBasedNabaBuilder {
     );
   }
 
-  /// The family WhatsApp message, built from the plan's programmes (see
-  /// [ProgrammeSet.forPlan]) and the same [overrides] as [build].
-  String whatsappMessage({
+  /// The family WhatsApp message as cited lines, built from the plan's
+  /// programmes (see [ProgrammeSet.forPlan]) and the same [overrides] as
+  /// [build]; template lines cite nothing.
+  List<CitedItem<String>> citedWhatsapp({
     Map<Programme, RuleBasedSection> overrides = const {},
   }) {
     final shown = _planProgrammes;
-    final buf = StringBuffer()..writeln(VisitFlowStrings.whatsappGreeting);
-    for (final p in programmeOrder.where(shown.contains)) {
-      (overrides[p] ?? sectionFor(p)).whatsappLines.forEach(buf.writeln);
-    }
-    if (shown.isEmpty) {
-      buf
-        ..writeln()
-        ..writeln(VisitFlowStrings.whatsappRoutineHeader)
-        ..writeln(VisitFlowStrings.whatsappRoutineBody)
-        ..writeln()
-        ..writeln(VisitFlowStrings.whatsappRoutineNextVisit);
-    }
-    if (input.referralRecommended) {
-      buf
-        ..writeln()
-        ..writeln(VisitFlowStrings.whatsappReferralWarning);
-    }
-    buf
-      ..writeln()
-      ..write(VisitFlowStrings.whatsappClosing);
-    return buf.toString().trim();
+    return familyMessageFrame([
+      for (final p in programmeOrder.where(shown.contains))
+        ...(overrides[p] ?? sectionFor(p)).whatsappLines,
+      if (shown.isEmpty)
+        ..._uncited([
+          '',
+          VisitFlowStrings.whatsappRoutineHeader,
+          VisitFlowStrings.whatsappRoutineBody,
+          '',
+          VisitFlowStrings.whatsappRoutineNextVisit,
+        ]),
+    ], referred: input.referralRecommended);
   }
+
+  /// The family WhatsApp message text: [citedWhatsapp] joined.
+  String whatsappMessage({
+    Map<Programme, RuleBasedSection> overrides = const {},
+  }) => familyMessageText(citedWhatsapp(overrides: overrides));
+
+  static List<CitedItem<String>> _uncited(List<String> lines) => [
+    for (final l in lines) CitedItem(l, const []),
+  ];
 
   String _summaryBody() {
     final p = _planProgrammes;
@@ -203,12 +206,12 @@ class RuleBasedNabaBuilder {
       ),
   ];
 
-  static List<String> _reminderBlock(
+  static List<CitedItem<String>> _reminderBlock(
     String header,
     List<String> bullets,
     String next, {
     String? afterHeader,
-  }) => [
+  }) => _uncited([
     '',
     header,
     ?afterHeader,
@@ -217,7 +220,7 @@ class RuleBasedNabaBuilder {
     ...bullets,
     '',
     next,
-  ];
+  ]);
 
   RuleBasedSection _anc() {
     final gw = input.gestationalWeeks;
@@ -359,8 +362,8 @@ class RuleBasedNabaBuilder {
   RuleBasedSection _epi() {
     final epi = input.epiVisitSummary;
     final whatsapp = epi == null
-        ? const <String>[]
-        : ['', EpiVisitRecoStrings.whatsappMessage(epi)];
+        ? const <CitedItem<String>>[]
+        : _uncited(['', EpiVisitRecoStrings.whatsappMessage(epi)]);
     if (epi != null && epi.overdueCount > 0) {
       return RuleBasedSection(
         actions: [

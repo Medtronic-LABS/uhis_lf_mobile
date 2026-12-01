@@ -4,6 +4,7 @@ import 'package:uhis_next/core/constants/app_strings.dart';
 import 'package:uhis_next/core/i18n/app_locale.dart';
 import 'package:uhis_next/core/models/programme.dart';
 import 'package:uhis_next/features/visit/immunisation/epi_visit_summary.dart';
+import 'package:uhis_next/features/visit/naba/cited_item.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/naba/rule_based/rule_based_naba_builder.dart';
 import 'package:uhis_next/features/visit/naba/rule_based/rule_based_naba_input.dart';
@@ -97,7 +98,7 @@ void main() {
       expect(s.counselling, hasLength(5));
       expect(s.followUp.single.programme, 'ANC');
       expect(
-        s.whatsappLines,
+        s.whatsappLines.map((l) => l.value),
         contains(VisitFlowStrings.whatsappAncGestationalAge(20)),
       );
     });
@@ -110,7 +111,7 @@ void main() {
     test('ANC without gestational age has no gestational line', () {
       final s = _builder(_input()).sectionFor(Programme.anc);
       expect(
-        s.whatsappLines,
+        s.whatsappLines.map((l) => l.value),
         isNot(contains(VisitFlowStrings.whatsappAncGestationalAge(20))),
       );
     });
@@ -162,7 +163,7 @@ void main() {
         ),
       );
       expect(s.counselling, EpiVisitRecoStrings.counsellingLines(_overdue));
-      expect(s.whatsappLines, [
+      expect(s.whatsappLines.map((l) => l.value), [
         '',
         EpiVisitRecoStrings.whatsappMessage(_overdue),
       ]);
@@ -272,6 +273,40 @@ void main() {
     });
   });
 
+  group('citedWhatsapp', () {
+    const override = RuleBasedSection(
+      whatsappLines: [
+        CitedItem('', []),
+        CitedItem('anc override block', ['ANC-1.1']),
+      ],
+    );
+
+    test(
+      'text is the joined values; frame and template lines cite nothing',
+      () {
+        final b = _builder(_input(programmes: {Programme.anc, Programme.ncd}));
+        final lines = b.citedWhatsapp(overrides: {Programme.anc: override});
+        expect(
+          b.whatsappMessage(overrides: {Programme.anc: override}),
+          lines.map((l) => l.value).join('\n').trim(),
+        );
+        final cited = lines.where((l) => l.ids.isNotEmpty).toList();
+        expect(cited.single.value, 'anc override block');
+        expect(cited.single.ids, ['ANC-1.1']);
+        expect(lines.first.value, VisitFlowStrings.whatsappGreeting);
+        expect(lines.last.value, VisitFlowStrings.whatsappClosing);
+      },
+    );
+
+    test('the referral warning is part of the frame when referred', () {
+      final lines = _builder(_input(referral: true)).citedWhatsapp();
+      expect(
+        lines.map((l) => l.value),
+        contains(VisitFlowStrings.whatsappReferralWarning),
+      );
+    });
+  });
+
   group('whatsappMessage', () {
     test('greeting, sections in order, then closing', () {
       final msg = _builder(
@@ -301,7 +336,10 @@ void main() {
       ],
       counselling: ['anc override counselling'],
       followUp: [NabaFollowUpItem(activity: 'anc fu', timeline: 'soon')],
-      whatsappLines: ['', 'anc override block'],
+      whatsappLines: [
+        CitedItem('', []),
+        CitedItem('anc override block', ['ANC-1.1']),
+      ],
     );
 
     test('programmeOrder starts with ANC', () {

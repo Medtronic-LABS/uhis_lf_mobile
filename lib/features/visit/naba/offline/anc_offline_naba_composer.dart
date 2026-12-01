@@ -3,11 +3,14 @@ import '../../../../core/clinical/guidelines/guideline_models.dart';
 import '../../../../core/clinical/guidelines/measurements_line.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/i18n/app_locale.dart';
+import '../cited_item.dart';
+import '../family_message_frame.dart';
 import '../naba_models.dart';
 import 'anc_offline_section.dart';
 import 'anc_pointer_selector.dart';
 import 'anc_visit_summary.dart';
 import 'offline_measurements.dart';
+import 'offline_naba_result.dart';
 import 'programme_pointer_selector.dart';
 
 /// Builds the offline ANC [NabaResponse] (spec §9) from a [PointerSelection].
@@ -34,7 +37,7 @@ class AncOfflineNabaComposer {
   /// and the family-message lines, each with the guideline ids that cite it.
   /// No greeting, referral warning or closing: [compose] frames it for an
   /// ANC-only visit and the mixed-plan merger frames it with the template's.
-  AncOfflineSection buildSection(
+  AncOfflineSection _buildSection(
     NabaRequest req, {
     required GuidelinePack pack,
     required PointerSelection selection,
@@ -55,10 +58,30 @@ class AncOfflineNabaComposer {
     );
   }
 
-  /// [visitPack] is the pack the visit was grounded in (scope and stage
-  /// applied); [pack] is the whole stored pack; [section] comes from
-  /// [buildSection] for the same request and selection.
-  NabaResponse compose(
+  /// The offline ANC plan for [req]: the framed [NabaResponse] and the
+  /// [AncOfflineSection] it was built from. [visitPack] is the pack the visit
+  /// was grounded in (scope and stage applied); [pack] is the whole stored
+  /// pack.
+  OfflineNabaResult compose(
+    NabaRequest req, {
+    required GuidelinePack pack,
+    required GuidelinePack visitPack,
+    required PointerSelection selection,
+  }) {
+    final section = _buildSection(req, pack: pack, selection: selection);
+    return OfflineNabaResult(
+      _response(
+        req,
+        pack: pack,
+        visitPack: visitPack,
+        selection: selection,
+        section: section,
+      ),
+      section,
+    );
+  }
+
+  NabaResponse _response(
     NabaRequest req, {
     required GuidelinePack pack,
     required GuidelinePack visitPack,
@@ -70,7 +93,10 @@ class AncOfflineNabaComposer {
         GuidelineEngine.pointerText(pack.byId(id)!, bangla);
 
     final dangerSigns = [for (final id in selection.dangerSigns) text(id)];
-    final whatsapp = _frame(req, section.familyLines);
+    final whatsapp = AppLocale.runAs(
+      AppLanguage.bangla,
+      () => familyMessageFrame(section.familyLines, referred: req.isReferred),
+    );
     final referral = _referral(req, selection);
 
     final citations = <String, List<List<String>>>{
@@ -81,7 +107,7 @@ class AncOfflineNabaComposer {
       ],
       'follow_up': [for (final f in section.followUp) f.ids],
       'counselling': [for (final c in section.counselling) c.ids],
-      'whatsapp_summary': whatsapp.ids,
+      'whatsapp_summary': familyMessageCitations(whatsapp),
       'referral_recommendation': [
         if (referral != null)
           [
@@ -121,7 +147,7 @@ class AncOfflineNabaComposer {
       dangerSigns: dangerSigns,
       followUp: [for (final f in section.followUp) f.value],
       counselling: [for (final c in section.counselling) c.value],
-      whatsappSummary: whatsapp.text,
+      whatsappSummary: familyMessageText(whatsapp),
       referralRecommendation: referral,
       citations: citations,
       guidelinePacks: [
@@ -219,7 +245,8 @@ class AncOfflineNabaComposer {
   }
 
   /// The ANC block of the family message, always Bangla, one cited line per
-  /// entry; an empty value is a blank separator line.
+  /// entry; an empty value is a blank separator line. Opens with a blank line
+  /// like every programme block.
   List<CitedItem<String>> _familyLines(
     NabaRequest req,
     GuidelinePack pack,
@@ -228,6 +255,7 @@ class AncOfflineNabaComposer {
     return AppLocale.runAs(AppLanguage.bangla, () {
       final lines = <CitedItem<String>>[];
       void blank() => lines.add(const CitedItem('', []));
+      blank();
       void add(String text, [List<String> ids = const []]) {
         // One cited unit per non-empty line, as the server aligns them.
         for (final part in text.split('\n')) {
@@ -273,46 +301,6 @@ class AncOfflineNabaComposer {
       blank();
       add(VisitFlowStrings.whatsappAncNextVisit);
       return lines;
-    });
-  }
-
-  /// Wraps the ANC block with the greeting, the referral warning (when Step 2
-  /// referred) and the closing, with one citation list per non-empty line.
-  ({String text, List<List<String>> ids}) _frame(
-    NabaRequest req,
-    List<CitedItem<String>> family,
-  ) {
-    return AppLocale.runAs(AppLanguage.bangla, () {
-      final ids = <List<String>>[];
-      final buffer = StringBuffer();
-      void blank() {
-        if (buffer.isNotEmpty) buffer.writeln();
-      }
-
-      void add(String text, [List<String> cited = const []]) {
-        for (final part in text.split('\n')) {
-          if (part.trim().isEmpty) continue;
-          buffer.writeln(part.trim());
-          ids.add(cited);
-        }
-      }
-
-      add(VisitFlowStrings.whatsappGreeting);
-      blank();
-      for (final line in family) {
-        if (line.value.isEmpty) {
-          blank();
-        } else {
-          add(line.value, line.ids);
-        }
-      }
-      if (req.isReferred) {
-        blank();
-        add(VisitFlowStrings.whatsappReferralWarning);
-      }
-      blank();
-      add(VisitFlowStrings.whatsappClosing);
-      return (text: buffer.toString().trim(), ids: ids);
     });
   }
 }
