@@ -24,6 +24,17 @@ void main() {
     expect(AnalyticsValue.offlineTemplate, 'offline_template');
   });
 
+  test('an offline error is its own value', () {
+    expect(AnalyticsValue.offlineError, 'offline_error');
+    expect(
+      nabaSummaryResult(
+        _naba(NabaModelVersion.ruleBasedFallback),
+        offlineError: true,
+      ),
+      AnalyticsValue.offlineError,
+    );
+  });
+
   test('an offline guideline plan reports offline_guideline', () {
     expect(
       nabaSummaryResult(_naba(NabaModelVersion.offlineGuideline)),

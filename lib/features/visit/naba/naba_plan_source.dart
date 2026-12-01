@@ -1,6 +1,10 @@
+import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart' show DatabaseException;
+
 import '../../../core/api/frappe_client.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/debug/console_log.dart';
+import 'guidelines/guideline_pack_exceptions.dart';
 import 'naba_models.dart';
 import 'offline/offline_naba_plan_merger.dart';
 import 'offline/offline_naba_service.dart';
@@ -19,7 +23,7 @@ enum NabaPlanOrigin {
 }
 
 class NabaPlan {
-  const NabaPlan(this.origin, this.response);
+  const NabaPlan(this.origin, this.response, {this.offlineError = false});
 
   final NabaPlanOrigin origin;
 
@@ -27,6 +31,11 @@ class NabaPlan {
   /// sparse fields); finished for the offline (merged with the template for a
   /// mixed visit) and none (the template) origins.
   final NabaResponse response;
+
+  /// The template stands in for an offline plan that failed unexpectedly (a
+  /// bug, not missing or bad pack data); drives the `offline_error` analytics
+  /// value.
+  final bool offlineError;
 }
 
 /// Chooses the source of the Step 3 care plan: the AI service, or the offline
@@ -94,13 +103,41 @@ class NabaPlanSource {
         NabaPlanOrigin.offline,
         _merger.merge(offline, ruleBased()),
       );
-    } on Object catch (e) {
-      // Deliberately broad: the offline plan is a best-effort upgrade over the
-      // rule-based plan, so ANY failure (pack storage, a selector or composer
-      // bug) must degrade to that plan rather than break Step 3. Only the
-      // error type is logged, never a payload.
-      ConsoleLog.warn('[NABA] offline plan failed (${e.runtimeType})');
-      return _template(ruleBased);
+    } on DatabaseException catch (e) {
+      return _expectedFailure(e, ruleBased);
+    } on FormatException catch (e) {
+      return _expectedFailure(e, ruleBased);
+    } on GuidelinePackSchemaException catch (e) {
+      return _expectedFailure(e, ruleBased);
+    } on Object catch (e, stack) {
+      // Still degrades to the template in release so Step 3 never breaks, but
+      // a programming error is made visible in debug and tests and flagged
+      // for analytics. Only the error type is logged, never a payload.
+      ConsoleLog.warn(
+        '[NABA] offline plan failed unexpectedly (${e.runtimeType})',
+      );
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: e,
+          stack: stack,
+          library: 'naba_plan_source',
+          silent: !kDebugMode,
+        ),
+      );
+      return NabaPlan(
+        NabaPlanOrigin.none,
+        ruleBased().build(),
+        offlineError: true,
+      );
     }
+  }
+
+  /// Missing or unreadable pack data: the template is the designed fallback.
+  NabaPlan _expectedFailure(
+    Object e,
+    RuleBasedNabaBuilder Function() ruleBased,
+  ) {
+    ConsoleLog.warn('[NABA] offline plan failed (${e.runtimeType})');
+    return _template(ruleBased);
   }
 }

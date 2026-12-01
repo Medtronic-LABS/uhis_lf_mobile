@@ -1725,6 +1725,9 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     super.dispose();
   }
 
+  /// The last plan was the template after an unexpected offline failure.
+  bool _offlineError = false;
+
   /// GA `ai_summary_generated` around the recommendation fetch (LEAP-152).
   Future<NabaResponse> _fetchNaba() async {
     final visitId = GaVisit.idFor(widget.visitId);
@@ -1733,7 +1736,10 @@ class _Step3AiRecoState extends State<_Step3AiReco>
       final naba = await _fetchNabaInner();
       Analytics.event(AnalyticsEvent.aiSummaryGenerated, {
         AnalyticsParam.visitId: visitId,
-        AnalyticsParam.result: nabaSummaryResult(naba),
+        AnalyticsParam.result: nabaSummaryResult(
+          naba,
+          offlineError: _offlineError,
+        ),
         AnalyticsParam.generationMs:
             DateTime.now().millisecondsSinceEpoch - started,
       });
@@ -1845,6 +1851,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
       allToggleOff: allToggleOff,
       ruleBased: _ruleBasedBuilder,
     );
+    _offlineError = plan.offlineError;
     final ai = plan.response;
     // The offline and template plans arrive complete: nothing to backfill.
     if (plan.origin != NabaPlanOrigin.online) return ai;

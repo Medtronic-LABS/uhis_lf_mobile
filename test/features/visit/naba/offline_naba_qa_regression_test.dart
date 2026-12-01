@@ -363,61 +363,43 @@ void main() {
       ]).refresh();
     }
 
-    test('the next sync replaces the pack and the plan stays valid', () async {
-      await syncGolden();
-      final before = await resolveOffline(reasons: danger);
-      expect(before.origin, NabaPlanOrigin.offline);
-      expect(before.response.rationale.guidelineIds, contains('ANC-7.9'));
-      expect(before.response.dangerSigns, isNotEmpty);
+    test(
+      'the next sync replaces the pack; the plan falls back to the template',
+      () async {
+        await syncGolden();
+        expect(
+          (await resolveOffline(reasons: danger)).origin,
+          NabaPlanOrigin.offline,
+        );
 
-      now = now.add(const Duration(hours: 7));
-      await syncWith([
-        download([renamedEntry(hash: 'e' * 64)]),
-      ]).refresh();
+        await upgradeToRenamed();
 
-      final plan = await resolveOffline(reasons: danger);
-      expect(plan.origin, NabaPlanOrigin.offline, reason: 'nothing crashes');
-      final n = plan.response;
-      expect(n.guidelinePacks.single.packHash, 'e' * 64);
-      expect(n.rationale.guidelineIds, isNot(contains('ANC-7.9')));
-      // Every id the plan cites exists in the new pack.
-      final stored = (await repo.packFor('ANC'))!;
-      expect(stored.missingIds(n.rationale.guidelineIds.toSet()), isEmpty);
-      expect(n.counselling, isNotEmpty);
-      expect(n.whatsappSummary, isNotEmpty);
-    });
+        final plan = await resolveOffline(reasons: danger);
+        expect(plan.origin, NabaPlanOrigin.none, reason: 'nothing crashes');
+        expect(plan.response.modelVersion, NabaModelVersion.ruleBasedFallback);
+        expect(plan.offlineError, isFalse);
+      },
+    );
 
-    test('the old id is reported as missing, by id only', () async {
+    test('the mismatch is logged once by kind, with no payload', () async {
       await upgradeToRenamed();
 
       await resolveOffline(reasons: danger);
 
-      final missing = logs.where((l) => l.contains('missing')).join('\n');
-      expect(missing, contains('ANC-7.9'));
-      expect(missing, isNot(contains('patient-1')));
+      expect(logs.where((l) => l.contains('does not match')), [
+        '[OfflineNaba] ANC: pack does not match the offline rules',
+      ]);
+      expect(logs.join(), isNot(contains('patient-1')));
     });
 
-    test('the danger-sign action stays, uncited', () async {
-      await upgradeToRenamed();
+    test(
+      'a visit with no danger sign is also refused (pack-wide check)',
+      () async {
+        await upgradeToRenamed();
 
-      final n = (await resolveOffline(reasons: danger)).response;
-
-      expect(n.nextActions, isNotEmpty);
-      for (final rows in n.citations.values) {
-        for (final ids in rows) {
-          expect(ids, isNot(contains('ANC-7.9')));
-        }
-      }
-    });
-
-    test('a visit with no danger sign is unaffected by the rename', () async {
-      await upgradeToRenamed();
-
-      final plan = await resolveOffline();
-
-      expect(plan.origin, NabaPlanOrigin.offline);
-      expect(logs.where((l) => l.contains('missing')), isEmpty);
-    });
+        expect((await resolveOffline()).origin, NabaPlanOrigin.none);
+      },
+    );
   });
 
   group('different-SK wipe', () {

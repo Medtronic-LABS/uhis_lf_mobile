@@ -3,6 +3,7 @@ import '../../../../core/clinical/guidelines/guideline_models.dart';
 import '../../../../core/debug/console_log.dart';
 import '../guidelines/guideline_pack_repository.dart';
 import '../naba_models.dart';
+import 'anc_offline_contract.dart';
 import 'anc_offline_naba_composer.dart';
 import 'offline_naba_result.dart';
 import 'programme_pointer_selector.dart';
@@ -56,6 +57,11 @@ class OfflineNabaService {
       }
       if (scope != null) {
         _logMissing(programme, pack.missingIds(scope));
+      }
+      if (programme == _anc && !AncOfflineContract.matches(pack)) {
+        // Kind only, never the pack: the rules would cite the wrong text.
+        _log('[OfflineNaba] $programme: pack does not match the offline rules');
+        return null;
       }
       final selection = selector.select(req, pack);
       _logMissing(programme, selection.missingIds);

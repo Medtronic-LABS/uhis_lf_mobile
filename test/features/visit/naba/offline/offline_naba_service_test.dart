@@ -153,26 +153,62 @@ void main() {
       },
     );
 
-    test('missing ids are logged with programme and ids only', () async {
-      final trimmed = GuidelinePack(
-        programme: pack.programme,
-        packVersion: pack.packVersion,
-        packHash: pack.packHash,
-        source: pack.source,
-        pointers: [
-          for (final p in pack.pointers)
-            if (p.id != 'ANC-7.9') p,
-        ],
-        scopes: pack.scopes,
-      );
-      await generate(
-        req(reasons: const [AncConditions.dangerSigns]),
-        with_: trimmed,
-      );
-      final line = logs.singleWhere((l) => l.contains('ANC-7.9'));
-      expect(line, contains('ANC'));
-      expect(logs.join(), isNot(contains('patient-secret-id')));
-      expect(logs.join(), isNot(contains('visit-1')));
+    GuidelinePack withPointers(
+      GuidelinePointer Function(GuidelinePointer p)? change, {
+      String? drop,
+    }) => GuidelinePack(
+      programme: pack.programme,
+      packVersion: pack.packVersion,
+      packHash: pack.packHash,
+      source: pack.source,
+      pointers: [
+        for (final p in pack.pointers)
+          if (p.id != drop) change == null ? p : change(p),
+      ],
+      scopes: pack.scopes,
+    );
+
+    test(
+      'a pack missing a contract id is not composed; logged once by kind',
+      () async {
+        final r = await serviceFor(
+          withPointers(null, drop: 'ANC-7.9'),
+        ).generate(req(reasons: const [AncConditions.dangerSigns]));
+        expect(r, isNull);
+        expect(
+          logs.where((l) => l.contains('does not match the offline rules')),
+          ['[OfflineNaba] ANC: pack does not match the offline rules'],
+        );
+        expect(logs.join(), isNot(contains('visit-1')));
+      },
+    );
+
+    test(
+      'a renumbered pack (id moved to another section) is not composed',
+      () async {
+        final renumbered = withPointers(
+          (p) => p.id == 'ANC-4.3'
+              ? GuidelinePointer(
+                  id: p.id,
+                  text: p.text,
+                  section: 'ANC-7 - Danger signs',
+                  bn: p.bn,
+                  trimesters: p.trimesters,
+                  minWeeks: p.minWeeks,
+                )
+              : p,
+        );
+        expect(await serviceFor(renumbered).generate(req()), isNull);
+        expect(
+          logs,
+          contains('[OfflineNaba] ANC: pack does not match the offline rules'),
+        );
+      },
+    );
+
+    test('the golden pack matches the contract', () async {
+      expect(await serviceFor(pack).generate(req()), isNotNull);
+      expect(logs.where((l) => l.contains('does not match')), isEmpty);
     });
 
     test(
@@ -189,7 +225,9 @@ void main() {
           ],
           scopes: pack.scopes,
         );
-        await generate(req(programmes: const ['PWPROFILE']), with_: noThreeSix);
+        await serviceFor(
+          noThreeSix,
+        ).generate(req(programmes: const ['PWPROFILE']));
         expect(logs.join(), contains('ANC-3.6'));
       },
     );

@@ -6,6 +6,7 @@ import '../../../../core/i18n/app_locale.dart';
 import '../cited_item.dart';
 import '../family_message_frame.dart';
 import '../naba_models.dart';
+import 'anc_offline_contract.dart';
 import 'anc_offline_section.dart';
 import 'anc_pointer_selector.dart';
 import 'anc_visit_summary.dart';
@@ -22,16 +23,6 @@ class AncOfflineNabaComposer {
   final DateTime Function() _now;
 
   static const _programme = 'ANC';
-
-  /// `anc.md` sections whose findings may go to the family on WhatsApp:
-  /// supplements and rest (5), nutrition (6), danger signs (7) and birth
-  /// preparedness (8). Risk assessment (3) and examination (4) stay in the
-  /// SK's lists only. The trimester checklist is always sent. A clinical lead
-  /// may widen this (spec Open decision 15).
-  static const _familyFacingSections = ['ANC-5', 'ANC-6', 'ANC-7', 'ANC-8'];
-
-  static bool _familyFacing(String id) =>
-      _familyFacingSections.any((section) => id.startsWith('$section.'));
 
   /// The ANC part of the plan as data: next actions, counselling, follow-up
   /// and the family-message lines, each with the guideline ids that cite it.
@@ -285,7 +276,7 @@ class AncOfflineNabaComposer {
       final ordered = [
         ...selection.checklist,
         for (final id in [...findings, ...selection.dangerSigns])
-          if (_familyFacing(id)) id,
+          if (AncOfflineContract.isFamilyFacing(pack.byId(id)!)) id,
       ];
       final seen = <String>{};
       final unique = [

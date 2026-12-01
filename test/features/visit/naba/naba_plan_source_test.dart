@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common/src/exception.dart'
+    show SqfliteDatabaseException;
 
 import 'package:uhis_next/core/api/frappe_client.dart';
 import 'package:uhis_next/core/constants/app_strings.dart';
@@ -202,6 +205,48 @@ void main() {
       ).resolve(_req, allToggleOff: true, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.none);
     });
+  });
+
+  group('unexpected offline errors are surfaced, expected ones are not', () {
+    NabaPlanSource failing(Object error) => NabaPlanSource(
+      online: (_) async => throw frappeDown,
+      offline: (_) async => throw error,
+      offlineEnabled: true,
+      serverOfflineEnabled: _serverOn,
+    );
+
+    test(
+      'an expected exception degrades to the template, no offlineError',
+      () async {
+        for (final e in [
+          const FormatException('bad'),
+          SqfliteDatabaseException('db', null),
+        ]) {
+          final plan = await failing(
+            e,
+          ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
+          expect(plan.origin, NabaPlanOrigin.none);
+          expect(plan.offlineError, isFalse);
+        }
+      },
+    );
+
+    test(
+      'an unexpected error degrades, flags offlineError and is reported',
+      () async {
+        final reported = <FlutterErrorDetails>[];
+        final saved = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        addTearDown(() => FlutterError.onError = saved);
+        final plan = await failing(
+          StateError('bug'),
+        ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
+        expect(plan.origin, NabaPlanOrigin.none);
+        expect(plan.response.modelVersion, NabaModelVersion.ruleBasedFallback);
+        expect(plan.offlineError, isTrue);
+        expect(reported.single.exception, isA<StateError>());
+      },
+    );
   });
 
   test('a merger that throws degrades to none (rule-based)', () async {
