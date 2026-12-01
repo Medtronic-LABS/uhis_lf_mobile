@@ -102,6 +102,65 @@ void main() {
     });
   });
 
+  group('refreshAfterSeconds', () {
+    Future<int?> parse(Object? value, {bool present = true}) async {
+      final (client, _) = scriptedFrappeClient([
+        (_) async => jsonResponseBody({
+          'message': {
+            'schemaVersion': 1,
+            'packs': [],
+            'unavailable': [],
+            if (present) 'refreshAfterSeconds': value,
+          },
+        }),
+      ]);
+      final r = await FrappeGuidelinePackRemoteSource(
+        client,
+      ).fetch(knownHashes: const []);
+      return r.refreshAfterSeconds;
+    }
+
+    test('a non-negative int is read as sent', () async {
+      expect(await parse(7200), 7200);
+      expect(await parse(0), 0);
+    });
+
+    test('a whole-number double is accepted', () async {
+      expect(await parse(7200.0), 7200);
+    });
+
+    test('absent is null', () async {
+      expect(await parse(null, present: false), isNull);
+    });
+
+    test(
+      'negative, fractional, string, bool or null is treated as absent',
+      () async {
+        expect(await parse(-1), isNull);
+        expect(await parse(1.5), isNull);
+        expect(await parse('7200'), isNull);
+        expect(await parse(true), isNull);
+        expect(await parse(null), isNull);
+      },
+    );
+
+    test('a reshaped envelope still carries it', () async {
+      final (client, _) = scriptedFrappeClient([
+        (_) async => jsonResponseBody({
+          'message': {'packs': 'x', 'refreshAfterSeconds': 3600},
+        }),
+      ]);
+      try {
+        await FrappeGuidelinePackRemoteSource(
+          client,
+        ).fetch(knownHashes: const []);
+        fail('expected an envelope exception');
+      } on GuidelinePackEnvelopeException catch (e) {
+        expect(e.refreshAfterSeconds, 3600);
+      }
+    });
+  });
+
   group('a malformed envelope still carries the switch', () {
     Future<GuidelinePackEnvelopeException> failWith(
       Map<String, Object?> message,

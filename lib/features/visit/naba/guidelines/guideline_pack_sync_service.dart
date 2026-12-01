@@ -46,7 +46,8 @@ class GuidelinePackSyncResult {
 /// Packs are only added or replaced, never deleted.
 ///
 /// Pacing, persisted in [GuidelinePackSyncState] so it survives restarts:
-/// a valid response starts a 6 h throttle (not applied while no usable pack
+/// a valid response starts a throttle (the server's interval, clamped to
+/// 1-24 h, default 6 h; not applied while no usable pack
 /// is stored); request errors back off 5 min doubling to 6 h; a server
 /// `Retry-After` is honoured. `force` (login) bypasses the throttle and the
 /// backoff, but not a `Retry-After`.
@@ -125,6 +126,10 @@ class GuidelinePackSyncService {
       // stale switch.
       final switchValue = download.offlineEnabled;
       if (switchValue != null) await _state.saveOfflineEnabled(switchValue);
+      final refreshAfter = download.refreshAfterSeconds;
+      if (refreshAfter != null) {
+        await _state.saveRefreshAfterSeconds(refreshAfter);
+      }
       if (download.schemaVersion > GuidelineEngine.supportedSchemaVersion) {
         throw GuidelinePackSchemaException(download.schemaVersion);
       }
@@ -150,8 +155,12 @@ class GuidelinePackSyncService {
     } on GuidelinePackEnvelopeException catch (e) {
       // A reshaped envelope still delivers the server's switch.
       final switchValue = e.offlineEnabled;
+      final refreshAfter = e.refreshAfterSeconds;
       try {
         if (switchValue != null) await _state.saveOfflineEnabled(switchValue);
+        if (refreshAfter != null) {
+          await _state.saveRefreshAfterSeconds(refreshAfter);
+        }
       } on DatabaseException {
         ConsoleLog.warn('[GuidelinePacks] refresh: switchNotSaved');
       }
@@ -181,7 +190,11 @@ class GuidelinePackSyncService {
     final backoff = s.backoffUntil;
     if (backoff != null && now.isBefore(backoff)) return true;
     final last = s.lastValidAt;
-    if (last == null || now.difference(last) >= GuidelinePackLimits.throttle) {
+    final stored = await _state.refreshInterval();
+    final interval = stored == null
+        ? GuidelinePackLimits.throttle
+        : GuidelinePackLimits.clampRefresh(stored.inSeconds);
+    if (last == null || now.difference(last) >= interval) {
       return false;
     }
     // Throttled only while a pack is stored; a cheap count, nothing parsed.

@@ -13,6 +13,7 @@ class GuidelinePackDownload {
     required this.packs,
     required this.unavailable,
     this.offlineEnabled,
+    this.refreshAfterSeconds,
   });
 
   final int schemaVersion;
@@ -23,6 +24,11 @@ class GuidelinePackDownload {
   /// absent (keep the stored value), the value when it is a bool, and false
   /// when it is present but not a bool (the safe state: the template).
   final bool? offlineEnabled;
+
+  /// How long the server wants the device to wait between refreshes: null
+  /// when the field is absent or not a non-negative whole number (older
+  /// servers omit it).
+  final int? refreshAfterSeconds;
 }
 
 abstract interface class GuidelinePackRemoteSource {
@@ -51,6 +57,7 @@ class FrappeGuidelinePackRemoteSource implements GuidelinePackRemoteSource {
     );
     // Read first: the switch must survive a reshaped envelope.
     final offlineEnabled = _offlineEnabled(message);
+    final refreshAfterSeconds = _refreshAfterSeconds(message);
     final schemaVersion = message['schemaVersion'];
     final packs = message['packs'];
     final unavailable = message['unavailable'];
@@ -62,6 +69,7 @@ class FrappeGuidelinePackRemoteSource implements GuidelinePackRemoteSource {
       throw GuidelinePackEnvelopeException(
         'guideline packs: malformed response',
         offlineEnabled: offlineEnabled,
+        refreshAfterSeconds: refreshAfterSeconds,
       );
     }
     return GuidelinePackDownload(
@@ -69,6 +77,7 @@ class FrappeGuidelinePackRemoteSource implements GuidelinePackRemoteSource {
       packs: packs.cast<Map<String, dynamic>>(),
       unavailable: unavailable.cast<String>(),
       offlineEnabled: offlineEnabled,
+      refreshAfterSeconds: refreshAfterSeconds,
     );
   }
 
@@ -78,5 +87,19 @@ class FrappeGuidelinePackRemoteSource implements GuidelinePackRemoteSource {
     if (raw is bool) return raw;
     ConsoleLog.warn('[GuidelinePacks] offlineEnabled: notBool, treated as off');
     return false;
+  }
+
+  static int? _refreshAfterSeconds(Map<String, dynamic> message) {
+    if (!message.containsKey('refreshAfterSeconds')) return null;
+    final raw = message['refreshAfterSeconds'];
+    if (raw is int && raw >= 0) return raw;
+    if (raw is double && raw >= 0 && raw.isFinite && raw == raw.truncate()) {
+      return raw.toInt();
+    }
+    ConsoleLog.warn(
+      '[GuidelinePacks] refreshAfterSeconds: '
+      '${raw == null ? 'null' : raw.runtimeType}, treated as absent',
+    );
+    return null;
   }
 }

@@ -49,6 +49,9 @@ class GuidelinePackSyncState {
   /// The server's offline switch, kept in `cursor` as 1 (on) or 0 (off).
   static const String _offlineEnabledEntity = 'guidelinePacks.offlineEnabled';
 
+  /// The server's refresh interval in seconds, kept in `cursor`.
+  static const String _refreshAfterEntity = 'guidelinePacks.refreshAfter';
+
   /// The saved state as of [now], with impossible stamps dropped and a crashed
   /// attempt counted as a failure (both written back).
   Future<GuidelinePackSyncSnapshot> load(DateTime now) async {
@@ -104,6 +107,19 @@ class GuidelinePackSyncState {
   Future<void> saveOfflineEnabled(bool enabled) => _meta.upsert(
     SyncMetaRow(entity: _offlineEnabledEntity, cursor: enabled ? 1 : 0),
   );
+
+  /// The server's refresh interval from the last response that carried one,
+  /// or null when none was stored (fresh install, older server). Unclamped:
+  /// the service applies [GuidelinePackLimits.clampRefresh].
+  Future<Duration?> refreshInterval() async {
+    final seconds = (await _meta.read(_refreshAfterEntity))?.cursor;
+    return seconds == null ? null : Duration(seconds: seconds);
+  }
+
+  /// Stores the server's refresh interval, alongside the switch. Never
+  /// called when the field is absent, so an older server keeps the last value.
+  Future<void> saveRefreshAfterSeconds(int seconds) =>
+      _meta.upsert(SyncMetaRow(entity: _refreshAfterEntity, cursor: seconds));
 
   /// Marks a request as in flight. If it is not cleared by a recorded result
   /// (a crash, or any unexpected exception that escapes the service), the

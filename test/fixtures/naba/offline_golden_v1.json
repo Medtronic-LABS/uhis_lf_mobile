@@ -4062,7 +4062,7 @@
   }
  ],
  "pack": {
-  "packHash": "94ea6df6624035dc3804fc3400a3c11705bc575dcb97615b5debcf57e6e45df1",
+  "packHash": "ecc6dedf3f4a83b9e3ef1368f3b9558cc782361e8e62e1c1b224cd539f73526c",
   "packVersion": "2026.2",
   "pointerCount": 66,
   "pointers": [
@@ -4638,42 +4638,42 @@
  "packSummary": {
   "gestation_10": {
    "fullPointerCount": 66,
-   "packHash": "94ea6df6624035dc3804fc3400a3c11705bc575dcb97615b5debcf57e6e45df1",
+   "packHash": "ecc6dedf3f4a83b9e3ef1368f3b9558cc782361e8e62e1c1b224cd539f73526c",
    "packVersion": "2026.2",
    "pointerCount": 48,
    "programme": "ANC"
   },
   "gestation_unknown": {
    "fullPointerCount": 66,
-   "packHash": "94ea6df6624035dc3804fc3400a3c11705bc575dcb97615b5debcf57e6e45df1",
+   "packHash": "ecc6dedf3f4a83b9e3ef1368f3b9558cc782361e8e62e1c1b224cd539f73526c",
    "packVersion": "2026.2",
    "pointerCount": 66,
    "programme": "ANC"
   },
   "scoped_ANC-3.3": {
    "fullPointerCount": 66,
-   "packHash": "94ea6df6624035dc3804fc3400a3c11705bc575dcb97615b5debcf57e6e45df1",
+   "packHash": "ecc6dedf3f4a83b9e3ef1368f3b9558cc782361e8e62e1c1b224cd539f73526c",
    "packVersion": "2026.2",
    "pointerCount": 1,
    "programme": "ANC"
   },
   "scoped_missing_id_dropped": {
    "fullPointerCount": 66,
-   "packHash": "94ea6df6624035dc3804fc3400a3c11705bc575dcb97615b5debcf57e6e45df1",
+   "packHash": "ecc6dedf3f4a83b9e3ef1368f3b9558cc782361e8e62e1c1b224cd539f73526c",
    "packVersion": "2026.2",
    "pointerCount": 1,
    "programme": "ANC"
   },
   "scoped_then_gestation_30": {
    "fullPointerCount": 66,
-   "packHash": "94ea6df6624035dc3804fc3400a3c11705bc575dcb97615b5debcf57e6e45df1",
+   "packHash": "ecc6dedf3f4a83b9e3ef1368f3b9558cc782361e8e62e1c1b224cd539f73526c",
    "packVersion": "2026.2",
    "pointerCount": 1,
    "programme": "ANC"
   },
   "whole": {
    "fullPointerCount": 66,
-   "packHash": "94ea6df6624035dc3804fc3400a3c11705bc575dcb97615b5debcf57e6e45df1",
+   "packHash": "ecc6dedf3f4a83b9e3ef1368f3b9558cc782361e8e62e1c1b224cd539f73526c",
    "packVersion": "2026.2",
    "pointerCount": 66,
    "programme": "ANC"

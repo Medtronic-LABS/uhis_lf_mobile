@@ -20,13 +20,27 @@ abstract final class GuidelinePackLimits {
   static const int maxLogLength = 32;
 
   // Refresh cadence.
+  /// Refresh interval used when the server has not supplied one.
   static const Duration throttle = Duration(hours: 6);
+
+  /// Bounds applied to the server-supplied refresh interval.
+  static const Duration minRefresh = Duration(hours: 1);
+  static const Duration maxRefresh = Duration(hours: 24);
   static const Duration backoffBase = Duration(minutes: 5);
   static const Duration backoffMax = Duration(hours: 6);
 
   /// Longest server `Retry-After` honoured.
   static const Duration retryAfterMax = Duration(hours: 6);
   static const Duration loginRetryDelay = Duration(seconds: 15);
+
+  /// The server's refresh interval [seconds] kept within
+  /// [minRefresh]..[maxRefresh].
+  static Duration clampRefresh(int seconds) {
+    final interval = Duration(seconds: seconds);
+    if (interval < minRefresh) return minRefresh;
+    if (interval > maxRefresh) return maxRefresh;
+    return interval;
+  }
 
   /// A server-supplied name cut to [maxLogLength], safe to log or return.
   static String logName(String name) =>

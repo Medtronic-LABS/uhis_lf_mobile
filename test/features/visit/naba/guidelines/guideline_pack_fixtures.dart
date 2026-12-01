@@ -34,11 +34,13 @@ GuidelinePackDownload download(
   int schemaVersion = 1,
   List<String> unavailable = const [],
   bool? offlineEnabled,
+  int? refreshAfterSeconds,
 }) => GuidelinePackDownload(
   schemaVersion: schemaVersion,
   packs: packs,
   unavailable: unavailable,
   offlineEnabled: offlineEnabled,
+  refreshAfterSeconds: refreshAfterSeconds,
 );
 
 /// Scripted remote source: returns or throws the next queued outcome, records

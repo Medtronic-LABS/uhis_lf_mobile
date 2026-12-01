@@ -26,8 +26,15 @@ enum GuidelinePackSyncError {
 /// The response envelope was malformed. Carries the server's offline switch
 /// when the message still had it, so a reshaped envelope cannot hide an "off".
 class GuidelinePackEnvelopeException extends FormatException {
-  GuidelinePackEnvelopeException(super.message, {this.offlineEnabled});
+  GuidelinePackEnvelopeException(
+    super.message, {
+    this.offlineEnabled,
+    this.refreshAfterSeconds,
+  });
 
   /// Null when the field was absent.
   final bool? offlineEnabled;
+
+  /// Null when the field was absent or invalid.
+  final int? refreshAfterSeconds;
 }

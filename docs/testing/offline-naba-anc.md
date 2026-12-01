@@ -42,7 +42,8 @@ Expected: no crash; behaviour identical to before this feature.
    immunization; the app asks for all of them).
 
 A returning SK who signs in with PIN or biometrics does not force a refresh: the
-sync after sign-in refreshes only when the last refresh is over six hours old.
+sync after sign-in refreshes only when the last refresh is older than the server's refresh interval
+(NABA Settings "Offline Guidance Refresh (hours)", default 6 h).
 
 Expected: all packs updated. If you see `failed` above 0 or a
 `[GuidelinePacks] refresh:` line with a kind (`network`, `unauthorized`,
@@ -93,8 +94,8 @@ preview has no risk-assessment lines.
 ## 6. Reconnect
 
 1. Turn airplane mode off. Trigger a sync (pull to refresh or reopen the app).
-2. In logcat, no `[GuidelinePacks] refresh:` summary line appears within six hours
-   of the last refresh (the call is skipped), or, if it ran and nothing changed on
+2. In logcat, no `[GuidelinePacks] refresh:` summary line appears within the refresh interval
+   (default six hours) of the last refresh (the call is skipped), or, if it ran and nothing changed on
    the server, it reads `updated=0 unchanged=N` (N = number of packs, five today).
 
 Expected: no repeated download of unchanged packs. `updated` above 0 means a
@@ -104,11 +105,11 @@ pack changed on the server.
 
 1. In the server's NABA Settings, clear **Offline Guidance Enabled** and save.
 2. Make the phone pick up the change. A normal returning-SK sign-in does not
-   bypass the six-hour throttle, so do one of:
+   bypass the refresh-interval throttle, so do one of:
    - clear the app's data and sign in again (a new-device login forces a refresh);
    - sign in as a different test SK (this wipes local data and forces a refresh);
-   - or wait for a sync after the six-hour window (the documented propagation is
-     about six hours while online).
+   - or wait for a sync after the refresh interval (the server setting, default six hours; that is the
+     propagation time while online).
 3. Turn airplane mode on, open Step 3 for an ANC patient.
 
 Expected: the basic template (banner without a version, old message). Turn the

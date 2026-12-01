@@ -908,6 +908,94 @@ void main() {
     expect(snapshot.backoffUntil, isNull);
   });
 
+  group('server-controlled refresh interval', () {
+    GuidelinePackSyncState freshState() =>
+        GuidelinePackSyncState(SyncMetaDao(db));
+
+    Future<int> callsAfter(Duration wait, {int? seconds}) async {
+      await db.wipeAllData();
+      clock = DateTime(2026, 12, 1, 8);
+      final remote = FakeGuidelinePackRemoteSource([
+        download([ancWireEntry()], refreshAfterSeconds: seconds),
+      ]);
+      final svc = service(remote);
+      await svc.refresh();
+      clock = clock.add(wait);
+      await svc.refresh();
+      return remote.callCount;
+    }
+
+    test('nothing stored: no interval', () async {
+      expect(await freshState().refreshInterval(), isNull);
+    });
+
+    test('a valid response persists it', () async {
+      await service(
+        FakeGuidelinePackRemoteSource([
+          download([ancWireEntry()], refreshAfterSeconds: 7200),
+        ]),
+      ).refresh();
+      expect(await freshState().refreshInterval(), const Duration(hours: 2));
+    });
+
+    test('a different-SK wipe clears it', () async {
+      await service(
+        FakeGuidelinePackRemoteSource([
+          download([ancWireEntry()], refreshAfterSeconds: 7200),
+        ]),
+      ).refresh();
+      await db.wipeAllData();
+      expect(await freshState().refreshInterval(), isNull);
+    });
+
+    test('a stored 2 h skips at 1h59m and runs at 2h', () async {
+      expect(
+        await callsAfter(const Duration(hours: 1, minutes: 59), seconds: 7200),
+        1,
+      );
+      expect(await callsAfter(const Duration(hours: 2), seconds: 7200), 2);
+    });
+
+    test('0 and 30 s clamp up to 1 h', () async {
+      for (final s in [0, 30]) {
+        expect(
+          await callsAfter(const Duration(minutes: 59), seconds: s),
+          1,
+          reason: '$s',
+        );
+        expect(await callsAfter(const Duration(hours: 1), seconds: s), 2);
+      }
+    });
+
+    test('100 h clamps down to 24 h', () async {
+      expect(
+        await callsAfter(
+          const Duration(hours: 23, minutes: 59),
+          seconds: 360000,
+        ),
+        1,
+      );
+      expect(await callsAfter(const Duration(hours: 24), seconds: 360000), 2);
+    });
+
+    test('absent falls back to the 6 h default', () async {
+      expect(await callsAfter(const Duration(hours: 5, minutes: 59)), 1);
+      expect(await callsAfter(const Duration(hours: 6)), 2);
+    });
+
+    test('an older server omitting it keeps the stored value', () async {
+      final remote = FakeGuidelinePackRemoteSource([
+        download([ancWireEntry()], refreshAfterSeconds: 7200),
+        download([]),
+      ]);
+      final svc = service(remote);
+      await svc.refresh();
+      clock = clock.add(const Duration(hours: 2));
+      await svc.refresh();
+      expect(await freshState().refreshInterval(), const Duration(hours: 2));
+    });
+  });
+
   group('server offline switch', () {
     GuidelinePackSyncState freshState() =>
         GuidelinePackSyncState(SyncMetaDao(db));
