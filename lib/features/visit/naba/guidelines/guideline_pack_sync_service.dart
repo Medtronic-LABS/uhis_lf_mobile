@@ -134,6 +134,10 @@ class GuidelinePackSyncService {
         failuresSoFar: snapshot.failures,
         storedNothing: result.updated.isEmpty && usable.isEmpty,
       );
+      ConsoleLog.step(
+        '[GuidelinePacks] refresh: updated=${result.updated.length} '
+        'unchanged=${result.unchanged.length} failed=${result.failed.length}',
+      );
       return result;
     } on FrappeException catch (e) {
       return _requestFailed(

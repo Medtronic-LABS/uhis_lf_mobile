@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -1039,6 +1040,42 @@ void main() {
       ).refresh();
       await db.wipeAllData();
       expect(await freshState().offlineEnabled(), isTrue);
+    });
+  });
+
+  group('refresh summary log (for the device test script)', () {
+    Future<List<String>> logsOf(Future<void> Function() body) async {
+      final lines = <String>[];
+      final saved = debugPrint;
+      debugPrint = (String? m, {int? wrapWidth}) => lines.add(m ?? '');
+      try {
+        await body();
+      } finally {
+        debugPrint = saved;
+      }
+      return lines;
+    }
+
+    test('a valid refresh logs counts only, no pack content', () async {
+      final lines = await logsOf(
+        () => service(FakeGuidelinePackRemoteSource([
+          download([ancWireEntry()]),
+        ])).refresh(),
+      );
+      final summary = lines.singleWhere((l) => l.contains('refresh: updated='));
+      expect(summary, contains('updated=1'));
+      expect(summary, contains('unchanged=0'));
+      expect(summary, contains('failed=0'));
+      expect(summary, isNot(contains('ANC')));
+    });
+
+    test('a throttled call logs nothing', () async {
+      final svc = service(FakeGuidelinePackRemoteSource([
+        download([ancWireEntry()]),
+      ]));
+      await svc.refresh();
+      final lines = await logsOf(() => svc.refresh());
+      expect(lines.where((l) => l.contains('refresh: updated=')), isEmpty);
     });
   });
 

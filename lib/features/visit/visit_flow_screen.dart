@@ -64,6 +64,7 @@ import 'naba/naba_models.dart';
 import 'naba/prior_visit_mapper.dart';
 import 'naba/naba_repository.dart';
 import 'naba/guideline_visual_selector.dart';
+import 'naba/naba_analytics.dart';
 import 'naba/naba_effective.dart';
 import 'naba/naba_plan_source.dart';
 import 'naba/offline/anc_visit_summary.dart';
@@ -1716,22 +1717,15 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     super.dispose();
   }
 
-  /// Set when the recommendation / WhatsApp message came from the AI
-  /// service; false when the offline rule-based template filled it.
-  bool _gaSummaryFromAi = false;
-
   /// GA `ai_summary_generated` around the recommendation fetch (LEAP-152).
   Future<NabaResponse> _fetchNaba() async {
     final visitId = GaVisit.idFor(widget.visitId);
     final started = DateTime.now().millisecondsSinceEpoch;
-    _gaSummaryFromAi = false;
     try {
       final naba = await _fetchNabaInner();
       Analytics.event(AnalyticsEvent.aiSummaryGenerated, {
         AnalyticsParam.visitId: visitId,
-        AnalyticsParam.result: _gaSummaryFromAi
-            ? AnalyticsValue.success
-            : AnalyticsValue.offlineTemplate,
+        AnalyticsParam.result: nabaSummaryResult(naba),
         AnalyticsParam.generationMs:
             DateTime.now().millisecondsSinceEpoch - started,
       });
@@ -1837,7 +1831,6 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     if (ai == null) return _ruleBasedNaba();
     // The offline guideline plan is complete; nothing to backfill.
     if (plan.origin == NabaPlanOrigin.offline) return ai;
-    _gaSummaryFromAi = true;
     // Backfill empty fields from rule-based fallback so the UI always
     // has counselling and follow-up content even when AI data is sparse.
     if (ai.counselling.isEmpty || ai.followUp.isEmpty) {

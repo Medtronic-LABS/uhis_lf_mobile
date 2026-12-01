@@ -376,6 +376,7 @@ abstract final class AnalyticsValue {
   static const scan = 'scan';
   static const partial = 'partial';
   static const offlineTemplate = 'offline_template';
+  static const offlineGuideline = 'offline_guideline';
   static const typed = 'typed';
   static const suggested = 'suggested';
   static const retry = 'retry';
