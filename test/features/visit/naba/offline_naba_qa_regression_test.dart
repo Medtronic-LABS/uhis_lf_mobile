@@ -19,6 +19,7 @@ import 'package:uhis_next/core/db/sync_meta_dao.dart';
 import 'package:uhis_next/core/i18n/app_locale.dart';
 import 'package:uhis_next/core/models/programme.dart';
 import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_exceptions.dart';
+import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_remote_source.dart';
 import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_repository.dart';
 import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_sync_service.dart';
 import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_sync_state.dart';
@@ -29,7 +30,8 @@ import 'package:uhis_next/features/visit/naba/offline/anc_pointer_selector.dart'
 import 'package:uhis_next/features/visit/naba/offline/offline_naba_service.dart';
 
 import '../../../helpers/step3_harness.dart';
-import 'guidelines/guideline_pack_fixtures.dart';
+import 'guidelines/guideline_pack_fixtures.dart' hide download;
+import 'guidelines/guideline_pack_fixtures.dart' as fixtures show download;
 
 class _Preloaded implements GuidelinePackRepository {
   _Preloaded(this.pack);
@@ -39,6 +41,20 @@ class _Preloaded implements GuidelinePackRepository {
   Future<GuidelinePack?> packFor(String programme) async =>
       programme == 'ANC' ? pack : null;
 }
+
+/// A valid server response: it always carries the switch, and absence stores
+/// off, so these tests default it to on.
+GuidelinePackDownload download(
+  List<Map<String, dynamic>> packs, {
+  int schemaVersion = 1,
+  List<String> unavailable = const [],
+  bool? offlineEnabled = true,
+}) => fixtures.download(
+  packs,
+  schemaVersion: schemaVersion,
+  unavailable: unavailable,
+  offlineEnabled: offlineEnabled,
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -419,15 +435,15 @@ void main() {
       },
     );
 
-    test('the server switch returns to on after a wipe', () async {
+    test('the server switch returns to off after a wipe', () async {
       await syncWith([
-        download([ancWireEntry()], offlineEnabled: false),
+        download([ancWireEntry()]),
       ]).refresh(force: true);
-      expect(await state.offlineEnabled(), isFalse);
+      expect(await state.offlineEnabled(), isTrue);
 
       await db.wipeAllData();
 
-      expect(await state.offlineEnabled(), isTrue);
+      expect(await state.offlineEnabled(), isFalse);
     });
 
     test(
@@ -498,7 +514,7 @@ void main() {
       now = now.add(const Duration(hours: 7));
 
       await syncWith([
-        download([ancWireEntry(changed: false)]),
+        download([ancWireEntry(changed: false)], offlineEnabled: null),
       ]).refresh();
 
       expect((await resolveOffline()).origin, NabaPlanOrigin.none);

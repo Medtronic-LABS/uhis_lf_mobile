@@ -124,8 +124,9 @@ class GuidelinePackSyncService {
       // the packs are judged and before any pack is written, so a rejected
       // response still delivers it and a crash cannot leave new packs with a
       // stale switch.
-      final switchValue = download.offlineEnabled;
-      if (switchValue != null) await _state.saveOfflineEnabled(switchValue);
+      // The server always sends it with the packs; absence on a valid
+      // response means an old or rolled-back server, so it stores off.
+      await _state.saveOfflineEnabled(download.offlineEnabled ?? false);
       // A valid response without the interval means an older server (6 h):
       // forget the stored one rather than keep it.
       final refreshAfter = download.refreshAfterSeconds;
@@ -179,6 +180,12 @@ class GuidelinePackSyncService {
       return _requestFailed(GuidelinePackSyncError.schemaTooNew, snapshot);
     } on DatabaseException {
       return _requestFailed(GuidelinePackSyncError.storage, snapshot);
+    } catch (e) {
+      // Deliberately catch-all: the service never throws to its
+      // fire-and-forget triggers, and an odd pack entry can raise a
+      // TypeError or StateError. Logged by type only, never the payload.
+      ConsoleLog.warn('[GuidelinePacks] refresh: unexpected ${e.runtimeType}');
+      return _requestFailed(GuidelinePackSyncError.badResponse, snapshot);
     }
   }
 

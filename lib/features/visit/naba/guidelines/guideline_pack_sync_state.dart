@@ -98,13 +98,15 @@ class GuidelinePackSyncState {
   }
 
   /// The server's switch for offline care plans from the last valid response.
-  /// On when never synced, so a fresh device behaves as before.
+  /// Fails closed: off when never synced or the row is missing; only a stored
+  /// 1 is on.
   Future<bool> offlineEnabled() async =>
-      (await _meta.read(_offlineEnabledEntity))?.cursor != 0;
+      (await _meta.read(_offlineEnabledEntity))?.cursor == 1;
 
   /// Stores the server's switch. Called as soon as a response envelope
   /// parses, before its schema or packs are judged, so a rejected response
-  /// still delivers it. Never called when the field is absent.
+  /// still delivers it. For a malformed envelope it is only called when the
+  /// field is present; a valid response without it stores off.
   Future<void> saveOfflineEnabled(bool enabled) => _meta.upsert(
     SyncMetaRow(entity: _offlineEnabledEntity, cursor: enabled ? 1 : 0),
   );

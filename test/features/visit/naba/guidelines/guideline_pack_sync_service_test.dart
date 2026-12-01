@@ -626,6 +626,20 @@ void main() {
     expect(countingDao.getAllCalls, 2);
   });
 
+  test('an unexpected error ends the attempt as badResponse', () async {
+    await seed();
+    final remote = FakeGuidelinePackRemoteSource([StateError('odd entry')]);
+    final svc = service(remote);
+
+    final r = await svc.refresh();
+
+    expect(r.requestError, GuidelinePackSyncError.badResponse);
+    final snap = await GuidelinePackSyncState(SyncMetaDao(db)).load(clock);
+    expect(snap.attemptStartedAt, isNull);
+    expect(snap.failures, 1);
+    expect(snap.backoffUntil, clock.add(const Duration(minutes: 5)));
+  });
+
   test('a request error backs off 5 min, doubling to a 6 h cap', () async {
     await seed();
     final remote = FakeGuidelinePackRemoteSource([
@@ -1124,8 +1138,8 @@ void main() {
     GuidelinePackSyncState freshState() =>
         GuidelinePackSyncState(SyncMetaDao(db));
 
-    test('never synced: on', () async {
-      expect(await freshState().offlineEnabled(), isTrue);
+    test('never synced: off (fails closed)', () async {
+      expect(await freshState().offlineEnabled(), isFalse);
     });
 
     test('a valid response persists the value', () async {
@@ -1170,10 +1184,30 @@ void main() {
       expect(await freshState().offlineEnabled(), isFalse);
     });
 
-    test('absent when never stored stays on', () async {
+    test('absent when never stored is off', () async {
       await service(
         FakeGuidelinePackRemoteSource([
           download([ancWireEntry()]),
+        ]),
+      ).refresh();
+      expect(await freshState().offlineEnabled(), isFalse);
+    });
+
+    test('a valid response without it turns a stored on off', () async {
+      await freshState().saveOfflineEnabled(true);
+      await service(
+        FakeGuidelinePackRemoteSource([
+          download([ancWireEntry()]),
+        ]),
+      ).refresh();
+      expect(await freshState().offlineEnabled(), isFalse);
+    });
+
+    test('a malformed envelope without it keeps a stored on', () async {
+      await freshState().saveOfflineEnabled(true);
+      await service(
+        FakeGuidelinePackRemoteSource([
+          GuidelinePackEnvelopeException('malformed'),
         ]),
       ).refresh();
       expect(await freshState().offlineEnabled(), isTrue);
@@ -1244,14 +1278,14 @@ void main() {
       );
     });
 
-    test('a different-SK wipe clears it back to on', () async {
+    test('a different-SK wipe clears it back to off', () async {
       await service(
         FakeGuidelinePackRemoteSource([
-          download([ancWireEntry()], offlineEnabled: false),
+          download([ancWireEntry()], offlineEnabled: true),
         ]),
       ).refresh();
       await db.wipeAllData();
-      expect(await freshState().offlineEnabled(), isTrue);
+      expect(await freshState().offlineEnabled(), isFalse);
     });
   });
 

@@ -28,13 +28,13 @@ class NabaLabResult {
   final String? loincCode;
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'value': value,
-        'unit': unit,
-        if (referenceRange != null) 'referenceRange': referenceRange,
-        'abnormal': abnormal,
-        if (loincCode != null) 'loincCode': loincCode,
-      };
+    'name': name,
+    'value': value,
+    'unit': unit,
+    if (referenceRange != null) 'referenceRange': referenceRange,
+    'abnormal': abnormal,
+    if (loincCode != null) 'loincCode': loincCode,
+  };
 }
 
 class NabaVitalSnapshot {
@@ -63,19 +63,19 @@ class NabaVitalSnapshot {
   final double? bmi;
 
   Map<String, dynamic> toJson() => {
-        if (bloodPressureSystolic != null)
-          'bloodPressureSystolic': bloodPressureSystolic,
-        if (bloodPressureDiastolic != null)
-          'bloodPressureDiastolic': bloodPressureDiastolic,
-        if (weight != null) 'weight': weight,
-        if (temperature != null) 'temperature': temperature,
-        if (glucoseFasting != null) 'glucoseFasting': glucoseFasting,
-        if (glucoseRandom != null) 'glucoseRandom': glucoseRandom,
-        if (glucoseUnit != null) 'glucoseUnit': glucoseUnit,
-        if (spO2 != null) 'spO2': spO2,
-        if (heartRate != null) 'heartRate': heartRate,
-        if (bmi != null) 'bmi': bmi,
-      };
+    if (bloodPressureSystolic != null)
+      'bloodPressureSystolic': bloodPressureSystolic,
+    if (bloodPressureDiastolic != null)
+      'bloodPressureDiastolic': bloodPressureDiastolic,
+    if (weight != null) 'weight': weight,
+    if (temperature != null) 'temperature': temperature,
+    if (glucoseFasting != null) 'glucoseFasting': glucoseFasting,
+    if (glucoseRandom != null) 'glucoseRandom': glucoseRandom,
+    if (glucoseUnit != null) 'glucoseUnit': glucoseUnit,
+    if (spO2 != null) 'spO2': spO2,
+    if (heartRate != null) 'heartRate': heartRate,
+    if (bmi != null) 'bmi': bmi,
+  };
 }
 
 /// One earlier encounter, as the backend's `PriorVisitSummary`.
@@ -106,12 +106,12 @@ class NabaPriorVisit {
   final NabaVitalSnapshot? vitals;
 
   Map<String, dynamic> toJson() => {
-        'date': date,
-        if (programme != null) 'programme': programme,
-        'keyFindings': keyFindings,
-        'actionsTaken': actionsTaken,
-        if (vitals != null) 'vitals': vitals!.toJson(),
-      };
+    'date': date,
+    if (programme != null) 'programme': programme,
+    'keyFindings': keyFindings,
+    'actionsTaken': actionsTaken,
+    if (vitals != null) 'vitals': vitals!.toJson(),
+  };
 }
 
 /// One assessment's clinical inputs for NABA.
@@ -135,9 +135,9 @@ class NabaReferralAssessment {
   final Map<String, dynamic> referralInputs;
 
   Map<String, dynamic> toJson() => {
-        'assessmentType': assessmentType,
-        'referralInputs': referralInputs,
-      };
+    'assessmentType': assessmentType,
+    'referralInputs': referralInputs,
+  };
 }
 
 /// LMPs further back than this are a data-entry error, not a pregnancy
@@ -171,11 +171,12 @@ int? resolveNabaGestationalWeeks({
     if (days >= 0 && weeks <= _maxNabaGestationalWeeks) return weeks;
   }
   if (lmpMs != null) {
-    final weeks = DateTime.now()
+    final weeks =
+        DateTime.now()
             .difference(DateTime.fromMillisecondsSinceEpoch(lmpMs))
             .inDays ~/
         7;
-    if (weeks >= 0) return weeks;
+    if (weeks >= 0 && weeks <= _maxNabaGestationalWeeks) return weeks;
   }
   return null;
 }
@@ -260,37 +261,37 @@ class NabaRequest {
   final String? referralReason;
 
   Map<String, dynamic> toJson() => {
-        'requestId': requestId,
-        'patientId': patientId,
-        if (visitUuid != null && visitUuid!.isNotEmpty) 'visitUuid': visitUuid,
-        'appLanguage': appLanguage,
-        'visitType': visitType,
-        'aiScribeConfidence': aiScribeConfidence,
-        'clinicalRuleIds': clinicalRuleIds,
-        if (ageYears != null) 'ageYears': ageYears,
-        if (sex != null) 'sex': sex,
-        'activeProgrammes': activeProgrammes,
-        if (gestationalWeeks != null) 'gestationalWeeks': gestationalWeeks,
-        if (isPregnant != null) 'isPregnant': isPregnant,
-        'aiDetectedSymptoms': aiDetectedSymptoms,
-        'manuallySelectedSymptoms': manuallySelectedSymptoms,
-        if (scribeTranscriptExcerpt != null)
-          'scribeTranscriptExcerpt': scribeTranscriptExcerpt,
-        if (currentVitals != null) 'currentVitals': currentVitals!.toJson(),
-        if (labResults.isNotEmpty)
-          'labResults': labResults.map((l) => l.toJson()).toList(),
-        'currentMedications': currentMedications,
-        if (medicationAdherence != null) 'medicationAdherence': medicationAdherence,
-        'priorVisits': priorVisits.map((v) => v.toJson()).toList(),
-        'openFollowUps': openFollowUps,
-        'riskIndicators': riskIndicators,
-        if (assessments.isNotEmpty)
-          'assessments': assessments.map((a) => a.toJson()).toList(),
-        'isReferred': isReferred,
-        'referredReasons': referredReasons,
-        if (referralReason != null && referralReason!.isNotEmpty)
-          'referralReason': referralReason,
-      };
+    'requestId': requestId,
+    'patientId': patientId,
+    if (visitUuid != null && visitUuid!.isNotEmpty) 'visitUuid': visitUuid,
+    'appLanguage': appLanguage,
+    'visitType': visitType,
+    'aiScribeConfidence': aiScribeConfidence,
+    'clinicalRuleIds': clinicalRuleIds,
+    if (ageYears != null) 'ageYears': ageYears,
+    if (sex != null) 'sex': sex,
+    'activeProgrammes': activeProgrammes,
+    if (gestationalWeeks != null) 'gestationalWeeks': gestationalWeeks,
+    if (isPregnant != null) 'isPregnant': isPregnant,
+    'aiDetectedSymptoms': aiDetectedSymptoms,
+    'manuallySelectedSymptoms': manuallySelectedSymptoms,
+    if (scribeTranscriptExcerpt != null)
+      'scribeTranscriptExcerpt': scribeTranscriptExcerpt,
+    if (currentVitals != null) 'currentVitals': currentVitals!.toJson(),
+    if (labResults.isNotEmpty)
+      'labResults': labResults.map((l) => l.toJson()).toList(),
+    'currentMedications': currentMedications,
+    if (medicationAdherence != null) 'medicationAdherence': medicationAdherence,
+    'priorVisits': priorVisits.map((v) => v.toJson()).toList(),
+    'openFollowUps': openFollowUps,
+    'riskIndicators': riskIndicators,
+    if (assessments.isNotEmpty)
+      'assessments': assessments.map((a) => a.toJson()).toList(),
+    'isReferred': isReferred,
+    'referredReasons': referredReasons,
+    if (referralReason != null && referralReason!.isNotEmpty)
+      'referralReason': referralReason,
+  };
 }
 
 // ── Outbound sub-models ───────────────────────────────────────────────────────
@@ -315,14 +316,14 @@ class NabaRationale {
   final bool humanReviewRequired;
 
   factory NabaRationale.fromJson(Map<String, dynamic> j) => NabaRationale(
-        guidelineIds: List<String>.from(j['guidelineIds'] ?? []),
-        guidelineNote: j['guidelineNote'] as String?,
-        sourceObservations: List<String>.from(j['sourceObservations'] ?? []),
-        observationNote: j['observationNote'] as String?,
-        modelVersion: j['modelVersion'] as String? ?? '',
-        confidence: (j['confidence'] as num?)?.toDouble() ?? 0.0,
-        humanReviewRequired: j['humanReviewRequired'] as bool? ?? false,
-      );
+    guidelineIds: List<String>.from(j['guidelineIds'] ?? []),
+    guidelineNote: j['guidelineNote'] as String?,
+    sourceObservations: List<String>.from(j['sourceObservations'] ?? []),
+    observationNote: j['observationNote'] as String?,
+    modelVersion: j['modelVersion'] as String? ?? '',
+    confidence: (j['confidence'] as num?)?.toDouble() ?? 0.0,
+    humanReviewRequired: j['humanReviewRequired'] as bool? ?? false,
+  );
 }
 
 class NabaVisitSummary {
@@ -330,9 +331,9 @@ class NabaVisitSummary {
   final String title;
   final String summary;
   factory NabaVisitSummary.fromJson(Map<String, dynamic> j) => NabaVisitSummary(
-        title: j['title'] as String? ?? '',
-        summary: j['summary'] as String? ?? '',
-      );
+    title: j['title'] as String? ?? '',
+    summary: j['summary'] as String? ?? '',
+  );
 }
 
 class NabaClinicalFinding {
@@ -377,11 +378,11 @@ class NabaNextAction {
   final String? programme;
 
   factory NabaNextAction.fromJson(Map<String, dynamic> j) => NabaNextAction(
-        priority: (j['priority'] as num?)?.toInt() ?? 0,
-        action: j['action'] as String? ?? '',
-        urgency: j['urgency'] as String? ?? 'Routine',
-        programme: j['programme'] as String?,
-      );
+    priority: (j['priority'] as num?)?.toInt() ?? 0,
+    action: j['action'] as String? ?? '',
+    urgency: j['urgency'] as String? ?? 'Routine',
+    programme: j['programme'] as String?,
+  );
 }
 
 class NabaReferralRecommendation {
@@ -431,10 +432,10 @@ class NabaFollowUpItem {
   final DateTime? resolvedDate;
 
   factory NabaFollowUpItem.fromJson(Map<String, dynamic> j) => NabaFollowUpItem(
-        activity: j['activity'] as String? ?? '',
-        timeline: j['timeline'] as String? ?? '',
-        programme: j['programme'] as String?,
-      );
+    activity: j['activity'] as String? ?? '',
+    timeline: j['timeline'] as String? ?? '',
+    programme: j['programme'] as String?,
+  );
 }
 
 // ── Primary response ──────────────────────────────────────────────────────────
@@ -702,39 +703,42 @@ class NabaResponse {
       modelVersion == NabaModelVersion.offlineGuideline;
 
   factory NabaResponse.fromJson(Map<String, dynamic> j) => NabaResponse(
-        requestId: j['requestId'] as String? ?? '',
-        modelVersion: j['modelVersion'] as String? ?? '',
-        generatedAt: j['generatedAt'] as String? ?? '',
-        rationale: NabaRationale.fromJson(
-            j['rationale'] as Map<String, dynamic>? ?? {}),
-        visitSummary: NabaVisitSummary.fromJson(
-            j['visit_summary'] as Map<String, dynamic>? ?? {}),
-        clinicalFindings: (j['clinical_findings'] as List<dynamic>? ?? [])
-            .map((e) =>
-                NabaClinicalFinding.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        nextActions: (j['next_actions'] as List<dynamic>? ?? [])
-            .map((e) => NabaNextAction.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        dangerSigns: List<String>.from(j['danger_signs'] ?? []),
-        followUp: (j['follow_up'] as List<dynamic>? ?? [])
-            .map((e) => NabaFollowUpItem.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        counselling: List<String>.from(j['counselling'] ?? []),
-        familyCounselling: List<String>.from(j['family_counselling'] ?? []),
-        medicationAdvice: List<String>.from(j['medication_advice'] ?? []),
-        whatsappSummary: j['whatsapp_summary'] as String?,
-        doctorHandover: j['doctor_handover'] as String?,
-        referralRecommendation: j['referral_recommendation'] != null
-            ? NabaReferralRecommendation.fromJson(
-                j['referral_recommendation'] as Map<String, dynamic>)
-            : null,
-        contextTruncated: j['contextTruncated'] as bool? ?? false,
-        citations: parseNabaCitations(j['citations']),
-        visuals: parseNabaVisuals(j['visuals']),
-        guidelinePacks: parseNabaGuidelinePacks(j['guidelinePacks']),
-        trimesterChecklist:
-            NabaTrimesterChecklist.tryParse(j['trimesterChecklist']),
-        provisional: j['provisional'] == true,
-      );
+    requestId: j['requestId'] as String? ?? '',
+    modelVersion: j['modelVersion'] as String? ?? '',
+    generatedAt: j['generatedAt'] as String? ?? '',
+    rationale: NabaRationale.fromJson(
+      j['rationale'] as Map<String, dynamic>? ?? {},
+    ),
+    visitSummary: NabaVisitSummary.fromJson(
+      j['visit_summary'] as Map<String, dynamic>? ?? {},
+    ),
+    clinicalFindings: (j['clinical_findings'] as List<dynamic>? ?? [])
+        .map((e) => NabaClinicalFinding.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    nextActions: (j['next_actions'] as List<dynamic>? ?? [])
+        .map((e) => NabaNextAction.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    dangerSigns: List<String>.from(j['danger_signs'] ?? []),
+    followUp: (j['follow_up'] as List<dynamic>? ?? [])
+        .map((e) => NabaFollowUpItem.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    counselling: List<String>.from(j['counselling'] ?? []),
+    familyCounselling: List<String>.from(j['family_counselling'] ?? []),
+    medicationAdvice: List<String>.from(j['medication_advice'] ?? []),
+    whatsappSummary: j['whatsapp_summary'] as String?,
+    doctorHandover: j['doctor_handover'] as String?,
+    referralRecommendation: j['referral_recommendation'] != null
+        ? NabaReferralRecommendation.fromJson(
+            j['referral_recommendation'] as Map<String, dynamic>,
+          )
+        : null,
+    contextTruncated: j['contextTruncated'] as bool? ?? false,
+    citations: parseNabaCitations(j['citations']),
+    visuals: parseNabaVisuals(j['visuals']),
+    guidelinePacks: parseNabaGuidelinePacks(j['guidelinePacks']),
+    trimesterChecklist: NabaTrimesterChecklist.tryParse(
+      j['trimesterChecklist'],
+    ),
+    provisional: j['provisional'] == true,
+  );
 }

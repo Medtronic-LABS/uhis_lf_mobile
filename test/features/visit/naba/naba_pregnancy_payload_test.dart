@@ -95,5 +95,13 @@ void main() {
         );
       }
     });
+
+    test('an LMP from the visit snapshot is capped at 45 weeks', () {
+      int msAgo(int weeks) => DateTime.now()
+          .subtract(Duration(days: weeks * 7 + 1))
+          .millisecondsSinceEpoch;
+      expect(resolveNabaGestationalWeeks(lmpMs: msAgo(47)), isNull);
+      expect(resolveNabaGestationalWeeks(lmpMs: msAgo(45)), 45);
+    });
   });
 }
