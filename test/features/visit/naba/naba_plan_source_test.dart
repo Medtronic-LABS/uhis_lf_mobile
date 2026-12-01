@@ -6,6 +6,7 @@ import 'package:sqflite_common/src/exception.dart'
 import 'package:uhis_next/core/api/frappe_client.dart';
 import 'package:uhis_next/core/constants/app_strings.dart';
 import 'package:uhis_next/core/models/programme.dart';
+import 'package:uhis_next/features/visit/naba/cited_item.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
 import 'package:uhis_next/features/visit/naba/offline/anc_offline_section.dart';
@@ -263,9 +264,21 @@ void main() {
 
   test('a mixed visit resolves to the offline plan with the template '
       'sections merged in', () async {
-    final plan = await source(
-      online: frappeDown,
-      offline: offline,
+    const familyLine = 'cited family line';
+    const section = AncOfflineSection(
+      nextActions: [],
+      counselling: [],
+      followUp: [],
+      familyLines: [
+        CitedItem('', []),
+        CitedItem(familyLine, ['ANC-7.1']),
+      ],
+    );
+    final plan = await NabaPlanSource(
+      online: (_) async => throw frappeDown,
+      offline: (_) async => OfflineNabaResult(offline, section),
+      offlineEnabled: true,
+      serverOfflineEnabled: _serverOn,
     ).resolve(_req, allToggleOff: false, ruleBased: _ancNcdBuilder);
     expect(plan.origin, NabaPlanOrigin.offline);
     expect(plan.response.modelVersion, NabaModelVersion.offlineGuideline);
@@ -273,13 +286,13 @@ void main() {
       plan.response.counselling,
       contains(VisitFlowStrings.ncdCounselling1),
     );
-    expect(
-      plan.response.citations['whatsapp_summary']!.length,
-      plan.response.whatsappSummary!
-          .split('\n')
-          .where((l) => l.trim().isNotEmpty)
-          .length,
-    );
+    final lines = plan.response.whatsappSummary!
+        .split('\n')
+        .where((l) => l.trim().isNotEmpty)
+        .toList();
+    final citations = plan.response.citations['whatsapp_summary']!;
+    expect(citations.length, lines.length);
+    expect(citations[lines.indexOf(familyLine)], ['ANC-7.1']);
   });
 
   group('server offline switch', () {

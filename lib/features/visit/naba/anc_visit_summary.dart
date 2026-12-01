@@ -1,6 +1,6 @@
-import '../../../../core/clinical/assessment_thresholds.dart';
-import '../../../../core/constants/app_strings.dart';
-import '../naba_models.dart';
+import '../../../core/clinical/assessment_thresholds.dart';
+import '../../../core/constants/app_strings.dart';
+import 'naba_models.dart';
 
 /// The ANC card's one-paragraph vitals summary, shared by the rule-based
 /// fallback and the offline guideline care plan.

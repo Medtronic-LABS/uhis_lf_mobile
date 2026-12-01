@@ -109,11 +109,23 @@ class RuleBasedSection {
 
   static const empty = RuleBasedSection();
 
-  final List<NabaNextAction> actions;
-  final List<String> counselling;
-  final List<NabaFollowUpItem> followUp;
+  /// Plan items with the guideline ids that cite them; template items cite
+  /// nothing.
+  final List<CitedItem<NabaNextAction>> actions;
+  final List<CitedItem<String>> counselling;
+  final List<CitedItem<NabaFollowUpItem>> followUp;
 
   /// The programme's block of the family message, one cited entry per line
   /// (an empty value is a blank line). Empty when the programme adds none.
   final List<CitedItem<String>> whatsappLines;
+}
+
+/// The plan's next actions, counselling and follow-up with their citations;
+/// see `RuleBasedNabaBuilder.citedPlan`.
+class CitedPlanLists {
+  const CitedPlanLists(this.actions, this.counselling, this.followUp);
+
+  final List<CitedItem<NabaNextAction>> actions;
+  final List<CitedItem<String>> counselling;
+  final List<CitedItem<NabaFollowUpItem>> followUp;
 }

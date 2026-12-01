@@ -1,10 +1,10 @@
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/models/programme.dart';
 import '../../forms/visit_summary_details.dart';
+import '../anc_visit_summary.dart';
 import '../cited_item.dart';
 import '../family_message_frame.dart';
 import '../naba_models.dart';
-import '../offline/anc_visit_summary.dart';
 import 'rule_based_naba_input.dart';
 
 /// The offline template plan, built per programme: the content shown when
@@ -49,39 +49,7 @@ class RuleBasedNabaBuilder {
   /// family-message frame stay here. An override for a programme outside the
   /// plan is ignored.
   NabaResponse build({Map<Programme, RuleBasedSection> overrides = const {}}) {
-    final actions = <NabaNextAction>[];
-    final counselling = <String>[];
-    final followUp = <NabaFollowUpItem>[];
-    for (final p in programmeOrder.where(_planProgrammes.contains)) {
-      final section = overrides[p] ?? sectionFor(p);
-      actions.addAll(section.actions);
-      counselling.addAll(section.counselling);
-      followUp.addAll(section.followUp);
-    }
-
-    if (actions.isEmpty) {
-      actions.add(
-        NabaNextAction(
-          priority: 1,
-          action: VisitFlowStrings.noActionsFallback,
-          urgency: 'Today',
-        ),
-      );
-      counselling.add(VisitFlowStrings.noActionsCounselling);
-      if (VisitSummaryDetails.shouldAddGenericFollowUpFallback(
-        programmes: input.confirmedProgrammes,
-        primaryProgramme: input.primaryProgramme,
-        assessmentTypes: input.submittedAssessmentTypes,
-      )) {
-        followUp.add(
-          NabaFollowUpItem(
-            activity: VisitFlowStrings.noActionsFollowUpActivity,
-            timeline: VisitFlowStrings.followUpTimelineFourWeeks,
-          ),
-        );
-      }
-    }
-
+    final plan = citedPlan(overrides: overrides);
     return NabaResponse(
       requestId: input.visitId,
       modelVersion: NabaModelVersion.ruleBasedFallback,
@@ -101,9 +69,9 @@ class RuleBasedNabaBuilder {
         title: _summaryTitle(input.primaryProgramme),
         summary: _summaryBody(),
       ),
-      nextActions: actions,
-      counselling: counselling,
-      followUp: followUp,
+      nextActions: plan.actions.values,
+      counselling: plan.counselling.values,
+      followUp: plan.followUp.values,
       whatsappSummary: whatsappMessage(overrides: overrides),
       referralRecommendation: input.referralRecommended
           ? NabaReferralRecommendation(
@@ -117,6 +85,52 @@ class RuleBasedNabaBuilder {
             )
           : null,
     );
+  }
+
+  /// The next actions, counselling and follow-up of the plan, in programme
+  /// order, each with the guideline ids that cite it (empty for template
+  /// items and the no-actions fallback), like [citedWhatsapp]. Takes the same
+  /// [overrides] as [build].
+  CitedPlanLists citedPlan({
+    Map<Programme, RuleBasedSection> overrides = const {},
+  }) {
+    final actions = <CitedItem<NabaNextAction>>[];
+    final counselling = <CitedItem<String>>[];
+    final followUp = <CitedItem<NabaFollowUpItem>>[];
+    for (final p in programmeOrder.where(_planProgrammes.contains)) {
+      final section = overrides[p] ?? sectionFor(p);
+      actions.addAll(section.actions);
+      counselling.addAll(section.counselling);
+      followUp.addAll(section.followUp);
+    }
+
+    if (actions.isEmpty) {
+      actions.addAll(
+        [
+          NabaNextAction(
+            priority: 1,
+            action: VisitFlowStrings.noActionsFallback,
+            urgency: 'Today',
+          ),
+        ].uncited,
+      );
+      counselling.addAll([VisitFlowStrings.noActionsCounselling].uncited);
+      if (VisitSummaryDetails.shouldAddGenericFollowUpFallback(
+        programmes: input.confirmedProgrammes,
+        primaryProgramme: input.primaryProgramme,
+        assessmentTypes: input.submittedAssessmentTypes,
+      )) {
+        followUp.addAll(
+          [
+            NabaFollowUpItem(
+              activity: VisitFlowStrings.noActionsFollowUpActivity,
+              timeline: VisitFlowStrings.followUpTimelineFourWeeks,
+            ),
+          ].uncited,
+        );
+      }
+    }
+    return CitedPlanLists(actions, counselling, followUp);
   }
 
   /// The family WhatsApp message as cited lines, built from the plan's
@@ -193,7 +207,7 @@ class RuleBasedNabaBuilder {
     _ => VisitFlowStrings.summaryTitleDefault,
   };
 
-  static List<NabaNextAction> _actions(
+  static List<CitedItem<NabaNextAction>> _actions(
     String programme,
     List<(String, String)> items,
   ) => [
@@ -204,7 +218,7 @@ class RuleBasedNabaBuilder {
         urgency: items[i].$2,
         programme: programme,
       ),
-  ];
+  ].uncited;
 
   static List<CitedItem<String>> _reminderBlock(
     String header,
@@ -225,15 +239,15 @@ class RuleBasedNabaBuilder {
   RuleBasedSection _anc() {
     final gw = input.gestationalWeeks;
     return RuleBasedSection(
-      actions: ancBaselineActions(gw),
+      actions: ancBaselineActions(gw).uncited,
       counselling: [
         VisitFlowStrings.ancCounselling1,
         VisitFlowStrings.ancCounselling2,
         VisitFlowStrings.ancCounselling3,
         VisitFlowStrings.ancCounselling4,
         VisitFlowStrings.ancCounselling5,
-      ],
-      followUp: [ancBaselineFollowUp()],
+      ].uncited,
+      followUp: [ancBaselineFollowUp()].uncited,
       whatsappLines: _reminderBlock(
         VisitFlowStrings.whatsappAncHeader,
         [
@@ -264,14 +278,14 @@ class RuleBasedNabaBuilder {
       VisitFlowStrings.ncdCounselling3,
       VisitFlowStrings.ncdCounselling4,
       VisitFlowStrings.ncdCounselling5,
-    ],
+    ].uncited,
     followUp: [
       NabaFollowUpItem(
         activity: VisitFlowStrings.ncdFollowUpActivity,
         timeline: VisitFlowStrings.followUpTimelineTwoWeeks,
         programme: 'NCD',
       ),
-    ],
+    ].uncited,
     whatsappLines: _reminderBlock(VisitFlowStrings.whatsappNcdHeader, [
       VisitFlowStrings.whatsappNcdBullet1,
       VisitFlowStrings.whatsappNcdBullet2,
@@ -293,14 +307,14 @@ class RuleBasedNabaBuilder {
       VisitFlowStrings.pncCounselling2,
       VisitFlowStrings.pncCounselling3,
       VisitFlowStrings.pncCounselling4,
-    ],
+    ].uncited,
     followUp: [
       NabaFollowUpItem(
         activity: VisitFlowStrings.pncFollowUpActivity,
         timeline: VisitFlowStrings.followUpTimelineSevenDays,
         programme: 'PNC',
       ),
-    ],
+    ].uncited,
     whatsappLines: _reminderBlock(VisitFlowStrings.whatsappPncHeader, [
       VisitFlowStrings.whatsappPncBullet1,
       VisitFlowStrings.whatsappPncBullet2,
@@ -320,14 +334,14 @@ class RuleBasedNabaBuilder {
       VisitFlowStrings.imciCounselling2,
       VisitFlowStrings.imciCounselling3,
       VisitFlowStrings.imciCounselling4,
-    ],
+    ].uncited,
     followUp: [
       NabaFollowUpItem(
         activity: VisitFlowStrings.imciFollowUpActivity,
         timeline: VisitFlowStrings.followUpTimelineTwoDays,
         programme: 'IMCI',
       ),
-    ],
+    ].uncited,
     whatsappLines: _reminderBlock(VisitFlowStrings.whatsappImciHeader, [
       VisitFlowStrings.whatsappImciBullet1,
       VisitFlowStrings.whatsappImciBullet2,
@@ -344,14 +358,14 @@ class RuleBasedNabaBuilder {
       VisitFlowStrings.tbCounselling1,
       VisitFlowStrings.tbCounselling2,
       VisitFlowStrings.tbCounselling3,
-    ],
+    ].uncited,
     followUp: [
       NabaFollowUpItem(
         activity: VisitFlowStrings.tbFollowUpActivity,
         timeline: VisitFlowStrings.followUpTimelineTwoWeeks,
         programme: 'TB',
       ),
-    ],
+    ].uncited,
     whatsappLines: _reminderBlock(VisitFlowStrings.whatsappTbHeader, [
       VisitFlowStrings.whatsappTbBullet1,
       VisitFlowStrings.whatsappTbBullet2,
@@ -375,8 +389,8 @@ class RuleBasedNabaBuilder {
             urgency: 'Now',
             programme: 'EPI',
           ),
-        ],
-        counselling: EpiVisitRecoStrings.counsellingLines(epi),
+        ].uncited,
+        counselling: EpiVisitRecoStrings.counsellingLines(epi).uncited,
         followUp: [
           NabaFollowUpItem(
             activity: EpiVisitRecoStrings.followUpActivity(
@@ -389,7 +403,7 @@ class RuleBasedNabaBuilder {
             programme: 'EPI',
             resolvedDate: epi.nextMilestoneDate,
           ),
-        ],
+        ].uncited,
         whatsappLines: whatsapp,
       );
     }
@@ -401,7 +415,7 @@ class RuleBasedNabaBuilder {
           urgency: 'Routine',
           programme: 'EPI',
         ),
-      ],
+      ].uncited,
       followUp: [
         NabaFollowUpItem(
           activity: EpiVisitRecoStrings.followUpActivity(
@@ -416,7 +430,7 @@ class RuleBasedNabaBuilder {
           programme: 'EPI',
           resolvedDate: epi?.nextMilestoneDate,
         ),
-      ],
+      ].uncited,
       whatsappLines: whatsapp,
     );
   }

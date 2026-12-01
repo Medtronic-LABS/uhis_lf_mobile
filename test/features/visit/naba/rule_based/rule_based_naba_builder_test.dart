@@ -93,10 +93,10 @@ void main() {
   group('sectionFor', () {
     test('ANC: baseline actions, five counselling lines, one follow-up', () {
       final s = _builder(_input(gw: 20)).sectionFor(Programme.anc);
-      expect(s.actions.every((a) => a.programme == 'ANC'), isTrue);
-      expect(s.actions.first.action, VisitFlowStrings.ancAction1);
-      expect(s.counselling, hasLength(5));
-      expect(s.followUp.single.programme, 'ANC');
+      expect(s.actions.values.every((a) => a.programme == 'ANC'), isTrue);
+      expect(s.actions.values.first.action, VisitFlowStrings.ancAction1);
+      expect(s.counselling.values, hasLength(5));
+      expect(s.followUp.values.single.programme, 'ANC');
       expect(
         s.whatsappLines.map((l) => l.value),
         contains(VisitFlowStrings.whatsappAncGestationalAge(20)),
@@ -105,7 +105,7 @@ void main() {
 
     test('ANC from 36 weeks leads with the near-term action', () {
       final s = _builder(_input(gw: 36)).sectionFor(Programme.anc);
-      expect(s.actions.first.action, VisitFlowStrings.ancActionNearTerm);
+      expect(s.actions.values.first.action, VisitFlowStrings.ancActionNearTerm);
     });
 
     test('ANC without gestational age has no gestational line', () {
@@ -118,51 +118,54 @@ void main() {
 
     test('NCD: four actions with priorities 1-4, last one this week', () {
       final s = _builder(_input()).sectionFor(Programme.ncd);
-      expect(s.actions.map((a) => a.priority), [1, 2, 3, 4]);
-      expect(s.actions.last.urgency, 'This week');
-      expect(s.actions.every((a) => a.programme == 'NCD'), isTrue);
-      expect(s.counselling.first, VisitFlowStrings.ncdCounselling1);
+      expect(s.actions.values.map((a) => a.priority), [1, 2, 3, 4]);
+      expect(s.actions.values.last.urgency, 'This week');
+      expect(s.actions.values.every((a) => a.programme == 'NCD'), isTrue);
+      expect(s.counselling.values.first, VisitFlowStrings.ncdCounselling1);
       expect(
-        s.followUp.single.timeline,
+        s.followUp.values.single.timeline,
         VisitFlowStrings.followUpTimelineTwoWeeks,
       );
     });
 
     test('PNC: seven-day follow-up', () {
       final s = _builder(_input()).sectionFor(Programme.pnc);
-      expect(s.actions, hasLength(4));
-      expect(s.counselling, hasLength(4));
+      expect(s.actions.values, hasLength(4));
+      expect(s.counselling.values, hasLength(4));
       expect(
-        s.followUp.single.timeline,
+        s.followUp.values.single.timeline,
         VisitFlowStrings.followUpTimelineSevenDays,
       );
     });
 
     test('IMCI: three actions, two-day follow-up', () {
       final s = _builder(_input()).sectionFor(Programme.imci);
-      expect(s.actions, hasLength(3));
+      expect(s.actions.values, hasLength(3));
       expect(
-        s.followUp.single.timeline,
+        s.followUp.values.single.timeline,
         VisitFlowStrings.followUpTimelineTwoDays,
       );
     });
 
     test('TB: two actions, three counselling lines', () {
       final s = _builder(_input()).sectionFor(Programme.tb);
-      expect(s.actions, hasLength(2));
-      expect(s.counselling, hasLength(3));
+      expect(s.actions.values, hasLength(2));
+      expect(s.counselling.values, hasLength(3));
     });
 
     test('EPI with overdue vaccines: catch-up action now', () {
       final s = _builder(_input(epi: _overdue)).sectionFor(Programme.epi);
-      expect(s.actions.single.urgency, 'Now');
+      expect(s.actions.values.single.urgency, 'Now');
       expect(
-        s.actions.single.action,
+        s.actions.values.single.action,
         EpiVisitRecoStrings.catchUpAction(
           EpiVisitRecoStrings.overdueNames(_overdue),
         ),
       );
-      expect(s.counselling, EpiVisitRecoStrings.counsellingLines(_overdue));
+      expect(
+        s.counselling.values,
+        EpiVisitRecoStrings.counsellingLines(_overdue),
+      );
       expect(s.whatsappLines.map((l) => l.value), [
         '',
         EpiVisitRecoStrings.whatsappMessage(_overdue),
@@ -171,22 +174,25 @@ void main() {
 
     test('EPI up to date: routine action and no counselling', () {
       final s = _builder(_input(epi: _upToDate)).sectionFor(Programme.epi);
-      expect(s.actions.single.action, EpiVisitRecoStrings.allVaccinesUpToDate);
-      expect(s.actions.single.urgency, 'Routine');
-      expect(s.counselling, isEmpty);
+      expect(
+        s.actions.values.single.action,
+        EpiVisitRecoStrings.allVaccinesUpToDate,
+      );
+      expect(s.actions.values.single.urgency, 'Routine');
+      expect(s.counselling.values, isEmpty);
     });
 
     test('EPI without a summary adds no WhatsApp block', () {
       final s = _builder(_input()).sectionFor(Programme.epi);
       expect(s.whatsappLines, isEmpty);
-      expect(s.actions.single.urgency, 'Routine');
+      expect(s.actions.values.single.urgency, 'Routine');
     });
 
     test('a programme without a template has an empty section', () {
       final s = _builder(_input()).sectionFor(Programme.pw);
-      expect(s.actions, isEmpty);
-      expect(s.counselling, isEmpty);
-      expect(s.followUp, isEmpty);
+      expect(s.actions.values, isEmpty);
+      expect(s.counselling.values, isEmpty);
+      expect(s.followUp.values, isEmpty);
       expect(s.whatsappLines, isEmpty);
     });
   });
@@ -199,10 +205,13 @@ void main() {
       final anc = _builder(_input(gw: 20)).sectionFor(Programme.anc);
       final ncd = _builder(_input()).sectionFor(Programme.ncd);
       expect(r.nextActions.map((a) => a.action), [
-        ...anc.actions.map((a) => a.action),
-        ...ncd.actions.map((a) => a.action),
+        ...anc.actions.values.map((a) => a.action),
+        ...ncd.actions.values.map((a) => a.action),
       ]);
-      expect(r.counselling, [...anc.counselling, ...ncd.counselling]);
+      expect(r.counselling, [
+        ...anc.counselling.values,
+        ...ncd.counselling.values,
+      ]);
       expect(r.followUp, hasLength(2));
       expect(r.visitSummary.title, VisitFlowStrings.summaryTitleDefault);
     });
@@ -332,10 +341,19 @@ void main() {
   group('overrides', () {
     const override = RuleBasedSection(
       actions: [
-        NabaNextAction(priority: 1, action: 'anc override', urgency: 'Now'),
+        CitedItem(
+          NabaNextAction(priority: 1, action: 'anc override', urgency: 'Now'),
+          ['ANC-1.1'],
+        ),
       ],
-      counselling: ['anc override counselling'],
-      followUp: [NabaFollowUpItem(activity: 'anc fu', timeline: 'soon')],
+      counselling: [
+        CitedItem('anc override counselling', ['ANC-1.2']),
+      ],
+      followUp: [
+        CitedItem(NabaFollowUpItem(activity: 'anc fu', timeline: 'soon'), [
+          'ANC-1.3',
+        ]),
+      ],
       whatsappLines: [
         CitedItem('', []),
         CitedItem('anc override block', ['ANC-1.1']),
@@ -364,6 +382,31 @@ void main() {
         isNot(contains(VisitFlowStrings.whatsappAncHeader)),
       );
       expect(r.whatsappSummary, contains(VisitFlowStrings.whatsappNcdHeader));
+    });
+
+    test(
+      'citedPlan: overrides carry their ids, template items cite nothing',
+      () {
+        final plan = _builder(
+          _input(programmes: {Programme.anc, Programme.ncd}),
+        ).citedPlan(overrides: {Programme.anc: override});
+        expect(plan.actions.ids, [
+          ['ANC-1.1'],
+          ...List.filled(4, <String>[]),
+        ]);
+        expect(plan.counselling.ids.first, ['ANC-1.2']);
+        expect(plan.counselling.ids.skip(1).every((i) => i.isEmpty), isTrue);
+        expect(plan.followUp.ids, [
+          ['ANC-1.3'],
+          <String>[],
+        ]);
+      },
+    );
+
+    test('citedPlan: the no-actions fallback cites nothing', () {
+      final plan = _builder(_input()).citedPlan();
+      expect(plan.actions.ids, [<String>[]]);
+      expect(plan.counselling.ids, [<String>[]]);
     });
 
     test('override actions count against the no-actions fallback', () {

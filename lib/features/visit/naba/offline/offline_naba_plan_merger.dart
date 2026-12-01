@@ -38,13 +38,14 @@ class OfflineNabaPlanMerger {
 
     final overrides = {
       Programme.anc: RuleBasedSection(
-        actions: [for (final a in section.nextActions) a.value],
-        counselling: [for (final c in section.counselling) c.value],
-        followUp: [for (final f in section.followUp) f.value],
+        actions: section.nextActions,
+        counselling: section.counselling,
+        followUp: section.followUp,
         whatsappLines: section.familyLines,
       ),
     };
     final template = builder.build(overrides: overrides);
+    final cited = builder.citedPlan(overrides: overrides);
     // The family message is always Bangla, so the template sections for the
     // other programmes are built under the same language.
     final whatsapp = AppLocale.runAs(
@@ -68,9 +69,9 @@ class OfflineNabaPlanMerger {
       referralRecommendation: referral,
       citations: {
         ...anc.citations,
-        'next_actions': _lead(section.nextActions, template.nextActions.length),
-        'follow_up': _lead(section.followUp, template.followUp.length),
-        'counselling': _lead(section.counselling, template.counselling.length),
+        'next_actions': cited.actions.ids,
+        'follow_up': cited.followUp.ids,
+        'counselling': cited.counselling.ids,
         'whatsapp_summary': familyMessageCitations(whatsapp),
         'referral_recommendation': anc.referralRecommendation != null
             ? anc.citations['referral_recommendation'] ?? const []
@@ -81,11 +82,4 @@ class OfflineNabaPlanMerger {
       provisional: anc.provisional,
     );
   }
-
-  /// ANC is first in plan order, so its items lead each merged list and the
-  /// rest are template items with no citation.
-  List<List<String>> _lead(List<CitedItem<Object>> own, int total) => [
-    for (final item in own) item.ids,
-    for (var i = own.length; i < total; i++) const <String>[],
-  ];
 }

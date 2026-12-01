@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:uhis_next/core/constants/app_strings.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
-import 'package:uhis_next/features/visit/naba/offline/anc_visit_summary.dart';
+import 'package:uhis_next/features/visit/naba/anc_visit_summary.dart';
 
 void main() {
   test('no vitals: the no-data text', () {
