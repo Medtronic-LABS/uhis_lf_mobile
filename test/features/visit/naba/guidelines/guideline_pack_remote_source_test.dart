@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:uhis_next/core/api/endpoints.dart';
+import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_exceptions.dart';
 import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_remote_source.dart';
 
 import '../../../../helpers/scripted_dio_adapter.dart';
@@ -98,6 +99,42 @@ void main() {
       expect(await parse('false'), isFalse);
       expect(await parse('true'), isFalse);
       expect(await parse(null), isFalse);
+    });
+  });
+
+  group('a malformed envelope still carries the switch', () {
+    Future<GuidelinePackEnvelopeException> failWith(
+      Map<String, Object?> message,
+    ) async {
+      final (client, _) = scriptedFrappeClient([
+        (_) async => jsonResponseBody({'message': message}),
+      ]);
+      try {
+        await FrappeGuidelinePackRemoteSource(
+          client,
+        ).fetch(knownHashes: const []);
+      } on GuidelinePackEnvelopeException catch (e) {
+        return e;
+      }
+      throw StateError('expected an envelope exception');
+    }
+
+    test('false survives a reshaped envelope', () async {
+      final e = await failWith({'packs': 'x', 'offlineEnabled': false});
+      expect(e.offlineEnabled, isFalse);
+      expect(e, isA<FormatException>());
+    });
+
+    test('true survives; a non-bool means off; absent means none', () async {
+      expect(
+        (await failWith({'packs': 'x', 'offlineEnabled': true})).offlineEnabled,
+        isTrue,
+      );
+      expect(
+        (await failWith({'packs': 'x', 'offlineEnabled': 'no'})).offlineEnabled,
+        isFalse,
+      );
+      expect((await failWith({'packs': 'x'})).offlineEnabled, isNull);
     });
   });
 }

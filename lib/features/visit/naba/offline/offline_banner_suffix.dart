@@ -1,3 +1,4 @@
+import '../../../../core/constants/app_strings.dart';
 import '../naba_models.dart';
 
 /// Text appended to the existing offline banner for the offline guideline
@@ -6,5 +7,7 @@ import '../naba_models.dart';
 String? offlineBannerSuffix(NabaResponse naba) {
   if (naba.modelVersion != NabaModelVersion.offlineGuideline) return null;
   if (naba.guidelinePacks.isEmpty) return null;
-  return ' · ${naba.guidelinePacks.first.packVersion}';
+  return ComposerStrings.offlineBannerPackSuffix(
+    naba.guidelinePacks.first.packVersion,
+  );
 }

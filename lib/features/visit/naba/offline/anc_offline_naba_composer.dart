@@ -46,13 +46,7 @@ class AncOfflineNabaComposer {
     final counselling = [for (final id in selection.counselling) line(id)];
     final dangerSigns = [for (final id in selection.dangerSigns) text(id)];
     final nextActions = _nextActions(selection, text, req.gestationalWeeks);
-    final followUp = [
-      NabaFollowUpItem(
-        activity: VisitFlowStrings.ancFollowUpActivity,
-        timeline: VisitFlowStrings.followUpTimelineFourWeeks,
-        programme: _programme,
-      ),
-    ];
+    final followUp = [ancBaselineFollowUp()];
     final whatsapp = _whatsapp(req, pack, selection);
     final referral = _referral(req, selection);
 
@@ -145,12 +139,8 @@ class AncOfflineNabaComposer {
           (_triggerLabel(a.trigger), _urgency(a.urgency), const <String>[])
         else
           for (final id in a.pointerIds) (text(id), _urgency(a.urgency), [id]),
-      if (weeks != null && weeks >= 36)
-        (VisitFlowStrings.ancActionNearTerm, 'Now', const <String>[]),
-      (VisitFlowStrings.ancAction1, 'Today', const <String>[]),
-      (VisitFlowStrings.ancAction2, 'Today', const <String>[]),
-      (VisitFlowStrings.ancAction3, 'Today', const <String>[]),
-      (VisitFlowStrings.ancAction4, 'This week', const <String>[]),
+      for (final a in ancBaselineActions(weeks))
+        (a.action, a.urgency, const <String>[]),
     ];
     final ordered = [
       for (final r in rank.values) ...items.where((i) => rank[i.$2] == r),

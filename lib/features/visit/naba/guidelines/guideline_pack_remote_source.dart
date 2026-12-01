@@ -1,6 +1,7 @@
 import '../../../../core/api/endpoints.dart';
 import '../../../../core/api/frappe_client.dart';
 import '../../../../core/debug/console_log.dart';
+import 'guideline_pack_exceptions.dart';
 import 'guideline_pack_limits.dart';
 
 /// The response of `get_guideline_packs`, shape-checked at the top level only.
@@ -26,7 +27,8 @@ class GuidelinePackDownload {
 
 abstract interface class GuidelinePackRemoteSource {
   /// Throws [FrappeException] on transport or auth errors and
-  /// [FormatException] when the envelope is malformed.
+  /// [GuidelinePackEnvelopeException] (a [FormatException]) when the envelope
+  /// is malformed.
   Future<GuidelinePackDownload> fetch({required Iterable<String> knownHashes});
 }
 
@@ -47,6 +49,8 @@ class FrappeGuidelinePackRemoteSource implements GuidelinePackRemoteSource {
           : {'knownHashes': hashes.join(',')},
       maxResponseBytes: GuidelinePackLimits.maxResponseBytes,
     );
+    // Read first: the switch must survive a reshaped envelope.
+    final offlineEnabled = _offlineEnabled(message);
     final schemaVersion = message['schemaVersion'];
     final packs = message['packs'];
     final unavailable = message['unavailable'];
@@ -55,13 +59,16 @@ class FrappeGuidelinePackRemoteSource implements GuidelinePackRemoteSource {
         packs.any((p) => p is! Map<String, dynamic>) ||
         unavailable is! List ||
         unavailable.any((u) => u is! String)) {
-      throw const FormatException('guideline packs: malformed response');
+      throw GuidelinePackEnvelopeException(
+        'guideline packs: malformed response',
+        offlineEnabled: offlineEnabled,
+      );
     }
     return GuidelinePackDownload(
       schemaVersion: schemaVersion,
       packs: packs.cast<Map<String, dynamic>>(),
       unavailable: unavailable.cast<String>(),
-      offlineEnabled: _offlineEnabled(message),
+      offlineEnabled: offlineEnabled,
     );
   }
 

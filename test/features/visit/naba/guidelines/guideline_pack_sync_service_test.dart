@@ -1058,9 +1058,11 @@ void main() {
 
     test('a valid refresh logs counts only, no pack content', () async {
       final lines = await logsOf(
-        () => service(FakeGuidelinePackRemoteSource([
-          download([ancWireEntry()]),
-        ])).refresh(),
+        () => service(
+          FakeGuidelinePackRemoteSource([
+            download([ancWireEntry()]),
+          ]),
+        ).refresh(),
       );
       final summary = lines.singleWhere((l) => l.contains('refresh: updated='));
       expect(summary, contains('updated=1'));
@@ -1070,9 +1072,11 @@ void main() {
     });
 
     test('a throttled call logs nothing', () async {
-      final svc = service(FakeGuidelinePackRemoteSource([
-        download([ancWireEntry()]),
-      ]));
+      final svc = service(
+        FakeGuidelinePackRemoteSource([
+          download([ancWireEntry()]),
+        ]),
+      );
       await svc.refresh();
       final lines = await logsOf(() => svc.refresh());
       expect(lines.where((l) => l.contains('refresh: updated=')), isEmpty);
@@ -1101,6 +1105,68 @@ void main() {
     expect(remote.callCount, 2);
     expect(result.hasFailures, isTrue);
   });
+
+  test(
+    'login refresh does not retry for a server-listed unavailable pack',
+    () async {
+      final remote = FakeGuidelinePackRemoteSource([
+        download([], unavailable: ['ANC']),
+      ]);
+
+      final result = await service(remote).refreshForLogin();
+
+      expect(result.failed, ['ANC']);
+      expect(result.requestError, isNull);
+      expect(remote.callCount, 1);
+    },
+  );
+
+  test('login refresh does not retry for a rejected pack', () async {
+    final bad = {...ancWireEntry(), 'pointers': 'nope'};
+    final remote = FakeGuidelinePackRemoteSource([
+      download([bad]),
+    ]);
+
+    await service(remote).refreshForLogin();
+
+    expect(remote.callCount, 1);
+  });
+
+  test('a malformed envelope still stores the switch it carried', () async {
+    await seed();
+    final remote = FakeGuidelinePackRemoteSource([
+      GuidelinePackEnvelopeException(
+        'guideline packs: malformed response',
+        offlineEnabled: false,
+      ),
+    ]);
+
+    final result = await service(remote).refresh();
+
+    expect(result.requestError, GuidelinePackSyncError.badResponse);
+    expect(
+      await GuidelinePackSyncState(SyncMetaDao(db)).offlineEnabled(),
+      isFalse,
+    );
+    await expectOldKept();
+  });
+
+  test(
+    'a malformed envelope with no switch leaves the stored one alone',
+    () async {
+      final remote = FakeGuidelinePackRemoteSource([
+        download([ancWireEntry()], offlineEnabled: false),
+        GuidelinePackEnvelopeException('malformed'),
+      ]);
+      final svc = service(remote);
+      await svc.refresh();
+      await svc.refresh(force: true);
+      expect(
+        await GuidelinePackSyncState(SyncMetaDao(db)).offlineEnabled(),
+        isFalse,
+      );
+    },
+  );
 
   test('login refresh does not retry after a clean sync', () async {
     final remote = FakeGuidelinePackRemoteSource([

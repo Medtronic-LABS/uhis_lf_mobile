@@ -218,4 +218,47 @@ void main() {
     expect(find.text(legacyBanner, skipOffstage: false), findsOneWidget);
     expect(offlineLine(), findsNothing);
   });
+
+  group('gestational age known only from the LMP (week 37)', () {
+    // Registration visit: the weeks come from the PW profile's LMP, not from
+    // the screen's own gestational-age field.
+    final lmp = DateTime.now().subtract(const Duration(days: 37 * 7 + 1));
+    final assessments = [
+      NabaReferralAssessment(
+        assessmentType: 'PWPROFILE',
+        referralInputs: {'lmp': lmp.toIso8601String().substring(0, 10)},
+      ),
+    ];
+
+    Future<void> pumpLmpOnly(WidgetTester tester, NabaPlanSource planSource) =>
+        pumpVisitFlowAtStep3(
+          tester,
+          planSource: planSource,
+          confirmedProgrammes: {Programme.anc},
+          nabaReferralAssessments: assessments,
+        );
+
+    testWidgets('the template uses the resolved weeks', (tester) async {
+      await pumpLmpOnly(tester, source());
+      expect(
+        find.textContaining(
+          VisitFlowStrings.whatsappAncGestationalAge(37),
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the offline plan uses the same weeks', (tester) async {
+      await pumpLmpOnly(tester, source(stored: pack));
+      final inBangla = AppLocale.runAs(
+        AppLanguage.bangla,
+        () => VisitFlowStrings.whatsappAncGestationalAge(37),
+      );
+      expect(
+        find.textContaining(inBangla, skipOffstage: false),
+        findsOneWidget,
+      );
+    });
+  });
 }

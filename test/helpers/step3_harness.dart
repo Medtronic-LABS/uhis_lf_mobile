@@ -25,6 +25,7 @@ import 'package:uhis_next/core/models/programme.dart';
 import 'package:uhis_next/core/preferences/ai_feature_toggles_notifier.dart';
 import 'package:uhis_next/core/telemetry/telemetry_service.dart';
 import 'package:uhis_next/features/visit/assessment_repository.dart';
+import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/forms/vitals_trend.dart';
 import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
 import 'package:uhis_next/features/visit/visit_flow_screen.dart';
@@ -149,6 +150,7 @@ Future<GoRouter> pumpVisitFlowAtStep3(
   String? patientName = 'Test Patient',
   int? gestationalWeeks,
   Set<Programme> confirmedProgrammes = const {},
+  List<NabaReferralAssessment> nabaReferralAssessments = const [],
 }) async {
   final router = GoRouter(
     initialLocation: '/flow',
@@ -161,6 +163,7 @@ Future<GoRouter> pumpVisitFlowAtStep3(
           patientName: patientName,
           gestationalWeeks: gestationalWeeks,
           debugConfirmedProgrammes: confirmedProgrammes,
+          debugNabaReferralAssessments: nabaReferralAssessments,
           debugInitialStep: 2,
         ),
       ),

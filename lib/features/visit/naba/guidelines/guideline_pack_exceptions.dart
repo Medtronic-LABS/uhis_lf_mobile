@@ -22,3 +22,12 @@ enum GuidelinePackSyncError {
   schemaTooNew,
   storage,
 }
+
+/// The response envelope was malformed. Carries the server's offline switch
+/// when the message still had it, so a reshaped envelope cannot hide an "off".
+class GuidelinePackEnvelopeException extends FormatException {
+  GuidelinePackEnvelopeException(super.message, {this.offlineEnabled});
+
+  /// Null when the field was absent.
+  final bool? offlineEnabled;
+}

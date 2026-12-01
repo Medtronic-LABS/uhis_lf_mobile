@@ -94,7 +94,9 @@ class GuidelinePackSyncService {
   /// Safe to fire and forget.
   Future<GuidelinePackSyncResult> refreshForLogin() async {
     final first = await refresh(force: true);
-    if (!first.hasFailures) return first;
+    // Retry only a failed request; a pack the server lists as unavailable (or
+    // one that was rejected) will not change in seconds.
+    if (first.requestError == null) return first;
     await Future<void>.delayed(loginRetryDelay);
     return refresh(force: true);
   }
@@ -145,6 +147,15 @@ class GuidelinePackSyncService {
         snapshot,
         retryAfter: _capped(e.retryAfter),
       );
+    } on GuidelinePackEnvelopeException catch (e) {
+      // A reshaped envelope still delivers the server's switch.
+      final switchValue = e.offlineEnabled;
+      try {
+        if (switchValue != null) await _state.saveOfflineEnabled(switchValue);
+      } on DatabaseException {
+        ConsoleLog.warn('[GuidelinePacks] refresh: switchNotSaved');
+      }
+      return _requestFailed(GuidelinePackSyncError.badResponse, snapshot);
     } on FormatException {
       return _requestFailed(GuidelinePackSyncError.badResponse, snapshot);
     } on GuidelinePackSchemaException {

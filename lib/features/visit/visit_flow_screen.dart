@@ -109,6 +109,7 @@ class VisitFlowScreen extends StatefulWidget {
     this.origin,
     this.debugInitialStep,
     this.debugConfirmedProgrammes,
+    this.debugNabaReferralAssessments,
   });
 
   final String visitId;
@@ -135,6 +136,11 @@ class VisitFlowScreen extends StatefulWidget {
   /// widget test that starts at Step 3 builds its NABA request for them.
   @visibleForTesting
   final Set<Programme>? debugConfirmedProgrammes;
+
+  /// Test-only hook: the per-assessment NABA inputs Step 2 would have built
+  /// (for example a PW profile's LMP), for a test that starts at Step 3.
+  @visibleForTesting
+  final List<NabaReferralAssessment>? debugNabaReferralAssessments;
 
   @override
   State<VisitFlowScreen> createState() => _VisitFlowState();
@@ -497,7 +503,8 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   bool _referralRecommended = false;
   List<String> _referredReasons = const [];
   List<String> _pwRiskFactors = const [];
-  List<NabaReferralAssessment> _nabaReferralAssessments = const [];
+  late List<NabaReferralAssessment> _nabaReferralAssessments =
+      widget.debugNabaReferralAssessments ?? const [];
   String? _referralFacility;
 
   /// Vaccine-aware summary from Step 2's vaccination timeline, when this
@@ -1742,6 +1749,16 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     }
   }
 
+  /// The visit's gestational weeks as the NABA request resolves them: the
+  /// screen's own value, then the ANC assessment, the PW profile's LMP, and the
+  /// snapshot LMP. The template and the offline plan use the same value.
+  int? _nabaGestationalWeeks([List<NabaReferralAssessment>? assessments]) =>
+      resolveNabaGestationalWeeks(
+        visitGestationalWeeks: widget.gestationalWeeks,
+        lmpMs: widget.lmpMs,
+        assessments: assessments ?? widget.nabaReferralAssessments,
+      );
+
   /// The request sent to the AI service, and the one the offline plan is
   /// composed from, so both sources see exactly the same visit.
   NabaRequest _buildNabaRequest(
@@ -1775,11 +1792,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
       ];
     }
 
-    final gestationalWeeks = resolveNabaGestationalWeeks(
-      visitGestationalWeeks: widget.gestationalWeeks,
-      lmpMs: widget.lmpMs,
-      assessments: assessments,
-    );
+    final gestationalWeeks = _nabaGestationalWeeks(assessments);
     final isPregnant = resolveNabaIsPregnant(programmes);
 
     return NabaRequest(
@@ -2182,21 +2195,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     final followUp = <NabaFollowUpItem>[];
 
     if (hasAnc) {
-      final gw = widget.gestationalWeeks;
-      if (gw != null && gw >= 36) {
-        actions.add(NabaNextAction(
-          priority: 0,
-          action: VisitFlowStrings.ancActionNearTerm,
-          urgency: 'Now',
-          programme: 'ANC',
-        ));
-      }
-      actions.addAll([
-        NabaNextAction(priority: 1, action: VisitFlowStrings.ancAction1, urgency: 'Today', programme: 'ANC'),
-        NabaNextAction(priority: 2, action: VisitFlowStrings.ancAction2, urgency: 'Today', programme: 'ANC'),
-        NabaNextAction(priority: 3, action: VisitFlowStrings.ancAction3, urgency: 'Today', programme: 'ANC'),
-        NabaNextAction(priority: 4, action: VisitFlowStrings.ancAction4, urgency: 'This week', programme: 'ANC'),
-      ]);
+      actions.addAll(ancBaselineActions(_nabaGestationalWeeks()));
       counselling.addAll([
         VisitFlowStrings.ancCounselling1,
         VisitFlowStrings.ancCounselling2,
@@ -2204,11 +2203,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         VisitFlowStrings.ancCounselling4,
         VisitFlowStrings.ancCounselling5,
       ]);
-      followUp.add(NabaFollowUpItem(
-        activity: VisitFlowStrings.ancFollowUpActivity,
-        timeline: VisitFlowStrings.followUpTimelineFourWeeks,
-        programme: 'ANC',
-      ));
+      followUp.add(ancBaselineFollowUp());
     }
 
     if (hasNcd) {
@@ -2406,7 +2401,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     buf.writeln(VisitFlowStrings.whatsappGreeting);
 
     if (hasAnc) {
-      final gw = widget.gestationalWeeks;
+      final gw = _nabaGestationalWeeks();
       buf.writeln();
       buf.writeln(VisitFlowStrings.whatsappAncHeader);
       if (gw != null) buf.writeln(VisitFlowStrings.whatsappAncGestationalAge(gw));
@@ -3243,9 +3238,9 @@ class _Step3AiRecoState extends State<_Step3AiReco>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-          // ── Offline fallback notice — naba.modelVersion tags whether this
-          // ── is a real AI response or the local rule-based substitute used
-          // ── when the AI call couldn't be reached (see _fetchNaba).
+          // ── Offline notice — naba.modelVersion tags whether this is a real
+          // ── AI response or a plan built on the device when the AI service
+          // ── couldn't be used: the guideline plan, or the basic template.
           if (naba.isOffline) ...[
             _OfflineFallbackBanner(suffix: offlineBannerSuffix(naba)),
             const SizedBox(height: 12),
@@ -3641,9 +3636,10 @@ class _RmnchReferralFacilityPicker extends StatelessWidget {
   }
 }
 
-/// Shown atop Step 3 when `_fetchNaba()` couldn't reach the AI service and
-/// silently substituted the local rule-based recommendation — makes that
-/// substitution visible instead of letting it pass as a full AI response.
+/// Shown atop Step 3 when the plan was built on the device instead of coming
+/// from the AI service: the offline guideline plan (with its pack version as
+/// [suffix]) or the basic template. Makes that visible instead of letting it
+/// pass as a full AI response.
 class _OfflineFallbackBanner extends StatelessWidget {
   const _OfflineFallbackBanner({this.suffix});
 
