@@ -44,13 +44,33 @@ void main() {
     );
   });
 
-  test('resolves a stored option id or a Bangla label like the forms do', () {
-    expect(labels.labelFor('1', bangla: false), 'Severe abdominal pain');
-    expect(labels.labelFor('1', bangla: true), 'তীব্র পেট ব্যথা');
+  test('resolves a Bangla label, never an option id', () {
     expect(
       labels.labelFor('তীব্র পেট ব্যথা', bangla: false),
       'Severe abdominal pain',
     );
+    expect(labels.labelFor('1', bangla: false), isNull);
+    expect(labels.labelFor('1', bangla: true), isNull);
+  });
+
+  test('a culture value equal to the name is still a translation', () {
+    final same = FormConfigDangerSignLabels(
+      FormConfig(
+        fields: {
+          'dangerSignsExperiencedX': FieldDef.fromJson(
+            'dangerSignsExperiencedX',
+            {
+              'type': 'checkbox',
+              'options': [
+                {'id': 1, 'name': 'Fits', 'cultureValue': 'Fits'},
+              ],
+            },
+          ),
+        },
+        forms: const {},
+      ),
+    );
+    expect(same.labelFor('Fits', bangla: true), 'Fits');
   });
 
   test('null for a name that is not a danger-sign option', () {

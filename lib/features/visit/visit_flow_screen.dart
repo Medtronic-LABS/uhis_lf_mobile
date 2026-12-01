@@ -1831,7 +1831,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
   }
 
   Future<NabaPlan> _resolveNabaPlan() async {
-    debugPrint('[_Step3AiRecoState] _fetchNaba');
+    debugPrint('[_Step3AiRecoState] _resolveNabaPlan');
     final planSource = context.read<NabaPlanSource>(); // read before any await
     final toggles =
         context.read<AiFeatureTogglesNotifier>().toggles; // ditto

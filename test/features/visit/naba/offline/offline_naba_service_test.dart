@@ -245,6 +245,30 @@ void main() {
       },
     );
 
+    test(
+      'a new section inserted before the newborn sections is not composed',
+      () async {
+        final shifted = withPointers((p) {
+          final key = AncOfflineContract.sectionKey(p.section);
+          final n = int.tryParse(key.replaceFirst('ANC-', ''));
+          if (n == null || n < 10) return p;
+          return GuidelinePointer(
+            id: p.id,
+            text: p.text,
+            section: p.section.replaceFirst(key, 'ANC-${n + 1}'),
+            bn: p.bn,
+            trimesters: p.trimesters,
+            minWeeks: p.minWeeks,
+          );
+        });
+        expect(await serviceFor(shifted).generate(req()), isNull);
+        expect(
+          logs.where((l) => l.contains('does not match the offline rules')),
+          ['[OfflineNaba] ANC: pack does not match the offline rules'],
+        );
+      },
+    );
+
     test('the golden pack matches the contract', () async {
       expect(await serviceFor(pack).generate(req()), isNotNull);
       expect(logs.where((l) => l.contains('does not match')), isEmpty);

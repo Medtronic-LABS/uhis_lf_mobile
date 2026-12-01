@@ -60,6 +60,15 @@ abstract final class AncOfflineContract {
     transport: 'ANC-8',
   };
 
+  /// Anchors for the checklist sections no contract id above sits in: the
+  /// first staged pointer of each week-35+ section (10-12), so a pack that
+  /// inserts or renumbers sections there is rejected by [matches].
+  static const Map<String, String> checklistAnchors = {
+    'ANC-10.1': 'ANC-10',
+    'ANC-11.1': 'ANC-11',
+    'ANC-12.1': 'ANC-12',
+  };
+
   /// Sections the trimester checklist may send to the family on WhatsApp:
   /// exactly the sections of the staged pointers in the v1 golden pack
   /// (antenatal visits 2, supplements and rest 5, nutrition 6, and the
@@ -92,9 +101,10 @@ abstract final class AncOfflineContract {
   static bool isChecklistFamilyFacing(GuidelinePointer pointer) =>
       checklistSections.contains(sectionKey(pointer.section));
 
-  /// True when every contract id is in [pack] under its expected section.
+  /// True when every contract id and checklist anchor is in [pack] under its
+  /// expected section.
   static bool matches(GuidelinePack pack) {
-    for (final entry in sectionById.entries) {
+    for (final entry in [...sectionById.entries, ...checklistAnchors.entries]) {
       final pointer = pack.byId(entry.key);
       if (pointer == null || sectionKey(pointer.section) != entry.value) {
         return false;

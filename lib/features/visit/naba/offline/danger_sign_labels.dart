@@ -26,12 +26,25 @@ class FormConfigDangerSignLabels implements DangerSignLabels {
   @override
   String? labelFor(String optionName, {required bool bangla}) {
     final token = AncPointerSelector.normaliseOption(optionName);
-    final option = _fieldOptions
-        .map((options) => FieldOption.find(token, options))
-        .nonNulls
-        .firstOrNull;
-    if (option == null) return null;
-    final label = option.labelIn(bangla: bangla);
-    return bangla && label == option.name ? null : label;
+    if (token.isEmpty) return null;
+    for (final options in _fieldOptions) {
+      for (final option in options) {
+        if (_isNamed(option, token)) {
+          return bangla && !_hasBangla(option)
+              ? null
+              : option.labelIn(bangla: bangla);
+        }
+      }
+    }
+    return null;
   }
+
+  // Names only: option ids restart in every gestation-band field.
+  static bool _isNamed(FieldOption option, String token) =>
+      AncPointerSelector.normaliseOption(option.name) == token ||
+      (_hasBangla(option) &&
+          AncPointerSelector.normaliseOption(option.cultureValue!) == token);
+
+  static bool _hasBangla(FieldOption option) =>
+      option.cultureValue?.trim().isNotEmpty ?? false;
 }

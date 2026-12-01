@@ -23,6 +23,26 @@ void main() {
     expect(AncOfflineContract.sectionById.length, 23);
   });
 
+  test('every checklist section is anchored by a contract id', () {
+    final anchored = {
+      ...AncOfflineContract.sectionById.values,
+      ...AncOfflineContract.checklistAnchors.values,
+    };
+    expect(anchored.containsAll(AncOfflineContract.checklistSections), isTrue);
+    expect(AncOfflineContract.checklistAnchors, {
+      'ANC-10.1': 'ANC-10',
+      'ANC-11.1': 'ANC-11',
+      'ANC-12.1': 'ANC-12',
+    });
+    for (final e in AncOfflineContract.checklistAnchors.entries) {
+      expect(
+        AncOfflineContract.sectionKey(pack.byId(e.key)!.section),
+        e.value,
+        reason: e.key,
+      );
+    }
+  });
+
   test('every contract id sits in its section in the golden pack', () {
     for (final e in AncOfflineContract.sectionById.entries) {
       final pointer = pack.byId(e.key);
