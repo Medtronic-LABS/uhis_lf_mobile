@@ -142,6 +142,48 @@ void main() {
     expect(ruleBasedLine(), findsNothing);
   });
 
+  testWidgets('ANC + NCD: guideline ANC lines plus the NCD template', (
+    tester,
+  ) async {
+    await pumpVisitFlowAtStep3(
+      tester,
+      planSource: source(stored: pack),
+      gestationalWeeks: 20,
+      confirmedProgrammes: {Programme.anc, Programme.ncd},
+    );
+
+    expect(find.text(offlineBanner, skipOffstage: false), findsOneWidget);
+    expect(offlineLine(), findsWidgets);
+    expect(
+      find.textContaining(
+        VisitFlowStrings.whatsappNcdHeader,
+        skipOffstage: false,
+      ),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('pregnancy outcome only: the template, no ANC guideline plan', (
+    tester,
+  ) async {
+    await pumpVisitFlowAtStep3(
+      tester,
+      planSource: source(stored: pack),
+      gestationalWeeks: 20,
+      confirmedProgrammes: {Programme.anc},
+      nabaReferralAssessments: const [
+        NabaReferralAssessment(
+          assessmentType: 'PREGNANCYOUTCOME',
+          referralInputs: {},
+        ),
+      ],
+    );
+
+    expect(find.text(offlineBanner, skipOffstage: false), findsNothing);
+    expect(offlineLine(), findsNothing);
+    expect(ruleBasedLine(), findsNothing);
+  });
+
   testWidgets('no stored pack: today\'s fallback banner and copy', (
     tester,
   ) async {

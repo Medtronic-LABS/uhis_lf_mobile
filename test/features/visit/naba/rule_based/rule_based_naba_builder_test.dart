@@ -87,13 +87,6 @@ void main() {
       expect(s.epi, isTrue);
       expect(s.isEmpty, isFalse);
     });
-
-    test('confirmed keeps ANC regardless of the pregnancy-outcome rule', () {
-      final s = ProgrammeSet.confirmed(
-        _input(programmes: {Programme.anc}, types: ['PREGNANCYOUTCOME']),
-      );
-      expect(s.anc, isTrue);
-    });
   });
 
   group('sectionFor', () {
@@ -298,6 +291,81 @@ void main() {
         _builder(_input()).whatsappMessage(),
         contains(VisitFlowStrings.whatsappRoutineHeader),
       );
+    });
+  });
+
+  group('overrides', () {
+    const override = RuleBasedSection(
+      actions: [
+        NabaNextAction(priority: 1, action: 'anc override', urgency: 'Now'),
+      ],
+      counselling: ['anc override counselling'],
+      followUp: [NabaFollowUpItem(activity: 'anc fu', timeline: 'soon')],
+      whatsappLines: ['', 'anc override block'],
+    );
+
+    test('programmeOrder starts with ANC', () {
+      expect(RuleBasedNabaBuilder.programmeOrder.first, Programme.anc);
+    });
+
+    test('an override replaces that programme in place, others stay', () {
+      final r = _builder(
+        _input(programmes: {Programme.anc, Programme.ncd}),
+      ).build(overrides: {Programme.anc: override});
+      expect(r.nextActions.first.action, 'anc override');
+      expect(r.nextActions.length, 1 + 4);
+      expect(r.nextActions[1].action, VisitFlowStrings.ncdAction1);
+      expect(r.counselling.first, 'anc override counselling');
+      expect(r.followUp.map((f) => f.activity).toList(), [
+        'anc fu',
+        VisitFlowStrings.ncdFollowUpActivity,
+      ]);
+      expect(r.whatsappSummary, contains('anc override block'));
+      expect(
+        r.whatsappSummary,
+        isNot(contains(VisitFlowStrings.whatsappAncHeader)),
+      );
+      expect(r.whatsappSummary, contains(VisitFlowStrings.whatsappNcdHeader));
+    });
+
+    test('override actions count against the no-actions fallback', () {
+      final r = _builder(
+        _input(programmes: {Programme.anc}),
+      ).build(overrides: {Programme.anc: override});
+      expect(
+        r.nextActions.map((a) => a.action),
+        isNot(contains(VisitFlowStrings.noActionsFallback)),
+      );
+    });
+
+    test('an override for a programme outside the plan is ignored', () {
+      final r = _builder(
+        _input(programmes: {Programme.ncd}),
+      ).build(overrides: {Programme.anc: override});
+      expect(
+        r.nextActions.map((a) => a.action),
+        isNot(contains('anc override')),
+      );
+    });
+  });
+
+  group('whatsappMessage follows the plan programmes', () {
+    test('pregnancy-outcome-only visit has no ANC block', () {
+      final msg = _builder(
+        _input(programmes: {Programme.anc}, types: ['PREGNANCYOUTCOME']),
+      ).whatsappMessage();
+      expect(msg, isNot(contains(VisitFlowStrings.whatsappAncHeader)));
+    });
+
+    test('a PNC-mother visit gets the PNC block, not ANC', () {
+      final msg = _builder(
+        _input(
+          programmes: {Programme.anc},
+          types: ['PREGNANCYOUTCOME', 'PNC_MOTHER'],
+        ),
+      ).whatsappMessage();
+      expect(msg, isNot(contains(VisitFlowStrings.whatsappAncHeader)));
+      expect(msg, contains(VisitFlowStrings.whatsappPncHeader));
     });
   });
 }

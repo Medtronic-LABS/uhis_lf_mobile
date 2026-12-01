@@ -68,20 +68,6 @@ class ProgrammeSet {
     );
   }
 
-  /// The programmes exactly as confirmed, without the pregnancy-outcome
-  /// rule: what the family WhatsApp message has always been built from.
-  factory ProgrammeSet.confirmed(RuleBasedNabaInput input) {
-    final progs = input.confirmedProgrammes;
-    return ProgrammeSet(
-      anc: progs.contains(Programme.anc),
-      ncd: progs.contains(Programme.ncd),
-      pnc: progs.contains(Programme.pnc),
-      imci: progs.contains(Programme.imci),
-      tb: progs.contains(Programme.tb),
-      epi: _hasEpi(input),
-    );
-  }
-
   // confirmedProgrammes is deliberately emptied for a vaccination-only tap
   // (so the auto-activated IMCI pathway does not trigger the child health
   // form), so Programme.epi never lands in that set for exactly the visit

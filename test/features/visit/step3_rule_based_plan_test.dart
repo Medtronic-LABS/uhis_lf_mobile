@@ -174,25 +174,27 @@ void main() {
     );
   });
 
-  testWidgets('pregnancy outcome only: message keeps the ANC block', (
+  // The family message follows the plan's programmes (ProgrammeSet.forPlan),
+  // like the plan itself: a delivery visit must not send antenatal reminders.
+  testWidgets('pregnancy outcome only: message has no ANC block', (
     tester,
   ) async {
     await expectPlan(
       tester,
       programmes: {Programme.anc},
       assessments: [_assessment('PREGNANCYOUTCOME')],
-      whatsapp: _message([_anc()]).trim(),
+      whatsapp: _message([_routine()]).trim(),
     );
   });
 
-  testWidgets('pregnancy outcome + PNC mother: message keeps the ANC block', (
+  testWidgets('pregnancy outcome + PNC mother: message has the PNC block', (
     tester,
   ) async {
     await expectPlan(
       tester,
       programmes: {Programme.anc},
       assessments: [_assessment('PREGNANCYOUTCOME'), _assessment('PNC_MOTHER')],
-      whatsapp: _message([_anc()]).trim(),
+      whatsapp: _message([_pnc()]).trim(),
     );
   });
 }

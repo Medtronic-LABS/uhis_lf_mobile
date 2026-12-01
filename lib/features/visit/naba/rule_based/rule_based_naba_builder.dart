@@ -18,7 +18,7 @@ class RuleBasedNabaBuilder {
   final ProgrammeSet _planProgrammes;
 
   /// Programmes in plan order.
-  static const _order = [
+  static const programmeOrder = [
     Programme.anc,
     Programme.ncd,
     Programme.pnc,
@@ -41,12 +41,17 @@ class RuleBasedNabaBuilder {
     _ => RuleBasedSection.empty,
   };
 
-  NabaResponse build() {
+  /// [overrides] replace a programme's template section in place (see
+  /// [sectionFor]), so another plan source can supply that programme's
+  /// content while the order, fallback, summary, referral, rationale and
+  /// family-message frame stay here. An override for a programme outside the
+  /// plan is ignored.
+  NabaResponse build({Map<Programme, RuleBasedSection> overrides = const {}}) {
     final actions = <NabaNextAction>[];
     final counselling = <String>[];
     final followUp = <NabaFollowUpItem>[];
-    for (final p in _order.where(_planProgrammes.contains)) {
-      final section = sectionFor(p);
+    for (final p in programmeOrder.where(_planProgrammes.contains)) {
+      final section = overrides[p] ?? sectionFor(p);
       actions.addAll(section.actions);
       counselling.addAll(section.counselling);
       followUp.addAll(section.followUp);
@@ -97,7 +102,7 @@ class RuleBasedNabaBuilder {
       nextActions: actions,
       counselling: counselling,
       followUp: followUp,
-      whatsappSummary: whatsappMessage(),
+      whatsappSummary: whatsappMessage(overrides: overrides),
       referralRecommendation: input.referralRecommended
           ? NabaReferralRecommendation(
               required_: true,
@@ -112,13 +117,15 @@ class RuleBasedNabaBuilder {
     );
   }
 
-  /// The family WhatsApp message. Unlike the plan, it is built from the
-  /// programmes as confirmed (see [ProgrammeSet.confirmed]).
-  String whatsappMessage() {
-    final shown = ProgrammeSet.confirmed(input);
+  /// The family WhatsApp message, built from the plan's programmes (see
+  /// [ProgrammeSet.forPlan]) and the same [overrides] as [build].
+  String whatsappMessage({
+    Map<Programme, RuleBasedSection> overrides = const {},
+  }) {
+    final shown = _planProgrammes;
     final buf = StringBuffer()..writeln(VisitFlowStrings.whatsappGreeting);
-    for (final p in _order.where(shown.contains)) {
-      sectionFor(p).whatsappLines.forEach(buf.writeln);
+    for (final p in programmeOrder.where(shown.contains)) {
+      (overrides[p] ?? sectionFor(p)).whatsappLines.forEach(buf.writeln);
     }
     if (shown.isEmpty) {
       buf
