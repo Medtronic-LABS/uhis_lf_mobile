@@ -52,7 +52,7 @@ void main() {
   setUp(() => AppLocale.current = AppLanguage.english);
   tearDown(() => AppLocale.current = savedLanguage);
 
-  Future<NabaResponse> ancPlan({bool referred = false}) async =>
+  Future<OfflineNabaResult> ancPlan({bool referred = false}) async =>
       (await OfflineNabaService(
         _FakePacks(pack),
         const [AncPointerSelector()],
@@ -102,17 +102,19 @@ void main() {
 
   group('ANC only', () {
     test('the offline plan is returned unchanged', () async {
-      final anc = await ancPlan(referred: true);
-      final r = merger.merge(anc, builder(referral: true));
+      final ancR = await ancPlan(referred: true);
+      final anc = ancR.response;
+      final r = merger.merge(ancR, builder(referral: true));
       expect(identical(r, anc), isTrue);
     });
   });
 
   group('ANC + NCD', () {
     test('ANC guideline lines first, then NCD template lines', () async {
-      final anc = await ancPlan();
+      final ancR = await ancPlan();
+      final anc = ancR.response;
       final r = merger.merge(
-        anc,
+        ancR,
         builder(programmes: {Programme.anc, Programme.ncd}),
       );
       expect(r.nextActions.take(anc.nextActions.length).map((a) => a.action), [
@@ -130,9 +132,10 @@ void main() {
     });
 
     test('response-level fields come from the ANC guideline result', () async {
-      final anc = await ancPlan();
+      final ancR = await ancPlan();
+      final anc = ancR.response;
       final r = merger.merge(
-        anc,
+        ancR,
         builder(programmes: {Programme.anc, Programme.ncd}),
       );
       expect(r.modelVersion, NabaModelVersion.offlineGuideline);
@@ -153,9 +156,10 @@ void main() {
     test(
       'citations are aligned per line; template lines cite nothing',
       () async {
-        final anc = await ancPlan();
+        final ancR = await ancPlan();
+        final anc = ancR.response;
         final r = merger.merge(
-          anc,
+          ancR,
           builder(programmes: {Programme.anc, Programme.ncd}),
         );
         final c = r.citations;
@@ -202,9 +206,9 @@ void main() {
     test(
       'family message is entirely Bangla, whatever the app language',
       () async {
-        final anc = await ancPlan();
+        final ancR = await ancPlan();
         final r = merger.merge(
-          anc,
+          ancR,
           builder(programmes: {Programme.anc, Programme.ncd}),
         );
         final bn = AppLocale.runAs(
@@ -251,9 +255,10 @@ void main() {
     });
 
     test('referral keeps the guideline id and the Step 2 reason', () async {
-      final anc = await ancPlan(referred: true);
+      final ancR = await ancPlan(referred: true);
+      final anc = ancR.response;
       final r = merger.merge(
-        anc,
+        ancR,
         builder(programmes: {Programme.anc, Programme.ncd}, referral: true),
       );
       expect(r.referralRecommendation, same(anc.referralRecommendation));
@@ -263,9 +268,10 @@ void main() {
   test(
     'the ANC family-message lines survive the merge, cited as before',
     () async {
-      final anc = await ancPlan(referred: true);
+      final ancR = await ancPlan(referred: true);
+      final anc = ancR.response;
       final r = merger.merge(
-        anc,
+        ancR,
         builder(programmes: {Programme.anc, Programme.ncd}, referral: true),
       );
       final ancLines = nonEmpty(anc.whatsappSummary);
@@ -298,6 +304,94 @@ void main() {
       );
     },
   );
+
+  group('mixed visit framing and citations', () {
+    final mixed = {Programme.anc, Programme.ncd};
+
+    List<String> bn(List<String> Function() read) =>
+        AppLocale.runAs(AppLanguage.bangla, read);
+
+    for (final referred in [false, true]) {
+      test('referred=$referred: greeting and closing appear once', () async {
+        final r = merger.merge(
+          await ancPlan(referred: referred),
+          builder(programmes: mixed, referral: referred),
+        );
+        final lines = nonEmpty(r.whatsappSummary);
+        final greeting = bn(() => nonEmpty(VisitFlowStrings.whatsappGreeting));
+        final closing = bn(() => nonEmpty(VisitFlowStrings.whatsappClosing));
+        expect(lines.take(greeting.length), greeting);
+        expect(lines.skip(lines.length - closing.length), closing);
+        for (final l in [...greeting, ...closing]) {
+          expect(lines.where((x) => x == l).length, 1, reason: l);
+        }
+      });
+
+      test(
+        'referred=$referred: one citation row per line, every field',
+        () async {
+          final r = merger.merge(
+            await ancPlan(referred: referred),
+            builder(programmes: mixed, referral: referred),
+          );
+          final c = r.citations;
+          expect(c['next_actions']!.length, r.nextActions.length);
+          expect(c['counselling']!.length, r.counselling.length);
+          expect(c['follow_up']!.length, r.followUp.length);
+          expect(
+            c['whatsapp_summary']!.length,
+            nonEmpty(r.whatsappSummary).length,
+          );
+          expect(c['danger_signs']!.length, r.dangerSigns.length);
+          expect(
+            c['referral_recommendation']!.length,
+            r.referralRecommendation == null ? 0 : 1,
+          );
+        },
+      );
+    }
+
+    test(
+      'a not-referred visit keeps the ANC block content and cites',
+      () async {
+        final anc = await ancPlan();
+        final r = merger.merge(anc, builder(programmes: mixed));
+        final merged = nonEmpty(r.whatsappSummary);
+        final block = [
+          for (final l in anc.ancSection.familyLines)
+            if (l.value.isNotEmpty) l,
+        ];
+        expect(block, isNotEmpty);
+        final start = merged.indexOf(block.first.value);
+        expect(start, greaterThan(0));
+        expect(merged.skip(start).take(block.length), [
+          for (final l in block) l.value,
+        ]);
+        expect(
+          r.citations['whatsapp_summary']!.skip(start).take(block.length),
+          [for (final l in block) l.ids],
+        );
+        expect(
+          merged,
+          isNot(
+            contains(
+              bn(
+                () => nonEmpty(VisitFlowStrings.whatsappReferralWarning),
+              ).first,
+            ),
+          ),
+        );
+      },
+    );
+
+    test('a template-only referral has no guideline citation', () async {
+      final anc = await ancPlan();
+      expect(anc.response.referralRecommendation, isNull);
+      final r = merger.merge(anc, builder(programmes: mixed, referral: true));
+      expect(r.referralRecommendation, isNotNull);
+      expect(r.citations['referral_recommendation'], [isEmpty]);
+    });
+  });
 
   test('ANC + EPI adds the EPI section', () async {
     final r = merger.merge(

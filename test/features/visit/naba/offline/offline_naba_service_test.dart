@@ -84,7 +84,35 @@ void main() {
   );
 
   Future<NabaResponse> generate(NabaRequest r, {GuidelinePack? with_}) async =>
-      (await serviceFor(with_ ?? pack).generate(r))!;
+      (await serviceFor(with_ ?? pack).generate(r))!.response;
+
+  test('the ANC section is the data the response was framed from', () async {
+    final result = (await serviceFor(pack).generate(req(weeks: 20)))!;
+    final section = result.ancSection;
+    final r = result.response;
+    expect(section.nextActions.map((a) => a.value.action), [
+      for (final a in r.nextActions) a.action,
+    ]);
+    expect(section.nextActions.map((a) => a.ids), r.citations['next_actions']);
+    expect(section.counselling.map((c) => c.value), r.counselling);
+    expect(section.counselling.map((c) => c.ids), r.citations['counselling']);
+    expect(section.followUp.map((f) => f.ids), r.citations['follow_up']);
+    final lines = [
+      for (final l in section.familyLines)
+        if (l.value.isNotEmpty) l,
+    ];
+    final whatsapp = [
+      for (final l in (r.whatsappSummary ?? '').split('\n'))
+        if (l.trim().isNotEmpty) l.trim(),
+    ];
+    // Greeting first, closing last, the section's lines in between.
+    expect(whatsapp.skip(1).take(lines.length), [
+      for (final l in lines) l.value,
+    ]);
+    expect(r.citations['whatsapp_summary']!.skip(1).take(lines.length), [
+      for (final l in lines) l.ids,
+    ]);
+  });
 
   List<String> whatsappLines(NabaResponse n) => [
     for (final l in (n.whatsappSummary ?? '').split('\n'))

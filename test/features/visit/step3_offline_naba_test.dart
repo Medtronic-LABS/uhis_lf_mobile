@@ -161,6 +161,8 @@ void main() {
       ),
       findsWidgets,
     );
+    // The guideline lines replace the template's ANC bullet.
+    expect(ruleBasedLine(), findsNothing);
   });
 
   testWidgets('pregnancy outcome only: the template, no ANC guideline plan', (
@@ -180,8 +182,16 @@ void main() {
     );
 
     expect(find.text(offlineBanner, skipOffstage: false), findsNothing);
+    expect(find.text(legacyBanner, skipOffstage: false), findsOneWidget);
     expect(offlineLine(), findsNothing);
     expect(ruleBasedLine(), findsNothing);
+    expect(
+      find.textContaining(
+        VisitFlowStrings.whatsappRoutineBody,
+        skipOffstage: false,
+      ),
+      findsWidgets,
+    );
   });
 
   testWidgets('no stored pack: today\'s fallback banner and copy', (

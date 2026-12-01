@@ -70,7 +70,6 @@ import 'naba/naba_analytics.dart';
 import 'naba/naba_effective.dart';
 import 'naba/naba_plan_source.dart';
 import 'naba/offline/offline_banner_suffix.dart';
-import 'naba/offline/offline_naba_plan_merger.dart';
 import 'naba/widgets/guideline_visual_strip.dart';
 import 'pathway/pathway_engine.dart';
 import '../dashboard/mission_dashboard_repository.dart';
@@ -1841,15 +1840,14 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     final allToggleOff = !toggles.step3SummaryEnabled &&
         !toggles.step3ReferralAlertEnabled &&
         !toggles.step3WhatsAppEnabled;
-    final plan = await planSource.resolve(req, allToggleOff: allToggleOff);
+    final plan = await planSource.resolve(
+      req,
+      allToggleOff: allToggleOff,
+      ruleBased: _ruleBasedBuilder,
+    );
     final ai = plan.response;
-    if (ai == null) return _ruleBasedNaba();
-    // The offline plan is ANC from the guidelines; the merger adds every other
-    // programme's template section (or the whole template when ANC is not in
-    // the plan). It is complete, so there is nothing to backfill.
-    if (plan.origin == NabaPlanOrigin.offline) {
-      return const OfflineNabaPlanMerger().merge(ai, _ruleBasedBuilder());
-    }
+    // The offline and template plans arrive complete: nothing to backfill.
+    if (plan.origin != NabaPlanOrigin.online) return ai;
     // Backfill empty fields from rule-based fallback so the UI always
     // has counselling and follow-up content even when AI data is sparse.
     if (ai.counselling.isEmpty || ai.followUp.isEmpty) {

@@ -25,6 +25,7 @@ import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_sync_ser
 import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_sync_state.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
+import '../../../helpers/rule_based_builder.dart';
 import 'package:uhis_next/features/visit/naba/offline/anc_offline_naba_composer.dart';
 import 'package:uhis_next/features/visit/naba/offline/anc_pointer_selector.dart';
 import 'package:uhis_next/features/visit/naba/offline/offline_naba_service.dart';
@@ -115,7 +116,9 @@ void main() {
             throw const FrappeException(FrappeErrorKind.network, 'down'),
         offline: offlineService().generate,
         offlineEnabled: buildFlag,
-        serverOfflineEnabled: useSwitch ? state.offlineEnabled : () async => true,
+        serverOfflineEnabled: useSwitch
+            ? state.offlineEnabled
+            : () async => true,
       );
 
   NabaRequest req({
@@ -143,6 +146,7 @@ void main() {
   }) => planSource().resolve(
     req(weeks: weeks, reasons: reasons),
     allToggleOff: false,
+    ruleBased: ancRuleBasedBuilder,
   );
 
   Future<void> storeRaw(String payload, {int schemaVersion = 1}) =>
@@ -173,7 +177,7 @@ void main() {
         final plan = await resolveOffline();
 
         expect(plan.origin, NabaPlanOrigin.none);
-        expect(plan.response, isNull);
+        expect(plan.response.modelVersion, NabaModelVersion.ruleBasedFallback);
       });
     }
 
@@ -363,8 +367,8 @@ void main() {
       await syncGolden();
       final before = await resolveOffline(reasons: danger);
       expect(before.origin, NabaPlanOrigin.offline);
-      expect(before.response!.rationale.guidelineIds, contains('ANC-7.9'));
-      expect(before.response!.dangerSigns, isNotEmpty);
+      expect(before.response.rationale.guidelineIds, contains('ANC-7.9'));
+      expect(before.response.dangerSigns, isNotEmpty);
 
       now = now.add(const Duration(hours: 7));
       await syncWith([
@@ -373,7 +377,7 @@ void main() {
 
       final plan = await resolveOffline(reasons: danger);
       expect(plan.origin, NabaPlanOrigin.offline, reason: 'nothing crashes');
-      final n = plan.response!;
+      final n = plan.response;
       expect(n.guidelinePacks.single.packHash, 'e' * 64);
       expect(n.rationale.guidelineIds, isNot(contains('ANC-7.9')));
       // Every id the plan cites exists in the new pack.
@@ -396,7 +400,7 @@ void main() {
     test('the danger-sign action stays, uncited', () async {
       await upgradeToRenamed();
 
-      final n = (await resolveOffline(reasons: danger)).response!;
+      final n = (await resolveOffline(reasons: danger)).response;
 
       expect(n.nextActions, isNotEmpty);
       for (final rows in n.citations.values) {
@@ -545,7 +549,7 @@ void main() {
 
       final plan = await planSource(
         buildFlag: false,
-      ).resolve(req(), allToggleOff: false);
+      ).resolve(req(), allToggleOff: false, ruleBased: ancRuleBasedBuilder);
 
       expect(plan.origin, NabaPlanOrigin.none);
     });
@@ -555,7 +559,11 @@ void main() {
         download([ancWireEntry()], offlineEnabled: false),
       ]).refresh(force: true);
 
-      final plan = await planSource().resolve(req(), allToggleOff: true);
+      final plan = await planSource().resolve(
+        req(),
+        allToggleOff: true,
+        ruleBased: ancRuleBasedBuilder,
+      );
 
       expect(plan.origin, NabaPlanOrigin.none);
     });
@@ -571,7 +579,7 @@ void main() {
 
     Future<NabaResponse> planAt(int weeks) async {
       await syncGolden();
-      return (await resolveOffline(weeks: weeks)).response!;
+      return (await resolveOffline(weeks: weeks)).response;
     }
 
     final expected = <int, ({int trimester, Set<String> has, Set<String> not})>{
@@ -607,7 +615,7 @@ void main() {
       () async {
         await syncGolden();
         for (final w in <int?>[0, null]) {
-          final n = (await resolveOffline(weeks: w)).response!;
+          final n = (await resolveOffline(weeks: w)).response;
           expect(n.trimesterChecklist, isNull, reason: '$w');
           expect(n.counselling, isNotEmpty, reason: '$w');
         }
@@ -618,7 +626,7 @@ void main() {
   group('WhatsApp language at week 35+', () {
     test('stays Bangla with the app and the request in English', () async {
       await syncGolden();
-      final n = (await resolveOffline(weeks: 36)).response!;
+      final n = (await resolveOffline(weeks: 36)).response;
       final text = n.whatsappSummary!;
 
       expect(text, contains('হ্যালো!'));
@@ -667,6 +675,7 @@ void main() {
         final plan = await planSource().resolve(
           req(programmes: const ['PWPROFILE'], weeks: 10),
           allToggleOff: false,
+          ruleBased: ancRuleBasedBuilder,
         );
 
         expect(plan.origin, NabaPlanOrigin.none);
@@ -679,10 +688,11 @@ void main() {
       final plan = await planSource().resolve(
         req(programmes: const ['PWPROFILE'], weeks: 10),
         allToggleOff: false,
+        ruleBased: ancRuleBasedBuilder,
       );
 
       expect(plan.origin, NabaPlanOrigin.offline);
-      expect(plan.response!.rationale.guidelineIds, [
+      expect(plan.response.rationale.guidelineIds, [
         'ANC-3.3',
         'ANC-3.5',
         'ANC-3.6',

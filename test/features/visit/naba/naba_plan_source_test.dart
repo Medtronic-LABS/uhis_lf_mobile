@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:uhis_next/core/api/frappe_client.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
+import 'package:uhis_next/features/visit/naba/offline/anc_offline_section.dart';
+import 'package:uhis_next/features/visit/naba/offline/offline_naba_service.dart';
+import '../../../helpers/rule_based_builder.dart';
 
 NabaResponse _naba(String version) => NabaResponse(
   requestId: 'v',
@@ -16,6 +19,13 @@ NabaResponse _naba(String version) => NabaResponse(
     humanReviewRequired: true,
   ),
   visitSummary: const NabaVisitSummary(title: 't', summary: 's'),
+);
+
+const _emptySection = AncOfflineSection(
+  nextActions: [],
+  counselling: [],
+  followUp: [],
+  familyLines: [],
 );
 
 Future<bool> _serverOn() async => true;
@@ -44,7 +54,7 @@ void main() {
     },
     offline: (_) async {
       offlineCalls++;
-      return offline;
+      return offline == null ? null : OfflineNabaResult(offline, _emptySection);
     },
     offlineEnabled: enabled,
     serverOfflineEnabled: server,
@@ -60,7 +70,7 @@ void main() {
       final plan = await source(
         online: online,
         offline: offline,
-      ).resolve(_req, allToggleOff: false);
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.online);
       expect(plan.response, same(online));
       expect(offlineCalls, 0);
@@ -71,31 +81,33 @@ void main() {
     final plan = await source(
       online: frappeDown,
       offline: offline,
-    ).resolve(_req, allToggleOff: false);
+    ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
     expect(plan.origin, NabaPlanOrigin.offline);
-    expect(plan.response, same(offline));
+    expect(plan.response, same(offline)); // ANC only: merger returns it as is
     expect(onlineCalls, 1);
   });
 
   test('a Frappe failure without a pack gives none (rule-based)', () async {
     final plan = await source(
       online: frappeDown,
-    ).resolve(_req, allToggleOff: false);
+    ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
     expect(plan.origin, NabaPlanOrigin.none);
-    expect(plan.response, isNull);
+    expect(plan.response.modelVersion, NabaModelVersion.ruleBasedFallback);
   });
 
   test('every toggle off: the network is skipped, offline is used', () async {
     final plan = await source(
       online: online,
       offline: offline,
-    ).resolve(_req, allToggleOff: true);
+    ).resolve(_req, allToggleOff: true, ruleBased: ancRuleBasedBuilder);
     expect(onlineCalls, 0);
     expect(plan.origin, NabaPlanOrigin.offline);
   });
 
   test('every toggle off without a pack gives none', () async {
-    final plan = await source(online: online).resolve(_req, allToggleOff: true);
+    final plan = await source(
+      online: online,
+    ).resolve(_req, allToggleOff: true, ruleBased: ancRuleBasedBuilder);
     expect(onlineCalls, 0);
     expect(plan.origin, NabaPlanOrigin.none);
   });
@@ -106,7 +118,7 @@ void main() {
         online: frappeDown,
         offline: offline,
         enabled: false,
-      ).resolve(_req, allToggleOff: false);
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.none);
       expect(offlineCalls, 0);
     });
@@ -116,7 +128,7 @@ void main() {
         online: online,
         offline: offline,
         enabled: false,
-      ).resolve(_req, allToggleOff: true);
+      ).resolve(_req, allToggleOff: true, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.none);
       expect(onlineCalls, 0);
       expect(offlineCalls, 0);
@@ -126,7 +138,7 @@ void main() {
       final plan = await source(
         online: online,
         enabled: false,
-      ).resolve(_req, allToggleOff: false);
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.online);
     });
   });
@@ -142,15 +154,15 @@ void main() {
     test('after a Frappe failure', () async {
       final plan = await throwing(
         StateError('bug'),
-      ).resolve(_req, allToggleOff: false);
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.none);
-      expect(plan.response, isNull);
+      expect(plan.response.modelVersion, NabaModelVersion.ruleBasedFallback);
     });
 
     test('with every toggle off', () async {
       final plan = await throwing(
         const FormatException('bad'),
-      ).resolve(_req, allToggleOff: true);
+      ).resolve(_req, allToggleOff: true, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.none);
     });
 
@@ -159,11 +171,11 @@ void main() {
         online: (_) async => online,
         offline: (_) async {
           Object? missing;
-          return missing! as NabaResponse;
+          return missing! as OfflineNabaResult;
         },
         offlineEnabled: true,
         serverOfflineEnabled: _serverOn,
-      ).resolve(_req, allToggleOff: true);
+      ).resolve(_req, allToggleOff: true, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.none);
     });
   });
@@ -174,7 +186,7 @@ void main() {
         online: frappeDown,
         offline: offline,
         server: () async => false,
-      ).resolve(_req, allToggleOff: false);
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.none);
       expect(offlineCalls, 0);
     });
@@ -184,7 +196,7 @@ void main() {
         online: online,
         offline: offline,
         server: () async => false,
-      ).resolve(_req, allToggleOff: true);
+      ).resolve(_req, allToggleOff: true, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.none);
       expect(onlineCalls, 0);
       expect(offlineCalls, 0);
@@ -195,7 +207,7 @@ void main() {
         online: frappeDown,
         offline: offline,
         server: () async => true,
-      ).resolve(_req, allToggleOff: false);
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.offline);
     });
 
@@ -203,7 +215,7 @@ void main() {
       final plan = await source(
         online: frappeDown,
         offline: offline,
-      ).resolve(_req, allToggleOff: false);
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.offline);
     });
 
@@ -213,7 +225,7 @@ void main() {
         offline: offline,
         enabled: false,
         server: () async => true,
-      ).resolve(_req, allToggleOff: false);
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.none);
     });
 
@@ -226,7 +238,7 @@ void main() {
           reads++;
           return true;
         },
-      ).resolve(_req, allToggleOff: false);
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
       expect(reads, 0);
     });
 
@@ -235,7 +247,7 @@ void main() {
         online: frappeDown,
         offline: offline,
         server: () async => throw StateError('db'),
-      ).resolve(_req, allToggleOff: false);
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
       expect(plan.origin, NabaPlanOrigin.none);
     });
   });
@@ -245,7 +257,7 @@ void main() {
       source(
         online: StateError('bug'),
         offline: offline,
-      ).resolve(_req, allToggleOff: false),
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder),
       throwsStateError,
     );
   });
