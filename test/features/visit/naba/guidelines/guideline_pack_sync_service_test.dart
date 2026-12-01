@@ -54,6 +54,24 @@ class _OrderState extends GuidelinePackSyncState {
   }
 }
 
+class _FailingIntervalState extends GuidelinePackSyncState {
+  _FailingIntervalState(super.meta);
+
+  @override
+  Future<void> saveRefreshAfterSeconds(int seconds) =>
+      throw _TestDatabaseException();
+}
+
+class _TestDatabaseException extends DatabaseException {
+  _TestDatabaseException() : super('write failed');
+
+  @override
+  int? getResultCode() => null;
+
+  @override
+  dynamic get result => null;
+}
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -926,7 +944,7 @@ void main() {
     }
 
     test('nothing stored: no interval', () async {
-      expect(await freshState().refreshInterval(), isNull);
+      expect(await freshState().refreshAfterSeconds(), isNull);
     });
 
     test('a valid response persists it', () async {
@@ -935,7 +953,7 @@ void main() {
           download([ancWireEntry()], refreshAfterSeconds: 7200),
         ]),
       ).refresh();
-      expect(await freshState().refreshInterval(), const Duration(hours: 2));
+      expect(await freshState().refreshAfterSeconds(), 7200);
     });
 
     test('a different-SK wipe clears it', () async {
@@ -945,7 +963,7 @@ void main() {
         ]),
       ).refresh();
       await db.wipeAllData();
-      expect(await freshState().refreshInterval(), isNull);
+      expect(await freshState().refreshAfterSeconds(), isNull);
     });
 
     test('a stored 2 h skips at 1h59m and runs at 2h', () async {
@@ -983,16 +1001,84 @@ void main() {
       expect(await callsAfter(const Duration(hours: 6)), 2);
     });
 
-    test('an older server omitting it keeps the stored value', () async {
+    test('a valid response omitting it clears the stored value', () async {
       final remote = FakeGuidelinePackRemoteSource([
         download([ancWireEntry()], refreshAfterSeconds: 7200),
+        download([]),
         download([]),
       ]);
       final svc = service(remote);
       await svc.refresh();
       clock = clock.add(const Duration(hours: 2));
       await svc.refresh();
-      expect(await freshState().refreshInterval(), const Duration(hours: 2));
+      expect(await freshState().refreshAfterSeconds(), isNull);
+
+      clock = clock.add(const Duration(hours: 5, minutes: 59));
+      await svc.refresh();
+      expect(remote.callCount, 2, reason: 'back on the 6 h default');
+      clock = clock.add(const Duration(minutes: 1));
+      await svc.refresh();
+      expect(remote.callCount, 3);
+    });
+
+    test('huge values clamp to 24 h without overflowing', () async {
+      for (final s in [10000000000000, 9223372036854775807]) {
+        expect(
+          await callsAfter(const Duration(hours: 23, minutes: 59), seconds: s),
+          1,
+          reason: '$s',
+        );
+        expect(
+          await callsAfter(const Duration(hours: 24), seconds: s),
+          2,
+          reason: '$s',
+        );
+      }
+    });
+
+    test('a malformed envelope carrying it persists it', () async {
+      await service(
+        FakeGuidelinePackRemoteSource([
+          GuidelinePackEnvelopeException(
+            'malformed',
+            refreshAfterSeconds: 7200,
+          ),
+        ]),
+      ).refresh();
+      expect(await freshState().refreshAfterSeconds(), 7200);
+    });
+
+    test('a too-new schema response still persists it', () async {
+      final r = await service(
+        FakeGuidelinePackRemoteSource([
+          download(
+            [ancWireEntry()],
+            schemaVersion: 2,
+            refreshAfterSeconds: 7200,
+          ),
+        ]),
+      ).refresh();
+      expect(r.requestError, GuidelinePackSyncError.schemaTooNew);
+      expect(await freshState().refreshAfterSeconds(), 7200);
+    });
+
+    test('a failed interval save leaves the stored switch intact', () async {
+      await GuidelinePackSyncState(SyncMetaDao(db)).saveOfflineEnabled(false);
+      final svc = GuidelinePackSyncService(
+        remote: FakeGuidelinePackRemoteSource([
+          GuidelinePackEnvelopeException(
+            'malformed',
+            refreshAfterSeconds: 7200,
+          ),
+        ]),
+        dao: dao,
+        state: _FailingIntervalState(SyncMetaDao(db)),
+        now: () => clock,
+        loginRetryDelay: Duration.zero,
+      );
+      final r = await svc.refresh();
+      expect(r.requestError, GuidelinePackSyncError.badResponse);
+      expect(await freshState().offlineEnabled(), isFalse);
     });
   });
 

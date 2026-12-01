@@ -34,12 +34,12 @@ abstract final class GuidelinePackLimits {
   static const Duration loginRetryDelay = Duration(seconds: 15);
 
   /// The server's refresh interval [seconds] kept within
-  /// [minRefresh]..[maxRefresh].
+  /// [minRefresh]..[maxRefresh]. Clamps the integer before building the
+  /// [Duration], which would overflow for huge values.
   static Duration clampRefresh(int seconds) {
-    final interval = Duration(seconds: seconds);
-    if (interval < minRefresh) return minRefresh;
-    if (interval > maxRefresh) return maxRefresh;
-    return interval;
+    if (seconds < minRefresh.inSeconds) return minRefresh;
+    if (seconds > maxRefresh.inSeconds) return maxRefresh;
+    return Duration(seconds: seconds);
   }
 
   /// A server-supplied name cut to [maxLogLength], safe to log or return.

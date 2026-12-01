@@ -126,9 +126,13 @@ class GuidelinePackSyncService {
       // stale switch.
       final switchValue = download.offlineEnabled;
       if (switchValue != null) await _state.saveOfflineEnabled(switchValue);
+      // A valid response without the interval means an older server (6 h):
+      // forget the stored one rather than keep it.
       final refreshAfter = download.refreshAfterSeconds;
       if (refreshAfter != null) {
         await _state.saveRefreshAfterSeconds(refreshAfter);
+      } else {
+        await _state.clearRefreshAfter();
       }
       if (download.schemaVersion > GuidelineEngine.supportedSchemaVersion) {
         throw GuidelinePackSchemaException(download.schemaVersion);
@@ -158,11 +162,15 @@ class GuidelinePackSyncService {
       final refreshAfter = e.refreshAfterSeconds;
       try {
         if (switchValue != null) await _state.saveOfflineEnabled(switchValue);
+      } on DatabaseException {
+        ConsoleLog.warn('[GuidelinePacks] refresh: switchNotSaved');
+      }
+      try {
         if (refreshAfter != null) {
           await _state.saveRefreshAfterSeconds(refreshAfter);
         }
       } on DatabaseException {
-        ConsoleLog.warn('[GuidelinePacks] refresh: switchNotSaved');
+        ConsoleLog.warn('[GuidelinePacks] refresh: refreshAfterNotSaved');
       }
       return _requestFailed(GuidelinePackSyncError.badResponse, snapshot);
     } on FormatException {
@@ -190,10 +198,10 @@ class GuidelinePackSyncService {
     final backoff = s.backoffUntil;
     if (backoff != null && now.isBefore(backoff)) return true;
     final last = s.lastValidAt;
-    final stored = await _state.refreshInterval();
+    final stored = await _state.refreshAfterSeconds();
     final interval = stored == null
         ? GuidelinePackLimits.throttle
-        : GuidelinePackLimits.clampRefresh(stored.inSeconds);
+        : GuidelinePackLimits.clampRefresh(stored);
     if (last == null || now.difference(last) >= interval) {
       return false;
     }

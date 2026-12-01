@@ -31,7 +31,8 @@ class GuidelinePackSyncSnapshot {
 /// Persists [GuidelinePackSyncSnapshot] in `sync_meta` (so a different-SK
 /// wipe clears it with everything else), one row per value, reusing the
 /// columns: `lastSyncTime` holds the timestamp, `cursor` the failure count
-/// (or, for the offline switch row, 1 or 0).
+/// (for the offline switch row, 1 or 0; for the refresh-interval row, the
+/// server's interval in seconds).
 ///
 /// A device clock that jumps cannot lock refresh out: a stamp beyond its
 /// legitimate horizon (last valid in the future, a backoff or Retry-After
@@ -108,18 +109,21 @@ class GuidelinePackSyncState {
     SyncMetaRow(entity: _offlineEnabledEntity, cursor: enabled ? 1 : 0),
   );
 
-  /// The server's refresh interval from the last response that carried one,
-  /// or null when none was stored (fresh install, older server). Unclamped:
-  /// the service applies [GuidelinePackLimits.clampRefresh].
-  Future<Duration?> refreshInterval() async {
-    final seconds = (await _meta.read(_refreshAfterEntity))?.cursor;
-    return seconds == null ? null : Duration(seconds: seconds);
-  }
+  /// The server's refresh interval in raw seconds from the last valid
+  /// response that carried one, or null when none is stored (fresh install,
+  /// or the last valid response omitted it). Unclamped: the service applies
+  /// [GuidelinePackLimits.clampRefresh].
+  Future<int?> refreshAfterSeconds() async =>
+      (await _meta.read(_refreshAfterEntity))?.cursor;
 
-  /// Stores the server's refresh interval, alongside the switch. Never
-  /// called when the field is absent, so an older server keeps the last value.
+  /// Stores the server's refresh interval, alongside the switch.
   Future<void> saveRefreshAfterSeconds(int seconds) =>
       _meta.upsert(SyncMetaRow(entity: _refreshAfterEntity, cursor: seconds));
+
+  /// Forgets the stored interval, so the default throttle applies. Called
+  /// when a valid response omits the field (an older server: 6 h).
+  Future<void> clearRefreshAfter() =>
+      _meta.upsert(const SyncMetaRow(entity: _refreshAfterEntity));
 
   /// Marks a request as in flight. If it is not cleared by a recorded result
   /// (a crash, or any unexpected exception that escapes the service), the
