@@ -529,6 +529,8 @@ abstract final class SettingsStrings {
   // ── Offline DB browser row (kDebugMode only) ──────────────────────────
   static String get debugDbViewer => getTranslatedString('Settings.debugDbViewer', 'Offline Database');
   static String get debugDbViewerSubtitle => getTranslatedString('Settings.debugDbViewerSubtitle', 'Browse local SQLCipher tables');
+  static String get cardPacks => getTranslatedString('Settings.cardPacks', 'Card packs');
+  static String get cardPacksSubtitle => getTranslatedString('Settings.cardPacksSubtitle', 'Import a card reader pack (.cardpack)');
   static String get debugTelemetry => getTranslatedString('Settings.debugTelemetry', 'AI Scribe Report');
   static String get debugTelemetrySubtitle => getTranslatedString('Settings.debugTelemetrySubtitle', 'Adoption, capture and correction rates by date');
 

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -14,6 +15,7 @@ import '../immunisation/card_scan_failure.dart';
 import 'anc_visit_extraction_models.dart';
 import 'anc_visit_extraction_repository.dart';
 import '../../../core/device/permission_gate.dart';
+import 'debug_cells_sheet.dart';
 
 /// Full-screen "scan" surface for the ANC "মা ও নবজাতক স্বাস্থ্য তথ্যকার্ড"
 /// card — a live rear-camera viewfinder with a capture button and an
@@ -291,6 +293,11 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
       setState(() => _found.add(entry));
     }
     await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+    if (kDebugMode && result.debugCells.isNotEmpty) {
+      LastScanDebug.last.value = LastScanDebug(widget.visitNumber, result.debugCells);
+      await showDebugCellsSheet(context, widget.visitNumber, result.debugCells);
+    }
     if (!mounted) return;
     Navigator.of(context).pop(result);
   }

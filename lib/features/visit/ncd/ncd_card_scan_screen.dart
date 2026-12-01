@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -10,6 +11,7 @@ import '../../../core/constants/app_strings.dart';
 import '../immunisation/card_capture_quality_gate.dart';
 import '../immunisation/card_extraction_transport.dart' show CardBoundingBox;
 import '../immunisation/card_highlight_overlay.dart';
+import '../anc/debug_cells_sheet.dart';
 import '../immunisation/card_scan_failure.dart';
 import 'ncd_visit_extraction_models.dart';
 import 'ncd_visit_extraction_repository.dart';
@@ -256,6 +258,11 @@ class _NcdCardScanScreenState extends State<NcdCardScanScreen>
       setState(() => _found.add(entry));
     }
     await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+    if (kDebugMode && result.debugCells.isNotEmpty) {
+      LastScanDebug.lastNcd.value = LastScanDebug(widget.visitNumber, result.debugCells);
+      await showDebugCellsSheet(context, widget.visitNumber, result.debugCells);
+    }
     if (!mounted) return;
     Navigator.of(context).pop(result);
   }
