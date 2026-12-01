@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uhis_next/core/api/endpoints.dart';
 import 'package:uhis_next/features/visit/immunisation/card_extraction_transport.dart';
+import 'package:uhis_next/features/visit/immunisation/card_scan_failure.dart';
 
 import '../../../helpers/scripted_dio_adapter.dart';
 import '../../../helpers/scripted_frappe_client.dart';
@@ -47,7 +48,7 @@ void main() {
     expect(raw['programme'], 'anc');
   });
 
-  test('417 (unreadable photo) → could not read this card', () async {
+  test('417 (unreadable photo) → unreadable failure', () async {
     final (client, _) = scriptedFrappeClient([
       (_) async => jsonResponseBody({'exc_type': 'X'}, statusCode: 417),
     ]);
@@ -56,13 +57,13 @@ void main() {
       CardExtractionTransport(client).extract(programme: 'epi', cardImage: card),
       throwsA(
         isA<CardExtractionTransportException>()
-            .having((e) => e.message, 'message', 'Could not read this card.')
+            .having((e) => e.failure, 'failure', CardScanFailure.unreadable)
             .having((e) => e.statusCode, 'statusCode', 417),
       ),
     );
   });
 
-  test('offline → unavailable message', () async {
+  test('offline → offline failure', () async {
     final (client, _) = scriptedFrappeClient([
       (o) async =>
           throw DioException.connectionError(requestOptions: o, reason: 'off'),
@@ -71,11 +72,8 @@ void main() {
     await expectLater(
       CardExtractionTransport(client).extract(programme: 'epi', cardImage: card),
       throwsA(
-        isA<CardExtractionTransportException>().having(
-          (e) => e.message,
-          'message',
-          startsWith('Card extraction unavailable'),
-        ),
+        isA<CardExtractionTransportException>()
+            .having((e) => e.failure, 'failure', CardScanFailure.offline),
       ),
     );
   });

@@ -369,7 +369,6 @@ class _UhisNextAppState extends State<UhisNextApp>
     syncMeta: _syncMetaDao,
     households: _householdDao,
     members: _memberDao,
-    pregnancySnapshot: _pregnancySnapshotDao,
     pregnancyEpisode: _pregnancyEpisodeDao,
     treatmentPresence: _treatmentPresenceDao,
     encounterDao: _encounterDao,
