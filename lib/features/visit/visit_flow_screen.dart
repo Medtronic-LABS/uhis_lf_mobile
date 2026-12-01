@@ -62,12 +62,13 @@ import '../../core/risk/ncd_status.dart';
 import '../../core/theme/app_theme.dart';
 import 'naba/naba_models.dart';
 import 'naba/prior_visit_mapper.dart';
+import 'naba/rule_based/rule_based_naba_builder.dart';
+import 'naba/rule_based/rule_based_naba_input.dart';
 import 'naba/naba_repository.dart';
 import 'naba/guideline_visual_selector.dart';
 import 'naba/naba_analytics.dart';
 import 'naba/naba_effective.dart';
 import 'naba/naba_plan_source.dart';
-import 'naba/offline/anc_visit_summary.dart';
 import 'naba/offline/offline_banner_suffix.dart';
 import 'naba/widgets/guideline_visual_strip.dart';
 import 'pathway/pathway_engine.dart';
@@ -2148,357 +2149,24 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     _loadedLabs = labs;
   }
 
-  String _ancVitalsSummary() => ancVitalsSummary(_loadedVitals, _loadedLabs);
+  RuleBasedNabaBuilder _ruleBasedBuilder() => RuleBasedNabaBuilder(
+        RuleBasedNabaInput(
+          visitId: widget.visitId,
+          confirmedProgrammes: widget.confirmedProgrammes,
+          primaryProgramme: widget.primaryProgramme,
+          submittedAssessmentTypes: _submittedAssessmentTypes,
+          gestationalWeeks: _nabaGestationalWeeks(),
+          vitals: _loadedVitals,
+          labs: _loadedLabs,
+          epiVisitSummary: widget.epiVisitSummary,
+          referralRecommended: widget.referralRecommended,
+          referralReason: _offlineReferralReasonText(),
+        ),
+      );
 
-  String _ncdVitalsSummary() {
-    final v = _loadedVitals;
-    if (v == null) {
-      return VisitFlowStrings.ncdVitalsNoData;
-    }
-    final bpPart = (v.bloodPressureSystolic != null && v.bloodPressureDiastolic != null)
-        ? VisitFlowStrings.bpAvgPartFor(v.bloodPressureSystolic!, v.bloodPressureDiastolic!)
-        : VisitFlowStrings.bpAssessedFallback;
-    final gl = _loadedLabs.isNotEmpty ? _loadedLabs.first : null;
-    final glPart = gl != null ? VisitFlowStrings.glucosePartFor(gl.value, gl.unit, gl.abnormal) : '';
-    final bpHigh = v.bloodPressureSystolic != null && v.bloodPressureSystolic! >= 140;
-    final status = bpHigh ? VisitFlowStrings.ncdStatusHigh : VisitFlowStrings.ncdStatusNormal;
-    return '$bpPart$glPart. $status';
-  }
+  NabaResponse _ruleBasedNaba() => _ruleBasedBuilder().build();
 
-  NabaResponse _ruleBasedNaba() {
-    final progs = widget.confirmedProgrammes;
-    final assessmentTypes = _submittedAssessmentTypes;
-    final poOnly = VisitSummaryDetails.isPregnancyOutcomeOnlyVisit(
-      assessmentTypes: assessmentTypes,
-    );
-    final poWithPnc = VisitSummaryDetails.includesPncMotherAssessment(
-      assessmentTypes: assessmentTypes,
-    );
-    final hasAnc = progs.contains(Programme.anc) && !poOnly && !poWithPnc;
-    final hasNcd = progs.contains(Programme.ncd);
-    final hasPnc = progs.contains(Programme.pnc) || poWithPnc;
-    final hasImci = progs.contains(Programme.imci);
-    final hasTb = progs.contains(Programme.tb);
-    // confirmedProgrammes is deliberately emptied for a vaccination-only tap
-    // (SymptomPickerScreen._onVaccination's vaccinationOnly:true — see its
-    // comment: "so auto-activated IMCI pathway does not trigger the child
-    // health form"), so Programme.epi never lands in that set for exactly
-    // the visit type this method is meant to recognize. primaryProgramme is
-    // already correctly Programme.epi for that same case (VisitFlowScreen's
-    // _Step2Vaccination.onAdvance), so check both.
-    final hasEpi = progs.contains(Programme.epi) ||
-        widget.primaryProgramme == Programme.epi;
-    final epi = widget.epiVisitSummary;
-
-    final actions = <NabaNextAction>[];
-    final counselling = <String>[];
-    final followUp = <NabaFollowUpItem>[];
-
-    if (hasAnc) {
-      actions.addAll(ancBaselineActions(_nabaGestationalWeeks()));
-      counselling.addAll([
-        VisitFlowStrings.ancCounselling1,
-        VisitFlowStrings.ancCounselling2,
-        VisitFlowStrings.ancCounselling3,
-        VisitFlowStrings.ancCounselling4,
-        VisitFlowStrings.ancCounselling5,
-      ]);
-      followUp.add(ancBaselineFollowUp());
-    }
-
-    if (hasNcd) {
-      actions.addAll([
-        NabaNextAction(priority: 1, action: VisitFlowStrings.ncdAction1, urgency: 'Today', programme: 'NCD'),
-        NabaNextAction(priority: 2, action: VisitFlowStrings.ncdAction2, urgency: 'Today', programme: 'NCD'),
-        NabaNextAction(priority: 3, action: VisitFlowStrings.ncdAction3, urgency: 'Today', programme: 'NCD'),
-        NabaNextAction(priority: 4, action: VisitFlowStrings.ncdAction4, urgency: 'This week', programme: 'NCD'),
-      ]);
-      counselling.addAll([
-        VisitFlowStrings.ncdCounselling1,
-        VisitFlowStrings.ncdCounselling2,
-        VisitFlowStrings.ncdCounselling3,
-        VisitFlowStrings.ncdCounselling4,
-        VisitFlowStrings.ncdCounselling5,
-      ]);
-      followUp.add(NabaFollowUpItem(
-        activity: VisitFlowStrings.ncdFollowUpActivity,
-        timeline: VisitFlowStrings.followUpTimelineTwoWeeks,
-        programme: 'NCD',
-      ));
-    }
-
-    if (hasPnc) {
-      actions.addAll([
-        NabaNextAction(priority: 1, action: VisitFlowStrings.pncAction1, urgency: 'Today', programme: 'PNC'),
-        NabaNextAction(priority: 2, action: VisitFlowStrings.pncAction2, urgency: 'Today', programme: 'PNC'),
-        NabaNextAction(priority: 3, action: VisitFlowStrings.pncAction3, urgency: 'Today', programme: 'PNC'),
-        NabaNextAction(priority: 4, action: VisitFlowStrings.pncAction4, urgency: 'This week', programme: 'PNC'),
-      ]);
-      counselling.addAll([
-        VisitFlowStrings.pncCounselling1,
-        VisitFlowStrings.pncCounselling2,
-        VisitFlowStrings.pncCounselling3,
-        VisitFlowStrings.pncCounselling4,
-      ]);
-      followUp.add(NabaFollowUpItem(
-        activity: VisitFlowStrings.pncFollowUpActivity,
-        timeline: VisitFlowStrings.followUpTimelineSevenDays,
-        programme: 'PNC',
-      ));
-    }
-
-    if (hasImci) {
-      actions.addAll([
-        NabaNextAction(priority: 1, action: VisitFlowStrings.imciAction1, urgency: 'Today', programme: 'IMCI'),
-        NabaNextAction(priority: 2, action: VisitFlowStrings.imciAction2, urgency: 'Today', programme: 'IMCI'),
-        NabaNextAction(priority: 3, action: VisitFlowStrings.imciAction3, urgency: 'Today', programme: 'IMCI'),
-      ]);
-      counselling.addAll([
-        VisitFlowStrings.imciCounselling1,
-        VisitFlowStrings.imciCounselling2,
-        VisitFlowStrings.imciCounselling3,
-        VisitFlowStrings.imciCounselling4,
-      ]);
-      followUp.add(NabaFollowUpItem(
-        activity: VisitFlowStrings.imciFollowUpActivity,
-        timeline: VisitFlowStrings.followUpTimelineTwoDays,
-        programme: 'IMCI',
-      ));
-    }
-
-    if (hasTb) {
-      actions.addAll([
-        NabaNextAction(priority: 1, action: VisitFlowStrings.tbAction1, urgency: 'Today', programme: 'TB'),
-        NabaNextAction(priority: 2, action: VisitFlowStrings.tbAction2, urgency: 'Today', programme: 'TB'),
-      ]);
-      counselling.addAll([
-        VisitFlowStrings.tbCounselling1,
-        VisitFlowStrings.tbCounselling2,
-        VisitFlowStrings.tbCounselling3,
-      ]);
-      followUp.add(NabaFollowUpItem(
-        activity: VisitFlowStrings.tbFollowUpActivity,
-        timeline: VisitFlowStrings.followUpTimelineTwoWeeks,
-        programme: 'TB',
-      ));
-    }
-
-    if (hasEpi && epi != null && epi.overdueCount > 0) {
-      actions.add(NabaNextAction(
-        priority: 1,
-        action: EpiVisitRecoStrings.catchUpAction(
-            EpiVisitRecoStrings.overdueNames(epi)),
-        urgency: 'Now',
-        programme: 'EPI',
-      ));
-      counselling.addAll(EpiVisitRecoStrings.counsellingLines(epi));
-      followUp.add(NabaFollowUpItem(
-        activity: EpiVisitRecoStrings.followUpActivity(
-            EpiVisitRecoStrings.nextMilestone(epi),
-            EpiVisitRecoStrings.nextMilestoneNames(epi)),
-        timeline: EpiVisitRecoStrings.nextMilestone(epi) ??
-            VisitFlowStrings.followUpTimelineRoutine,
-        programme: 'EPI',
-        resolvedDate: epi.nextMilestoneDate,
-      ));
-    } else if (hasEpi) {
-      actions.add(NabaNextAction(
-        priority: 1,
-        action: EpiVisitRecoStrings.allVaccinesUpToDate,
-        urgency: 'Routine',
-        programme: 'EPI',
-      ));
-      followUp.add(NabaFollowUpItem(
-        activity: EpiVisitRecoStrings.followUpActivity(
-            epi == null ? null : EpiVisitRecoStrings.nextMilestone(epi),
-            epi == null
-                ? const []
-                : EpiVisitRecoStrings.nextMilestoneNames(epi)),
-        timeline: (epi == null ? null : EpiVisitRecoStrings.nextMilestone(epi)) ??
-            VisitFlowStrings.followUpTimelineRoutine,
-        programme: 'EPI',
-        resolvedDate: epi?.nextMilestoneDate,
-      ));
-    }
-
-    if (actions.isEmpty) {
-      actions.add(NabaNextAction(
-        priority: 1,
-        action: VisitFlowStrings.noActionsFallback,
-        urgency: 'Today',
-      ));
-      counselling.add(VisitFlowStrings.noActionsCounselling);
-      if (VisitSummaryDetails.shouldAddGenericFollowUpFallback(
-        programmes: progs,
-        primaryProgramme: widget.primaryProgramme,
-        assessmentTypes: assessmentTypes,
-      )) {
-        followUp.add(NabaFollowUpItem(
-          activity: VisitFlowStrings.noActionsFollowUpActivity,
-          timeline: VisitFlowStrings.followUpTimelineFourWeeks,
-        ));
-      }
-    }
-
-    return NabaResponse(
-      requestId: widget.visitId,
-      modelVersion: NabaModelVersion.ruleBasedFallback,
-      generatedAt: DateTime.now().toIso8601String(),
-      rationale: const NabaRationale(
-        guidelineIds: ['WHO-ANC-2016', 'IMCI-2014', 'BN-NCD-2023'],
-        sourceObservations: ['Programme context', 'Gestational age', 'Confirmed symptoms'],
-        modelVersion: NabaModelVersion.ruleBasedFallback,
-        confidence: 0.7,
-        humanReviewRequired: true,
-      ),
-      visitSummary: NabaVisitSummary(
-        title: _programmeSummaryTitle(widget.primaryProgramme),
-        summary: hasAnc
-            ? _ancVitalsSummary()
-            : hasNcd
-                ? _ncdVitalsSummary()
-                : hasPnc
-                    ? VisitFlowStrings.summaryBodyPnc
-                    : hasImci
-                        ? VisitFlowStrings.summaryBodyImci
-                        : hasTb
-                            ? VisitFlowStrings.summaryBodyTb
-                            : hasEpi && epi != null
-                                ? EpiVisitRecoStrings.visitSummary(epi)
-                                : VisitFlowStrings.summaryBodyDefault,
-      ),
-      nextActions: actions,
-      counselling: counselling,
-      followUp: followUp,
-      whatsappSummary: _ruleBasedWhatsAppMessage(),
-      referralRecommendation: widget.referralRecommended
-          ? NabaReferralRecommendation(
-              required_: true,
-              destination: VisitFlowStrings.referralDestinationUpazilaHealthComplex,
-              urgency: 'Today',
-              // Offline card copy = Step 2 referredReasons (or EPI overdue
-              // text). Never the generic "clinical assessment" sentence.
-              reason: _offlineReferralReasonText(epi: epi),
-            )
-          : null,
-    );
-  }
-
-  String _ruleBasedWhatsAppMessage() {
-    final progs = widget.confirmedProgrammes;
-    final hasAnc = progs.contains(Programme.anc);
-    final hasNcd = progs.contains(Programme.ncd);
-    final hasPnc = progs.contains(Programme.pnc);
-    final hasImci = progs.contains(Programme.imci);
-    final hasTb = progs.contains(Programme.tb);
-    // See the matching comment in _ruleBasedNaba() — confirmedProgrammes is
-    // empty for a vaccination-only tap, so primaryProgramme is also checked.
-    final hasEpi = progs.contains(Programme.epi) ||
-        widget.primaryProgramme == Programme.epi;
-    final epi = widget.epiVisitSummary;
-
-    final buf = StringBuffer();
-    buf.writeln(VisitFlowStrings.whatsappGreeting);
-
-    if (hasAnc) {
-      final gw = _nabaGestationalWeeks();
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappAncHeader);
-      if (gw != null) buf.writeln(VisitFlowStrings.whatsappAncGestationalAge(gw));
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRemindersHeader);
-      buf.writeln(VisitFlowStrings.whatsappAncBullet1);
-      buf.writeln(VisitFlowStrings.whatsappAncBullet2);
-      buf.writeln(VisitFlowStrings.whatsappAncBullet3);
-      buf.writeln(VisitFlowStrings.whatsappAncBullet4);
-      buf.writeln(VisitFlowStrings.whatsappAncBullet5);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappAncNextVisit);
-    }
-
-    if (hasNcd) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappNcdHeader);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRemindersHeader);
-      buf.writeln(VisitFlowStrings.whatsappNcdBullet1);
-      buf.writeln(VisitFlowStrings.whatsappNcdBullet2);
-      buf.writeln(VisitFlowStrings.whatsappNcdBullet3);
-      buf.writeln(VisitFlowStrings.whatsappNcdBullet4);
-      buf.writeln(VisitFlowStrings.whatsappNcdBullet5);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappNcdNextVisit);
-    }
-
-    if (hasPnc) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappPncHeader);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRemindersHeader);
-      buf.writeln(VisitFlowStrings.whatsappPncBullet1);
-      buf.writeln(VisitFlowStrings.whatsappPncBullet2);
-      buf.writeln(VisitFlowStrings.whatsappPncBullet3);
-      buf.writeln(VisitFlowStrings.whatsappPncBullet4);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappPncNextVisit);
-    }
-
-    if (hasImci) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappImciHeader);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRemindersHeader);
-      buf.writeln(VisitFlowStrings.whatsappImciBullet1);
-      buf.writeln(VisitFlowStrings.whatsappImciBullet2);
-      buf.writeln(VisitFlowStrings.whatsappImciBullet3);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappImciNextVisit);
-    }
-
-    if (hasTb) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappTbHeader);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRemindersHeader);
-      buf.writeln(VisitFlowStrings.whatsappTbBullet1);
-      buf.writeln(VisitFlowStrings.whatsappTbBullet2);
-      buf.writeln(VisitFlowStrings.whatsappTbBullet3);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappTbNextCheck);
-    }
-
-    if (hasEpi && epi != null) {
-      buf.writeln();
-      buf.writeln(EpiVisitRecoStrings.whatsappMessage(epi));
-    }
-
-    if (!hasAnc && !hasNcd && !hasPnc && !hasImci && !hasTb && !hasEpi) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRoutineHeader);
-      buf.writeln(VisitFlowStrings.whatsappRoutineBody);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRoutineNextVisit);
-    }
-
-    if (widget.referralRecommended) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappReferralWarning);
-    }
-
-    buf.writeln();
-    buf.write(VisitFlowStrings.whatsappClosing);
-    return buf.toString().trim();
-  }
-
-  static String _programmeSummaryTitle(Programme p) => switch (p) {
-        Programme.anc => VisitFlowStrings.summaryTitleAnc,
-        Programme.pnc => VisitFlowStrings.summaryTitlePnc,
-        Programme.ncd => VisitFlowStrings.summaryTitleNcd,
-        Programme.imci => VisitFlowStrings.summaryTitleImci,
-        Programme.tb => VisitFlowStrings.summaryTitleTb,
-        Programme.epi => EpiVisitRecoStrings.visitSummaryTitle,
-        _ => VisitFlowStrings.summaryTitleDefault,
-      };
+  String _ruleBasedWhatsAppMessage() => _ruleBasedBuilder().whatsappMessage();
 
   /// Previously shown as a separate "HIGH RISK — Refer today" card.
   /// Removed: referral reasons are now surfaced in [_ReferralAlertCard] above.
