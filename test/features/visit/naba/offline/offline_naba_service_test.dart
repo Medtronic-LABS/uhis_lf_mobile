@@ -10,6 +10,7 @@ import 'package:uhis_next/core/constants/app_strings.dart';
 import 'package:uhis_next/core/i18n/app_locale.dart';
 import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_repository.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
+import 'package:uhis_next/features/visit/naba/offline/anc_offline_contract.dart';
 import 'package:uhis_next/features/visit/naba/offline/anc_offline_naba_composer.dart';
 import 'package:uhis_next/features/visit/naba/offline/danger_sign_labels.dart';
 import 'package:uhis_next/features/visit/naba/offline/anc_pointer_selector.dart';
@@ -209,6 +210,33 @@ void main() {
               : p,
         );
         expect(await serviceFor(renumbered).generate(req()), isNull);
+        expect(
+          logs,
+          contains('[OfflineNaba] ANC: pack does not match the offline rules'),
+        );
+      },
+    );
+
+    test(
+      'a pack that shifts the sections (7.x under a new ANC-8) is not composed',
+      () async {
+        GuidelinePointer moved(GuidelinePointer p, String section) =>
+            GuidelinePointer(
+              id: p.id,
+              text: p.text,
+              section: section,
+              bn: p.bn,
+              trimesters: p.trimesters,
+              minWeeks: p.minWeeks,
+            );
+        final shifted = withPointers((p) {
+          final key = AncOfflineContract.sectionKey(p.section);
+          if (p.id.startsWith('ANC-7.'))
+            return moved(p, 'ANC-8 - Danger signs');
+          if (key == 'ANC-8') return moved(p, 'ANC-9 - Birth plan');
+          return p;
+        });
+        expect(await serviceFor(shifted).generate(req()), isNull);
         expect(
           logs,
           contains('[OfflineNaba] ANC: pack does not match the offline rules'),
@@ -537,6 +565,45 @@ void main() {
       );
       expect(n.citations['whatsapp_summary']!.length, whatsappLines(n).length);
     });
+  });
+
+  group('trimester checklist sections', () {
+    test(
+      'a staged ANC-4 line stays in the SK counselling, not the family message',
+      () async {
+        final staged = GuidelinePack(
+          programme: pack.programme,
+          packVersion: pack.packVersion,
+          packHash: pack.packHash,
+          source: pack.source,
+          pointers: [
+            for (final p in pack.pointers)
+              p.id == 'ANC-4.3'
+                  ? GuidelinePointer(
+                      id: p.id,
+                      text: p.text,
+                      section: p.section,
+                      bn: p.bn,
+                      trimesters: const {1, 2, 3},
+                    )
+                  : p,
+          ],
+          scopes: pack.scopes,
+        );
+        final n = await generate(req(weeks: 20), with_: staged);
+        final line = GuidelineEngine.checklistLine(
+          staged.byId('ANC-4.3')!,
+          true,
+        );
+        expect(n.trimesterChecklist!.pointerIds, contains('ANC-4.3'));
+        expect(n.counselling, contains(line));
+        expect(n.whatsappSummary, isNot(contains(line)));
+        expect(
+          n.citations['whatsapp_summary']!.expand((ids) => ids),
+          isNot(contains('ANC-4.3')),
+        );
+      },
+    );
   });
 
   group('week 35+', () {

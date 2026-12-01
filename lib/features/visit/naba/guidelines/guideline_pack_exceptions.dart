@@ -12,6 +12,15 @@ class GuidelinePackSchemaException implements Exception {
       'GuidelinePackSchemaException(server $serverVersion, supported $supportedVersion)';
 }
 
+/// The local database could not be read for a guideline pack or its sync
+/// state. Carries no database detail: callers degrade, they do not inspect.
+class GuidelinePackStorageException implements Exception {
+  const GuidelinePackStorageException();
+
+  @override
+  String toString() => 'GuidelinePackStorageException';
+}
+
 /// Why a whole refresh failed, for logging and the result. Never a payload.
 enum GuidelinePackSyncError {
   unauthorized,

@@ -1,4 +1,7 @@
+import 'package:sqflite/sqflite.dart' show DatabaseException;
+
 import '../../../../core/db/sync_meta_dao.dart';
+import 'guideline_pack_exceptions.dart';
 import 'guideline_pack_limits.dart';
 
 /// What the sync service remembers between runs and restarts.
@@ -99,9 +102,14 @@ class GuidelinePackSyncState {
 
   /// The server's switch for offline care plans from the last valid response.
   /// Fails closed: off when never synced or the row is missing; only a stored
-  /// 1 is on.
-  Future<bool> offlineEnabled() async =>
-      (await _meta.read(_offlineEnabledEntity))?.cursor == 1;
+  /// 1 is on. A database failure is a [GuidelinePackStorageException].
+  Future<bool> offlineEnabled() async {
+    try {
+      return (await _meta.read(_offlineEnabledEntity))?.cursor == 1;
+    } on DatabaseException {
+      throw const GuidelinePackStorageException();
+    }
+  }
 
   /// Stores the server's switch. Called as soon as a response envelope
   /// parses, before its schema or packs are judged, so a rejected response

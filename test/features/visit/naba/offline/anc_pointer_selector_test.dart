@@ -8,6 +8,7 @@ import 'package:uhis_next/core/clinical/guidelines/guideline_models.dart';
 import 'package:uhis_next/core/clinical/referral_evaluator.dart';
 import 'package:uhis_next/features/visit/models/anc_assessment.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
+import 'package:uhis_next/features/visit/naba/offline/anc_offline_contract.dart';
 import 'package:uhis_next/features/visit/naba/offline/anc_pointer_selector.dart';
 import 'package:uhis_next/features/visit/naba/offline/programme_pointer_selector.dart';
 
@@ -1001,6 +1002,76 @@ void main() {
         ]),
       );
       expect(s.counselling, containsAll(ids('5.2 5.3')));
+    });
+  });
+
+  group('contract tie', () {
+    test('every cited id is a contract id, across many requests', () {
+      final requests = <NabaRequest>[
+        for (var w = 0; w <= 45; w += 3) req(weeks: w),
+        req(weeks: null),
+        for (final option in AncPointerSelector.mappedDangerSignOptions)
+          req(
+            reasons: const [AncConditions.dangerSigns],
+            inputs: {
+              'dangerSignsExperienced13To27': [option],
+              'dangerSignsExperienced28To40': [option],
+              'dangerSignsExperienced12': [option],
+            },
+          ),
+        req(reasons: const [AncConditions.suspectedPreEclampsia]),
+        req(reasons: const [AncConditions.highBloodPressure]),
+        req(
+          inputs: {'bloodPressureSystolic': 150, 'bloodPressureDiastolic': 95},
+        ),
+        req(reasons: const [AncConditions.severeAnaemia]),
+        req(reasons: const [AncConditions.mildAnaemia]),
+        req(
+          age: 16,
+          reasons: const [
+            AncConditions.highRiskAge,
+            AncConditions.lowHeight,
+            AncConditions.lowWeight,
+            AncConditions.historyConvulsions,
+            AncConditions.historySevereAnaemia,
+          ],
+          inputs: {'height': 140, 'weight': 35},
+        ),
+        req(
+          reasons: const [
+            AncConditions.abnormalFundalHeight,
+            AncConditions.abnormalWeightGain,
+          ],
+        ),
+        for (final w in [20, 26, 38])
+          req(
+            weeks: w,
+            inputs: {
+              'ttTdCompleted': 'no',
+              'ultrasound': 'no',
+              'ancFromMedicalDoctor': 'no',
+              'ifaTotalConsumed': 5,
+              'calciumTotalConsumed': 5,
+              'facilityIdentifiedForDelivery': 'homeDelivery',
+              'ancVisitNumber': 1,
+            },
+          ),
+      ];
+      for (final r in requests) {
+        final s = run(r);
+        final cited = <String>{
+          ...s.counselling,
+          ...s.dangerSigns,
+          for (final a in s.actions) ...a.pointerIds,
+          ?s.referralGuidelineId,
+        };
+        final allowed = {
+          ...AncOfflineContract.sectionById.keys,
+          ...s.checklist,
+        };
+        expect(allowed.containsAll(cited), isTrue, reason: '$cited');
+        expect(s.missingIds, isEmpty);
+      }
     });
   });
 }

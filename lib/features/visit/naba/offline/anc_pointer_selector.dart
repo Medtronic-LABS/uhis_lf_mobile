@@ -5,6 +5,7 @@ import '../../../../core/clinical/guidelines/guideline_models.dart';
 import '../../../../core/clinical/referral_evaluator.dart';
 import '../../models/anc_assessment.dart';
 import '../naba_models.dart';
+import 'anc_offline_contract.dart';
 import 'programme_pointer_selector.dart';
 
 /// Stable keys for [SelectedAction.trigger].
@@ -30,20 +31,38 @@ class AncPointerSelector implements ProgrammePointerSelector {
   String get programme => 'ANC';
 
   // Pointer ids by rule (document `anc.md`).
-  static const _bleeding = 'ANC-7.1';
-  static const _preEclampsiaSigns = 'ANC-7.3';
-  static const _convulsions = 'ANC-7.4';
-  static const _goToHospital = 'ANC-7.9';
-  static const _highBp = 'ANC-4.3';
-  static const _fetalMovement = 'ANC-5.9';
-  static const _highRisk = ['ANC-3.5', 'ANC-3.6'];
-  static const _ironCalcium = ['ANC-5.2', 'ANC-5.3'];
-  static const _anaemiaCounselling = ['ANC-5.2', 'ANC-5.3', 'ANC-6.3'];
+  static const _bleeding = AncOfflineContract.bleeding;
+  static const _preEclampsiaSigns = AncOfflineContract.preEclampsiaSigns;
+  static const _convulsions = AncOfflineContract.convulsions;
+  static const _goToHospital = AncOfflineContract.goToHospital;
+  static const _highBp = AncOfflineContract.highBloodPressure;
+  static const _fetalMovement = AncOfflineContract.fetalMovement;
+  static const _highRisk = [
+    AncOfflineContract.highRiskCharacteristics,
+    AncOfflineContract.highRiskIdentification,
+  ];
+  static const _ironCalcium = [
+    AncOfflineContract.ironCalcium,
+    AncOfflineContract.ironCalciumTiming,
+  ];
+  static const _anaemiaCounselling = [
+    AncOfflineContract.ironCalcium,
+    AncOfflineContract.ironCalciumTiming,
+    AncOfflineContract.anaemiaDiet,
+  ];
   static const _unknownStageDanger = [
-    'ANC-7.1', 'ANC-7.3', 'ANC-7.4', 'ANC-7.7', 'ANC-7.9', //
+    AncOfflineContract.bleeding,
+    AncOfflineContract.preEclampsiaSigns,
+    AncOfflineContract.convulsions,
+    AncOfflineContract.feverDischarge,
+    AncOfflineContract.goToHospital, //
   ];
   static const _unknownStageBirthPrep = [
-    'ANC-8.1', 'ANC-8.2', 'ANC-8.3', 'ANC-8.4', 'ANC-8.5', //
+    AncOfflineContract.homeDelivery,
+    AncOfflineContract.deliveryFacility,
+    AncOfflineContract.savings,
+    AncOfflineContract.bloodGroup,
+    AncOfflineContract.transport, //
   ];
 
   /// Danger-sign option names exactly as in `assets/forms/field_library.json`
@@ -275,10 +294,10 @@ class AncPointerSelector implements ProgrammePointerSelector {
   // H. Fetal growth.
   void _fetalGrowth(Set<String> reasons, _Picks out) {
     if (reasons.contains(AncConditions.abnormalFundalHeight)) {
-      out.counselling.add('ANC-4.5');
+      out.counselling.add(AncOfflineContract.fundalHeight);
     }
     if (reasons.contains(AncConditions.abnormalWeightGain)) {
-      out.counselling.add('ANC-4.4');
+      out.counselling.add(AncOfflineContract.weightGain);
     }
   }
 
@@ -300,31 +319,37 @@ class AncPointerSelector implements ProgrammePointerSelector {
     for (final gap in gaps) {
       switch (gap) {
         case AncConditions.gapTtIncomplete:
-          out.action(AncActionTriggers.ttVaccination, week, ['ANC-5.8']);
+          out.action(AncActionTriggers.ttVaccination, week, [
+            AncOfflineContract.ttVaccine,
+          ]);
         case AncConditions.gapUsgNotDone:
-          out.action(AncActionTriggers.ultrasound, week, ['ANC-2.6']);
+          out.action(AncActionTriggers.ultrasound, week, [
+            AncOfflineContract.doctorCheckUp,
+          ]);
         case AncConditions.gapNoDoctorAnc:
-          out.action(AncActionTriggers.doctorAnc, week, ['ANC-2.6']);
+          out.action(AncActionTriggers.doctorAnc, week, [
+            AncOfflineContract.doctorCheckUp,
+          ]);
         case AncConditions.gapFewAncVisits:
           // The gap only fires from 36 weeks (third trimester), so the
           // second-trimester id is unreachable today; kept because spec §8
           // names it and it costs nothing if the gap rule ever widens.
           final t2 = trimesterOf(req.gestationalWeeks) == 2;
           out.action(AncActionTriggers.fewAncVisits, week, [
-            t2 ? 'ANC-2.7' : 'ANC-2.5',
+            t2 ? AncOfflineContract.visitsSix : AncOfflineContract.visitsFour,
           ]);
         case AncConditions.gapInadequateIfa ||
             AncConditions.gapInadequateCalcium:
           out.counselling.addAll(_ironCalcium);
         case AncConditions.gapDeliveryFacilityNotIdentified:
           out.action(AncActionTriggers.facilityNotIdentified, week, [
-            'ANC-8.2',
+            AncOfflineContract.deliveryFacility,
           ]);
         case AncConditions.gapPlannedHomeDelivery:
           out.action(AncActionTriggers.homeDelivery, week, [
-            'ANC-8.1',
-            'ANC-8.2',
-            'ANC-8.5',
+            AncOfflineContract.homeDelivery,
+            AncOfflineContract.deliveryFacility,
+            AncOfflineContract.transport,
           ]);
       }
     }

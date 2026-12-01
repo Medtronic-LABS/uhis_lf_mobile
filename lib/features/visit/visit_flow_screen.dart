@@ -1725,20 +1725,18 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     super.dispose();
   }
 
-  /// The last plan was the template after an unexpected offline failure.
-  bool _offlineError = false;
-
   /// GA `ai_summary_generated` around the recommendation fetch (LEAP-152).
   Future<NabaResponse> _fetchNaba() async {
     final visitId = GaVisit.idFor(widget.visitId);
     final started = DateTime.now().millisecondsSinceEpoch;
     try {
-      final naba = await _fetchNabaInner();
+      final plan = await _resolveNabaPlan();
+      final naba = _completedNaba(plan);
       Analytics.event(AnalyticsEvent.aiSummaryGenerated, {
         AnalyticsParam.visitId: visitId,
         AnalyticsParam.result: nabaSummaryResult(
           naba,
-          offlineError: _offlineError,
+          offlineError: plan.offlineError,
         ),
         AnalyticsParam.generationMs:
             DateTime.now().millisecondsSinceEpoch - started,
@@ -1832,7 +1830,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     );
   }
 
-  Future<NabaResponse> _fetchNabaInner() async {
+  Future<NabaPlan> _resolveNabaPlan() async {
     debugPrint('[_Step3AiRecoState] _fetchNaba');
     final planSource = context.read<NabaPlanSource>(); // read before any await
     final toggles =
@@ -1847,12 +1845,15 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     final allToggleOff = !toggles.step3SummaryEnabled &&
         !toggles.step3ReferralAlertEnabled &&
         !toggles.step3WhatsAppEnabled;
-    final plan = await planSource.resolve(
+    return planSource.resolve(
       req,
       allToggleOff: allToggleOff,
       ruleBased: _ruleBasedBuilder,
     );
-    _offlineError = plan.offlineError;
+  }
+
+  /// The plan's response, backfilled where an online answer is sparse.
+  NabaResponse _completedNaba(NabaPlan plan) {
     final ai = plan.response;
     // The offline and template plans arrive complete: nothing to backfill.
     if (plan.origin != NabaPlanOrigin.online) return ai;

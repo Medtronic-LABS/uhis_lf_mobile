@@ -294,13 +294,20 @@ class AncOfflineNabaComposer {
       );
       if (measurements != null) add(measurements);
 
+      // The trimester checklist reaches the family only from the sections
+      // [AncOfflineContract.checklistSections] allows; the SK's counselling
+      // list keeps every checklist line.
+      final familyChecklist = [
+        for (final id in selection.checklist)
+          if (AncOfflineContract.isChecklistFamilyFacing(pack.byId(id)!)) id,
+      ];
       final checklist = selection.checklist.toSet();
       final findings = [
         for (final id in selection.counselling)
           if (!checklist.contains(id)) id,
       ];
       final ordered = [
-        ...selection.checklist,
+        ...familyChecklist,
         for (final id in [...findings, ...selection.dangerSigns])
           if (AncOfflineContract.isFamilyFacing(pack.byId(id)!)) id,
       ];

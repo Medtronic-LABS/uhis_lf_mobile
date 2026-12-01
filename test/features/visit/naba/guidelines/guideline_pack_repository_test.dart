@@ -4,6 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uhis_next/core/db/app_database.dart';
 import 'package:uhis_next/core/db/guideline_pack_dao.dart';
 import 'package:uhis_next/core/db/sync_meta_dao.dart';
+import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_exceptions.dart';
 import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_sync_state.dart';
 import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_repository.dart';
 import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_sync_service.dart';
@@ -50,6 +51,18 @@ void main() {
       fetchedAt: DateTime.fromMillisecondsSinceEpoch(1),
     ),
   ]);
+
+  test('a storage failure is a typed exception, not a sqflite one', () async {
+    await db.close();
+    await expectLater(
+      repo.packFor('ANC'),
+      throwsA(isA<GuidelinePackStorageException>()),
+    );
+    await expectLater(
+      GuidelinePackSyncState(SyncMetaDao(db)).offlineEnabled(),
+      throwsA(isA<GuidelinePackStorageException>()),
+    );
+  });
 
   test('null when no pack is stored', () async {
     expect(await repo.packFor('ANC'), isNull);

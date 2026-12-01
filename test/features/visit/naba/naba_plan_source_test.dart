@@ -1,12 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common/src/exception.dart'
-    show SqfliteDatabaseException;
 
 import 'package:uhis_next/core/api/frappe_client.dart';
 import 'package:uhis_next/core/constants/app_strings.dart';
 import 'package:uhis_next/core/models/programme.dart';
 import 'package:uhis_next/features/visit/naba/cited_item.dart';
+import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_exceptions.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
 import 'package:uhis_next/features/visit/naba/offline/anc_offline_section.dart';
@@ -219,10 +218,7 @@ void main() {
     test(
       'an expected exception degrades to the template, no offlineError',
       () async {
-        for (final e in [
-          const FormatException('bad'),
-          SqfliteDatabaseException('db', null),
-        ]) {
+        for (final e in [const GuidelinePackStorageException()]) {
           final plan = await failing(
             e,
           ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
@@ -245,7 +241,34 @@ void main() {
         expect(plan.origin, NabaPlanOrigin.none);
         expect(plan.response.modelVersion, NabaModelVersion.ruleBasedFallback);
         expect(plan.offlineError, isTrue);
-        expect(reported.single.exception, isA<StateError>());
+        expect(reported.single.exception, isA<OfflinePlanFailure>());
+      },
+    );
+
+    test('a FormatException from the read path is a bug: unexpected', () async {
+      final saved = FlutterError.onError;
+      FlutterError.onError = (_) {};
+      addTearDown(() => FlutterError.onError = saved);
+      final plan = await failing(
+        const FormatException('bug'),
+      ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
+      expect(plan.offlineError, isTrue);
+    });
+
+    test(
+      'the report carries the type name, never the raw error text',
+      () async {
+        final reported = <FlutterErrorDetails>[];
+        final saved = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        addTearDown(() => FlutterError.onError = saved);
+        await failing(
+          StateError('patient-secret-text'),
+        ).resolve(_req, allToggleOff: false, ruleBased: ancRuleBasedBuilder);
+        final text = reported.single.exception.toString();
+        expect(text, contains('StateError'));
+        expect(text, isNot(contains('patient-secret-text')));
+        expect(reported.single.stack, isNotNull);
       },
     );
   });

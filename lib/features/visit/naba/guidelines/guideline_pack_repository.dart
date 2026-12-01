@@ -1,14 +1,18 @@
 import 'dart:convert';
 
+import 'package:sqflite/sqflite.dart' show DatabaseException;
+
 import '../../../../core/clinical/guidelines/guideline_engine.dart';
 import '../../../../core/clinical/guidelines/guideline_models.dart';
 import '../../../../core/db/guideline_pack_dao.dart';
 import '../../../../core/debug/console_log.dart';
+import 'guideline_pack_exceptions.dart';
 import 'guideline_pack_limits.dart';
 
 abstract interface class GuidelinePackRepository {
   /// The stored pack for [programme], or null when there is none, it cannot
-  /// be read, or it was written by a newer schema. Never throws for bad data.
+  /// be read, or it was written by a newer schema. Never throws for bad data;
+  /// a database failure is a [GuidelinePackStorageException].
   Future<GuidelinePack?> packFor(String programme);
 }
 
@@ -56,7 +60,12 @@ class LocalGuidelinePackRepository implements GuidelinePackRepository {
 
   @override
   Future<GuidelinePack?> packFor(String programme) async {
-    final row = await _dao.get(programme);
+    final GuidelinePackRow? row;
+    try {
+      row = await _dao.get(programme);
+    } on DatabaseException {
+      throw const GuidelinePackStorageException();
+    }
     if (row == null) {
       _parsed.remove(programme);
       return null;

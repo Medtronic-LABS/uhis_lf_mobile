@@ -374,6 +374,7 @@ void main() {
 
         await upgradeToRenamed();
 
+        expect((await repo.packFor('ANC'))!.packHash, 'e' * 64);
         final plan = await resolveOffline(reasons: danger);
         expect(plan.origin, NabaPlanOrigin.none, reason: 'nothing crashes');
         expect(plan.response.modelVersion, NabaModelVersion.ruleBasedFallback);

@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:sqflite/sqflite.dart' show DatabaseException;
 
 import '../../../core/api/frappe_client.dart';
 import '../../../core/config/app_config.dart';
@@ -20,6 +19,18 @@ enum NabaPlanOrigin {
 
   /// Neither: the rule-based template.
   none,
+}
+
+/// What is reported for an unexpected offline failure: the original error's
+/// type name only, so no patient or pack text can reach a crash report. The
+/// stack travels separately.
+class OfflinePlanFailure implements Exception {
+  OfflinePlanFailure(Object cause) : causeType = '${cause.runtimeType}';
+
+  final String causeType;
+
+  @override
+  String toString() => 'OfflinePlanFailure($causeType)';
 }
 
 class NabaPlan {
@@ -103,11 +114,7 @@ class NabaPlanSource {
         NabaPlanOrigin.offline,
         _merger.merge(offline, ruleBased()),
       );
-    } on DatabaseException catch (e) {
-      return _expectedFailure(e, ruleBased);
-    } on FormatException catch (e) {
-      return _expectedFailure(e, ruleBased);
-    } on GuidelinePackSchemaException catch (e) {
+    } on GuidelinePackStorageException catch (e) {
       return _expectedFailure(e, ruleBased);
     } on Object catch (e, stack) {
       // Still degrades to the template in release so Step 3 never breaks, but
@@ -116,9 +123,10 @@ class NabaPlanSource {
       ConsoleLog.warn(
         '[NABA] offline plan failed unexpectedly (${e.runtimeType})',
       );
+      if (kDebugMode) ConsoleLog.warn('[NABA] offline plan error detail: $e');
       FlutterError.reportError(
         FlutterErrorDetails(
-          exception: e,
+          exception: OfflinePlanFailure(e),
           stack: stack,
           library: 'naba_plan_source',
           silent: !kDebugMode,

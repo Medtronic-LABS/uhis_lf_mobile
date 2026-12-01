@@ -36,6 +36,39 @@ void main() {
     expect(AncOfflineContract.matches(pack), isTrue);
   });
 
+  test(
+    'checklist sections are exactly those of the golden staged pointers',
+    () {
+      final staged = {
+        for (final p in pack.pointers)
+          if (p.isStaged) AncOfflineContract.sectionKey(p.section),
+      };
+      expect(staged, {'ANC-2', 'ANC-5', 'ANC-6', 'ANC-10', 'ANC-11', 'ANC-12'});
+      expect(AncOfflineContract.checklistSections, staged);
+    },
+  );
+
+  test('a checklist line is family-facing by its section only', () {
+    GuidelinePointer at(String section) =>
+        GuidelinePointer(id: 'X-1', text: 't', section: section);
+    expect(
+      AncOfflineContract.isChecklistFamilyFacing(at('ANC-5 - Diet')),
+      isTrue,
+    );
+    expect(
+      AncOfflineContract.isChecklistFamilyFacing(at('ANC-12 - Pack')),
+      isTrue,
+    );
+    expect(
+      AncOfflineContract.isChecklistFamilyFacing(at('ANC-4 - Exam')),
+      isFalse,
+    );
+    expect(
+      AncOfflineContract.isChecklistFamilyFacing(at('ANC-3 - Risk')),
+      isFalse,
+    );
+  });
+
   test('family-facing is decided by section, not id', () {
     GuidelinePointer at(String id, String section) =>
         GuidelinePointer(id: id, text: 't', section: section);
