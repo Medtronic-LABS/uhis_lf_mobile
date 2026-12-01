@@ -808,7 +808,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
         source = 'snapshot.lmp';
       } else if (snap?.eddDate != null) {
         edd = DateTime.fromMillisecondsSinceEpoch(snap!.eddDate!);
-        lmp = edd.subtract(const Duration(days: 280));
+        lmp = edd.subtract(
+          const Duration(days: FieldVisibilityRules.eddOffsetDays));
         weeks = DateTime.now().difference(lmp).inDays ~/ 7;
         source = 'snapshot.edd→lmp';
       }
@@ -1679,7 +1680,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
       return;
     }
 
-    final edd = lmp.add(const Duration(days: 280));
+    final edd =
+        lmp.add(const Duration(days: FieldVisibilityRules.eddOffsetDays));
     final weeks = days ~/ 7;
     final remDays = days % 7;
     _lmpDate = lmp;
@@ -2154,9 +2156,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// applied, for the caller's confirmation UI / telemetry.
   int applyScannedAncVisit(AncVisitExtraction visit) {
     var appliedCount = 0;
-    if (_applyScannedLmp(visit.lmpDate)) appliedCount++;
     final scanned = _ancScanFieldMap(visit);
     if (scanned.isNotEmpty) _gaScanCards.add('anc'); // GA (LEAP-152)
+    if (_applyScannedLmp(visit.lmpDate, visit.eddDate)) appliedCount++;
     for (final entry in scanned.entries) {
       final fieldId = entry.key;
       if (_isSkOwned(fieldId)) {
@@ -2180,20 +2182,31 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
   /// Applies the card header's LMP to the PW Profile's `lmp` field — only
   /// when PW Profile is part of this visit (a new woman registered with
-  /// PW + ANC together), the SK hasn't set it, and the date is plausible
-  /// (not future, within [FieldVisibilityRules.lmpMinDaysBefore]). Goes
+  /// PW + ANC together), the SK hasn't set it, and the date is plausible:
+  /// at least [FieldVisibilityRules.lmpThresholdDays] old (a real ANC card
+  /// cannot carry a more recent LMP, and [_applyPwProfileLmpChange] would
+  /// treat it as "too early" and clear the SK's pregnancy details), at most
+  /// [FieldVisibilityRules.lmpMinDaysBefore] old, and, when the card also
+  /// prints an EDD, consistent with it (see [_lmpAgreesWithEdd]). Goes
   /// through [_applyPwProfileLmpChange] so EDD, gestational age and ANC
   /// visibility update exactly as if the SK had picked the date. Returns
   /// whether the field was applied.
-  bool _applyScannedLmp(DateTime? lmp) {
+  bool _applyScannedLmp(DateTime? lmp, DateTime? edd) {
     if (lmp == null || !_activeFormTypes.contains('pwProfile')) return false;
+    _gaScanCards.add('anc'); // GA (LEAP-152): the LMP came off the ANC card
     if (_isSkOwned('lmp')) {
       debugPrint('[AncScan] SKIPPED [lmp] SK-owned');
+      _gaScanSkipped.addAll(_captureLeaves('lmp'));
       return false;
     }
     final days = CalendarDay.daysBetween(lmp, DateTime.now());
-    if (days < 0 || days > FieldVisibilityRules.lmpMinDaysBefore) {
+    if (days < FieldVisibilityRules.lmpThresholdDays ||
+        days > FieldVisibilityRules.lmpMinDaysBefore) {
       debugPrint('[AncScan] SKIPPED [lmp] $lmp outside plausible window');
+      return false;
+    }
+    if (!_lmpAgreesWithEdd(lmp, edd)) {
+      debugPrint('[AncScan] SKIPPED [lmp] $lmp disagrees with card EDD');
       return false;
     }
     final iso = DateTime(lmp.year, lmp.month, lmp.day)
@@ -2204,6 +2217,17 @@ class UnifiedFormNotifier extends ChangeNotifier {
     _applyPwProfileLmpChange(iso);
     debugPrint('[AncScan] APPLIED [lmp] = $iso');
     return true;
+  }
+
+  /// A card prints both LMP and EDD (LMP + 280 days). If they disagree by
+  /// more than [FieldVisibilityRules.scanEddToleranceDays], one was misread
+  /// and the LMP is not trusted. Without an EDD there is nothing to check.
+  static bool _lmpAgreesWithEdd(DateTime lmp, DateTime? edd) {
+    if (edd == null) return true;
+    final expected =
+        lmp.add(const Duration(days: FieldVisibilityRules.eddOffsetDays));
+    return CalendarDay.daysBetween(expected, edd).abs() <=
+        FieldVisibilityRules.scanEddToleranceDays;
   }
 
   // Maps `NcdVisitExtraction`'s fields to this form's field ids (from
@@ -2750,7 +2774,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       hemoglobinGmDl: 1, glucoseMmolL: 1, pulseBpm: 1, temperatureF: 1,
       urinaryAlbuminPresent: true, urinaryBilirubinPresent: true,
       edemaPresent: true, ttTdCompleted: true, usgDone: true,
-    ))),
+    ))).union({'lmp'}), // card-header LMP, applied by _applyScannedLmp
     'ncd': _scanLeaves(_ncdScanFieldMap(const NcdVisitExtraction(
       weightKg: 1, heightCm: 1, bpSystolic: 1, bpDiastolic: 1,
       glucoseMmolL: 1, glucoseType: 'FBS',

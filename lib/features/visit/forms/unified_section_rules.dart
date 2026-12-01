@@ -926,6 +926,13 @@ abstract final class FieldVisibilityRules {
   /// 6 weeks (42 days) from LMP.
   static const int lmpThresholdDays = 42;
 
+  /// Expected delivery date is LMP + 280 days (40 weeks).
+  static const int eddOffsetDays = 280;
+
+  /// Largest gap, in days, between a scanned card's EDD and its LMP + 280
+  /// days before one of the two is treated as misread.
+  static const int scanEddToleranceDays = 7;
+
   /// Android `pregnancy_woman_profile.json` LMP `minDays` — earliest selectable
   /// LMP is today minus this many days (~42 weeks).
   static const int lmpMinDaysBefore = 294;

@@ -107,6 +107,9 @@ class AncVisitExtraction {
             : null,
       );
 
+  /// Whether the visit column held anything. The header dates ([lmpDate],
+  /// [eddDate]) are deliberately not counted: a scan that read only the header
+  /// has no visit data to fill, and `eddDate` is never applied.
   bool get anyFieldFound =>
       visitDate != null ||
       weightKg != null ||
@@ -122,9 +125,7 @@ class AncVisitExtraction {
       urinaryBilirubinPresent != null ||
       edemaPresent != null ||
       ttTdCompleted != null ||
-      usgDone != null ||
-      lmpDate != null ||
-      eddDate != null;
+      usgDone != null;
 
   static DateTime? _parseIsoDate(Object? raw) =>
       raw is String ? DateTime.tryParse(raw) : null;

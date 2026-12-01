@@ -14983,6 +14983,10 @@
     "en": "Ultrasound (USG)",
     "bn": "আল্ট্রাসাউন্ড (ইউএসজি)"
   },
+  "Anc.lmpLabel": {
+    "en": "Last menstrual period (LMP)",
+    "bn": "শেষ মাসিকের তারিখ (এলএমপি)"
+  },
   "Anc.notFoundValue": {
     "en": "Not found",
     "bn": "পাওয়া যায়নি"

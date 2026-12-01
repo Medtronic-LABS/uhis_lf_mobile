@@ -14,10 +14,16 @@ String _isoDaysAgo(int days) => DateTime.now()
     .toIso8601String()
     .substring(0, 10);
 
-AncVisitExtraction _visit({String? lmp, double? weight}) =>
+String _isoPlusDays(String iso, int days) => DateTime.parse(iso)
+    .add(Duration(days: days))
+    .toIso8601String()
+    .substring(0, 10);
+
+AncVisitExtraction _visit({String? lmp, String? edd, double? weight}) =>
     AncVisitExtraction.fromJson({
       'weightKg': weight,
       'lmpDate': lmp,
+      'eddDate': edd,
     });
 
 void main() {
@@ -32,12 +38,18 @@ void main() {
 
   tearDown(() => notifier?.dispose());
 
-  test('model parses lmpDate/eddDate and counts them as found', () {
+  test('model parses lmpDate/eddDate', () {
     final v = AncVisitExtraction.fromJson(
         {'lmpDate': '2026-06-01', 'eddDate': '2027-03-08'});
     expect(v.lmpDate, DateTime(2026, 6, 1));
     expect(v.eddDate, DateTime(2027, 3, 8));
-    expect(v.anyFieldFound, isTrue);
+  });
+
+  test('a header-only scan (no visit column data) is not a found scan', () {
+    final headerOnly = AncVisitExtraction.fromJson(
+        {'lmpDate': '2026-06-01', 'eddDate': '2027-03-08'});
+    expect(headerOnly.anyFieldFound, isFalse);
+    expect(_visit(lmp: '2026-06-01', weight: 55).anyFieldFound, isTrue);
   });
 
   test('PW + ANC: scanned LMP fills lmp and ANC fields together', () {
@@ -71,5 +83,44 @@ void main() {
     notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(-5)));
     notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(400)));
     expect(notifier!.data.getValue('lmp'), isNull);
+  });
+
+  test('42-day boundary: 41 days is skipped, 42 days is applied', () {
+    notifier = build(const ['pwProfile', 'anc']);
+    notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(41), weight: 55));
+    expect(notifier!.data.getValue('lmp'), isNull);
+
+    final lmp = _isoDaysAgo(42);
+    notifier!.applyScannedAncVisit(_visit(lmp: lmp, weight: 55));
+    expect(notifier!.data.getValue('lmp'), lmp);
+  });
+
+  test('a recent (misread) LMP does not clear pregnancy details the SK typed',
+      () {
+    notifier = build(const ['pwProfile', 'anc']);
+    notifier!.updateField('gravida', 2);
+    expect(notifier!.data.getValue('gravida'), 2);
+
+    notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(20), weight: 55));
+
+    expect(notifier!.data.getValue('lmp'), isNull);
+    expect(notifier!.data.getValue('gravida'), 2);
+  });
+
+  test('LMP is applied when the card EDD agrees with LMP + 280 days', () {
+    notifier = build(const ['pwProfile', 'anc']);
+    final lmp = _isoDaysAgo(100);
+    notifier!.applyScannedAncVisit(
+        _visit(lmp: lmp, edd: _isoPlusDays(lmp, 283), weight: 55));
+    expect(notifier!.data.getValue('lmp'), lmp);
+  });
+
+  test('LMP is skipped when the card EDD disagrees by more than a week', () {
+    notifier = build(const ['pwProfile', 'anc']);
+    final lmp = _isoDaysAgo(100);
+    notifier!.applyScannedAncVisit(
+        _visit(lmp: lmp, edd: _isoPlusDays(lmp, 280 + 30), weight: 55));
+    expect(notifier!.data.getValue('lmp'), isNull);
+    expect(notifier!.data.getValue('weight'), 55.0);
   });
 }

@@ -7471,6 +7471,8 @@ abstract final class AncScanStrings {
       getTranslatedString('Anc.edemaLabel', 'Edema');
   static String get usgLabel =>
       getTranslatedString('Anc.usgLabel', 'Ultrasound (USG)');
+  static String get lmpLabel =>
+      getTranslatedString('Anc.lmpLabel', 'Last menstrual period (LMP)');
   static String get notFoundValue =>
       getTranslatedString('Anc.notFoundValue', 'Not found');
   static String get valuesDisagreeWarning => getTranslatedString(
