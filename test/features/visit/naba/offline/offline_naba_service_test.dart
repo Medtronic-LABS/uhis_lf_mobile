@@ -290,7 +290,10 @@ void main() {
       }
 
       final inserted = [
-        for (var i = 1; i <= 3; i++)
+        // More lines than any pinned section holds, so every contract id
+        // still resolves after the shift and only the heading check can
+        // refuse the pack.
+        for (var i = 1; i <= 12; i++)
           GuidelinePointer(
             id: 'ANC-$at.$i',
             text: 'Health-worker only line $i',
@@ -321,10 +324,19 @@ void main() {
         'a coherent insert of a new ANC-$at section (ids renumbered with the '
         'headings) is refused',
         () async {
-          expect(
-            await serviceFor(withInsertedSection(at)).generate(req()),
-            isNull,
-          );
+          final inserted = withInsertedSection(at);
+          if (at == 10) {
+            // Every contract id and anchor still resolves, so only the
+            // pinned headings can refuse this pack. (Shifting from ANC-2 on
+            // also drops cited ids, which is refused for that reason.)
+            for (final id in [
+              ...AncOfflineContract.sectionById.keys,
+              ...AncOfflineContract.checklistAnchors.keys,
+            ]) {
+              expect(inserted.byId(id), isNotNull, reason: id);
+            }
+          }
+          expect(await serviceFor(inserted).generate(req()), isNull);
           expect(
             logs.where((l) => l.contains('does not match the offline rules')),
             ['[OfflineNaba] ANC: pack does not match the offline rules'],
