@@ -49,9 +49,12 @@ abstract final class AppDateFormat {
   /// `7 Jun` — no year, for same-year contexts.
   static DateFormat get dayMonthFmt => DateFormat('d MMM', _locale);
 
-  /// `01-12-2026` — zero-padded numeric day-month-year with Latin digits (no
-  /// locale, so it needs no symbol data), as the follow-up date row shows it.
-  static DateFormat get dayMonthYearNumericFmt => DateFormat('dd-MM-yyyy');
+  /// `01-12-2026` — zero-padded numeric day-month-year with Latin digits
+  /// in every app language (fixed `en_US` locale, built into
+  /// Intl so it needs no symbol data), as the follow-up date row
+  /// shows it.
+  static DateFormat get dayMonthYearNumericFmt =>
+      DateFormat('dd-MM-yyyy', 'en_US');
 
   /// `5:22 PM`
   static DateFormat get timeFmt => DateFormat('h:mm a', _locale);

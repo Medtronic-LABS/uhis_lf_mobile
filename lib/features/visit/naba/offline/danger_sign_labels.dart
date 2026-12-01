@@ -8,27 +8,30 @@ abstract interface class DangerSignLabels {
   String? labelFor(String optionName, {required bool bangla});
 }
 
-/// Danger-sign labels read from the form config (`field_library.json`): the
-/// option name is the English label, its `cultureValue` the Bangla one.
+/// Danger-sign labels read from the form config (`field_library.json`),
+/// resolved with the same option lookup and display rule the forms use
+/// ([FieldOption.find], [FieldOption.labelIn]).
 class FormConfigDangerSignLabels implements DangerSignLabels {
   FormConfigDangerSignLabels(FormConfig config)
-    : _options = {
+    : _fieldOptions = [
         for (final field in config.fields.values)
-          if (field.id.startsWith(_fieldPrefix))
-            for (final option in field.options)
-              AncPointerSelector.normaliseOption(option.name): option,
-      };
+          if (field.id.startsWith(_fieldPrefix)) field.options,
+      ];
 
   static const _fieldPrefix = 'dangerSignsExperienced';
 
-  final Map<String, FieldOption> _options;
+  // Per field: option ids repeat across the gestation-band fields.
+  final List<List<FieldOption>> _fieldOptions;
 
   @override
   String? labelFor(String optionName, {required bool bangla}) {
-    final option = _options[AncPointerSelector.normaliseOption(optionName)];
+    final token = AncPointerSelector.normaliseOption(optionName);
+    final option = _fieldOptions
+        .map((options) => FieldOption.find(token, options))
+        .nonNulls
+        .firstOrNull;
     if (option == null) return null;
-    if (!bangla) return option.name;
-    final culture = option.cultureValue?.trim();
-    return culture == null || culture.isEmpty ? null : culture;
+    final label = option.labelIn(bangla: bangla);
+    return bangla && label == option.name ? null : label;
   }
 }
