@@ -9,8 +9,7 @@ abstract interface class DangerSignLabels {
 }
 
 /// Danger-sign labels read from the form config (`field_library.json`),
-/// resolved with the same option lookup and display rule the forms use
-/// ([FieldOption.find], [FieldOption.labelIn]).
+/// matched by normalised name or Bangla cultureValue, never by option id.
 class FormConfigDangerSignLabels implements DangerSignLabels {
   FormConfigDangerSignLabels(FormConfig config)
     : _fieldOptions = [

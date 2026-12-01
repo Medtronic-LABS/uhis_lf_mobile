@@ -6,6 +6,13 @@ import '../../../../core/clinical/guidelines/guideline_models.dart';
 /// that renumbers sections would cite the wrong text (or send a
 /// health-worker-only line to the family); [matches] is checked before any
 /// plan is composed.
+///
+/// Ids are hand-written next to their headings in `anc.md`, so an inserted
+/// section renumbers ids and headings together and keys alone cannot catch
+/// it. The contract therefore pins the full heading of every section it
+/// relies on ([sectionHeadings]). A heading reworded on the server is
+/// refused and the plan falls back to the template (fail closed): a reworded
+/// heading needs an app update; this is deliberate.
 abstract final class AncOfflineContract {
   // The one home of every pointer id the ANC rules cite, named by role.
   static const visitsFour = 'ANC-2.5';
@@ -31,6 +38,22 @@ abstract final class AncOfflineContract {
   static const savings = 'ANC-8.3';
   static const bloodGroup = 'ANC-8.4';
   static const transport = 'ANC-8.5';
+
+  /// Section key -> the exact heading in [GuidelinePointer.section] for every
+  /// section the contract relies on (the one home of the keys' headings).
+  static const Map<String, String> sectionHeadings = {
+    'ANC-2': 'ANC-2 — Visit schedule',
+    'ANC-3': 'ANC-3 — Pregnancy history and risk assessment',
+    'ANC-4': 'ANC-4 — Examination and tests',
+    'ANC-5': 'ANC-5 — Care during pregnancy',
+    'ANC-6': 'ANC-6 — Nutrition',
+    'ANC-7':
+        'ANC-7 — Danger signs during pregnancy, labour and after childbirth',
+    'ANC-8': 'ANC-8 — Birth preparedness and institutional delivery',
+    'ANC-10': 'ANC-10 — Essential newborn care (counselling from 35 weeks)',
+    'ANC-11': 'ANC-11 — Newborn danger signs (counselling from 35 weeks)',
+    'ANC-12': 'ANC-12 — Importance of colostrum (counselling from 35 weeks)',
+  };
 
   /// Pointer id -> section key (the text before the title in
   /// [GuidelinePointer.section], e.g. `ANC-7`).
@@ -101,12 +124,12 @@ abstract final class AncOfflineContract {
   static bool isChecklistFamilyFacing(GuidelinePointer pointer) =>
       checklistSections.contains(sectionKey(pointer.section));
 
-  /// True when every contract id and checklist anchor is in [pack] under its
-  /// expected section.
+  /// True when every contract id and checklist anchor is in [pack] under the
+  /// exact expected heading ([sectionHeadings]).
   static bool matches(GuidelinePack pack) {
     for (final entry in [...sectionById.entries, ...checklistAnchors.entries]) {
       final pointer = pack.byId(entry.key);
-      if (pointer == null || sectionKey(pointer.section) != entry.value) {
+      if (pointer == null || pointer.section != sectionHeadings[entry.value]) {
         return false;
       }
     }

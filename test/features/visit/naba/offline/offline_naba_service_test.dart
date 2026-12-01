@@ -269,6 +269,70 @@ void main() {
       },
     );
 
+    // An author inserts a section at [at] and renumbers ids with the headings
+    // (as anc.md is written by hand), so every key and id stays coherent.
+    GuidelinePack withInsertedSection(int at) {
+      String shift(String text, String prefix, int n) =>
+          text.replaceFirst('$prefix$n', '$prefix${n + 1}');
+      GuidelinePointer renumbered(GuidelinePointer p) {
+        final n = int.parse(
+          AncOfflineContract.sectionKey(p.section).replaceFirst('ANC-', ''),
+        );
+        if (n < at) return p;
+        return GuidelinePointer(
+          id: shift(p.id, 'ANC-', n),
+          text: p.text,
+          section: shift(p.section, 'ANC-', n),
+          bn: p.bn,
+          trimesters: p.trimesters,
+          minWeeks: p.minWeeks,
+        );
+      }
+
+      final inserted = [
+        for (var i = 1; i <= 3; i++)
+          GuidelinePointer(
+            id: 'ANC-$at.$i',
+            text: 'Health-worker only line $i',
+            section: 'ANC-$at \u2014 Health-worker block',
+            minWeeks: at >= 10 ? 35 : null,
+          ),
+      ];
+      final shifted = [for (final p in pack.pointers) renumbered(p)];
+      final firstMoved = shifted.indexWhere(
+        (p) => p.section.startsWith('ANC-${at + 1} '),
+      );
+      return GuidelinePack(
+        programme: pack.programme,
+        packVersion: pack.packVersion,
+        packHash: pack.packHash,
+        source: pack.source,
+        pointers: [
+          ...shifted.take(firstMoved),
+          ...inserted,
+          ...shifted.skip(firstMoved),
+        ],
+        scopes: pack.scopes,
+      );
+    }
+
+    for (final at in [10, 2]) {
+      test(
+        'a coherent insert of a new ANC-$at section (ids renumbered with the '
+        'headings) is refused',
+        () async {
+          expect(
+            await serviceFor(withInsertedSection(at)).generate(req()),
+            isNull,
+          );
+          expect(
+            logs.where((l) => l.contains('does not match the offline rules')),
+            ['[OfflineNaba] ANC: pack does not match the offline rules'],
+          );
+        },
+      );
+    }
+
     test('the golden pack matches the contract', () async {
       expect(await serviceFor(pack).generate(req()), isNotNull);
       expect(logs.where((l) => l.contains('does not match')), isEmpty);

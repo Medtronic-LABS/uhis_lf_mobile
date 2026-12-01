@@ -43,6 +43,45 @@ void main() {
     }
   });
 
+  test('the heading map is the golden pack headings, key by key', () {
+    final golden = {
+      for (final p in pack.pointers)
+        AncOfflineContract.sectionKey(p.section): p.section,
+    };
+    expect(AncOfflineContract.sectionHeadings, {
+      for (final key in AncOfflineContract.sectionHeadings.keys)
+        key: golden[key],
+    });
+    expect(AncOfflineContract.sectionHeadings.keys.toSet(), {
+      ...AncOfflineContract.sectionById.values,
+      ...AncOfflineContract.checklistAnchors.values,
+    });
+  });
+
+  test('a reworded heading is refused', () {
+    final reworded = GuidelinePack(
+      programme: pack.programme,
+      packVersion: pack.packVersion,
+      packHash: pack.packHash,
+      source: pack.source,
+      pointers: [
+        for (final p in pack.pointers)
+          p.section.startsWith('ANC-5 ')
+              ? GuidelinePointer(
+                  id: p.id,
+                  text: p.text,
+                  section: 'ANC-5 \u2014 Care in pregnancy',
+                  bn: p.bn,
+                  trimesters: p.trimesters,
+                  minWeeks: p.minWeeks,
+                )
+              : p,
+      ],
+      scopes: pack.scopes,
+    );
+    expect(AncOfflineContract.matches(reworded), isFalse);
+  });
+
   test('every contract id sits in its section in the golden pack', () {
     for (final e in AncOfflineContract.sectionById.entries) {
       final pointer = pack.byId(e.key);
