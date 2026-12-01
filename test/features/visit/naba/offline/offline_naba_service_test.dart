@@ -231,8 +231,9 @@ void main() {
             );
         final shifted = withPointers((p) {
           final key = AncOfflineContract.sectionKey(p.section);
-          if (p.id.startsWith('ANC-7.'))
+          if (p.id.startsWith('ANC-7.')) {
             return moved(p, 'ANC-8 - Danger signs');
+          }
           if (key == 'ANC-8') return moved(p, 'ANC-9 - Birth plan');
           return p;
         });
