@@ -116,13 +116,21 @@ class CardExtractionTransport {
       ),
     });
     try {
-      return await _client.postMultipart(
+      final raw = await _client.postMultipart(
         Endpoints.cardExtractionExtract,
         form,
         // The vote calls take far longer than FrappeClient's default budget.
         sendTimeout: timeout,
         receiveTimeout: timeout,
       );
+      // Optional: an older service omits it, which reads as "recognised".
+      if (raw['cardRecognised'] == false) {
+        throw const CardExtractionTransportException(
+          'Card extraction: photo is not the expected card',
+          failure: CardScanFailure.cardNotIdentified,
+        );
+      }
+      return raw;
     } on FrappeException catch (e) {
       throw CardExtractionTransportException(
         'Card extraction failed: ${e.kind.name}',
