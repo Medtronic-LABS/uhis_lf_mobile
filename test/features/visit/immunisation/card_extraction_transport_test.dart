@@ -77,4 +77,30 @@ void main() {
       ),
     );
   });
+
+  test('cardRecognised: false → cardNotIdentified failure', () async {
+    final (client, _) = scriptedFrappeClient([
+      (_) async => jsonResponseBody({
+        'message': {'programme': 'epi', 'cardRecognised': false},
+      }),
+    ]);
+
+    await expectLater(
+      CardExtractionTransport(client).extract(programme: 'epi', cardImage: card),
+      throwsA(isA<CardExtractionTransportException>().having(
+          (e) => e.failure, 'failure', CardScanFailure.cardNotIdentified)),
+    );
+  });
+
+  test('a response without cardRecognised is read as recognised', () async {
+    final (client, _) = scriptedFrappeClient([
+      (_) async => jsonResponseBody({
+        'message': {'programme': 'epi'},
+      }),
+    ]);
+
+    final raw = await CardExtractionTransport(client)
+        .extract(programme: 'epi', cardImage: card);
+    expect(raw['programme'], 'epi');
+  });
 }
