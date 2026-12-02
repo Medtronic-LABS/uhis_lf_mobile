@@ -64,6 +64,28 @@ void main() {
     expect(summary, 'Doing well.');
   });
 
+  test('generate sends visitUuid with the context (LEAP-155)', () async {
+    final (client, adapter) = scriptedFrappeClient([
+      (_) async => jsonResponseBody({
+        'message': {
+          'patientId': 'p-1',
+          'briefingCard': {'headline': 'h', 'points': <String>[]},
+          'todaysPriorities': <String>[],
+          'suggestedDiscussionPoints': {
+            'openingLine': 'o',
+            'sections': <Object>[],
+          },
+          'transitionPrompt': 't',
+        },
+      }),
+    ]);
+
+    await VisitBriefingRepository(client)
+        .generate(Map.of(context), visitUuid: 'uuid-1');
+
+    expect(adapter.requests.single.data, {...context, 'visitUuid': 'uuid-1'});
+  });
+
   test('a server error surfaces as FrappeException for the fallback path',
       () async {
     final (client, _) = scriptedFrappeClient([

@@ -99,16 +99,21 @@ class CardExtractionTransport {
   /// Throws [CardExtractionTransportException] on any failure (network,
   /// timeout, non-2xx, or an unexpected response shape) — callers map this
   /// to their own typed exception.
+  ///
+  /// [visitUuid] is the visit's telemetry `visitUuid` (LEAP-155), sent so the
+  /// AI service can join the scan to GA and telemetry.
   Future<Map<String, dynamic>> extract({
     required String programme,
     required File cardImage,
     int? visitNumber,
+    String? visitUuid,
   }) async {
     final ext = cardImage.path.split('.').last.toLowerCase();
     final mime = ext == 'png' ? 'image/png' : 'image/jpeg';
     final form = FormData.fromMap({
       'programme': programme,
       if (visitNumber != null) 'visit_number': '$visitNumber',
+      if (visitUuid != null && visitUuid.isNotEmpty) 'visit_uuid': visitUuid,
       'card_image': await MultipartFile.fromFile(
         cardImage.path,
         filename: 'card.$ext',

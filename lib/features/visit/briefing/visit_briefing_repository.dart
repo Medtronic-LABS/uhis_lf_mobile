@@ -44,7 +44,14 @@ class VisitBriefingRepository {
     return '$kind:$pid:$lang';
   }
 
-  Future<VisitBriefingResponse> generate(Map<String, dynamic> patientContext) async {
+  /// [visitUuid] is the visit's telemetry `visitUuid` (LEAP-155), sent so
+  /// the AI service can join the briefing to GA and telemetry. It is kept out
+  /// of the cache key and hash: it changes every visit and says nothing
+  /// about the patient context the briefing is built from.
+  Future<VisitBriefingResponse> generate(
+    Map<String, dynamic> patientContext, {
+    String? visitUuid,
+  }) async {
     final cacheKey = _cacheKeyFor(_kindBriefing, patientContext);
     final hash = _hashOf(patientContext);
 
@@ -62,7 +69,10 @@ class VisitBriefingRepository {
 
     final raw = await _client.postJson(
       Endpoints.visitBriefingGenerate,
-      patientContext,
+      {
+        ...patientContext,
+        if (visitUuid != null && visitUuid.isNotEmpty) 'visitUuid': visitUuid,
+      },
       receiveTimeout: _timeout,
     );
 

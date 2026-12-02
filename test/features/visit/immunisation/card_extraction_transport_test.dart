@@ -48,6 +48,23 @@ void main() {
     expect(raw['programme'], 'anc');
   });
 
+  test('sends the visit\'s telemetry visitUuid as visit_uuid (LEAP-155)',
+      () async {
+    final (client, adapter) = scriptedFrappeClient([
+      (_) async => jsonResponseBody({
+        'message': {'programme': 'ncd', 'fields': {}},
+      }),
+    ]);
+    await CardExtractionTransport(client).extract(
+      programme: 'ncd',
+      cardImage: card,
+      visitNumber: 1,
+      visitUuid: 'uuid-1',
+    );
+    final form = adapter.requests.single.data as FormData;
+    expect(Map.fromEntries(form.fields)['visit_uuid'], 'uuid-1');
+  });
+
   test('417 (unreadable photo) → unreadable failure', () async {
     final (client, _) = scriptedFrappeClient([
       (_) async => jsonResponseBody({'exc_type': 'X'}, statusCode: 417),
