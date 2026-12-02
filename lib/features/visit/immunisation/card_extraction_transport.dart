@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../../core/api/endpoints.dart';
 import '../../../core/api/frappe_client.dart';
+import 'card_scan_failure.dart';
 
 /// Normalized (0-1) bounding box, relative to the full card photo — lets a
 /// scan screen draw a highlight without any separate CV pass. Shared by
@@ -37,9 +39,15 @@ class CardBoundingBox {
 /// (or its stack trace) up to the UI layer. Shared by every programme's
 /// repository (EPI, ANC, ...) so each can catch/map its own exception type.
 class CardExtractionTransportException implements Exception {
-  const CardExtractionTransportException(this.message, {this.statusCode});
+  const CardExtractionTransportException(
+    this.message, {
+    required this.failure,
+    this.statusCode,
+  });
 
+  /// Diagnostic text for logs only — the UI maps [failure] to localized copy.
   final String message;
+  final CardScanFailure failure;
   final int? statusCode;
 
   @override
@@ -71,6 +79,18 @@ class CardExtractionTransport {
   /// the app's fast endpoints rely on.
   static const timeout = Duration(seconds: 180);
 
+  /// spice_next_ai answers 417 when the photo itself can't be read (bad type,
+  /// too large, nothing legible); no response at all (offline, DNS, timeout)
+  /// is a connectivity failure; anything else is the service being unavailable.
+  @visibleForTesting
+  static CardScanFailure failureFor(FrappeException e) {
+    if (e.statusCode == 417) return CardScanFailure.unreadable;
+    return switch (e.kind) {
+      FrappeErrorKind.network => CardScanFailure.offline,
+      _ => CardScanFailure.serviceUnavailable,
+    };
+  }
+
   /// Sends [cardImage] to the card-extraction service for [programme],
   /// optionally pinning [visitNumber] (ANC/NCD only — selects which visit
   /// column/row on the card to read), and returns the raw decoded JSON
@@ -96,20 +116,25 @@ class CardExtractionTransport {
       ),
     });
     try {
-      return await _client.postMultipart(
+      final raw = await _client.postMultipart(
         Endpoints.cardExtractionExtract,
         form,
         // The vote calls take far longer than FrappeClient's default budget.
         sendTimeout: timeout,
         receiveTimeout: timeout,
       );
+      // Optional: an older service omits it, which reads as "recognised".
+      if (raw['cardRecognised'] == false) {
+        throw const CardExtractionTransportException(
+          'Card extraction: photo is not the expected card',
+          failure: CardScanFailure.cardNotIdentified,
+        );
+      }
+      return raw;
     } on FrappeException catch (e) {
-      // spice_next_ai answers 417 when the photo itself can't be read (bad
-      // type, too large, nothing legible); anything else is "unavailable".
       throw CardExtractionTransportException(
-        e.statusCode == 417
-            ? 'Could not read this card.'
-            : 'Card extraction unavailable — try again when online.',
+        'Card extraction failed: ${e.kind.name}',
+        failure: failureFor(e),
         statusCode: e.statusCode,
       );
     }
