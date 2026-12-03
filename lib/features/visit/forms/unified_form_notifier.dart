@@ -2085,8 +2085,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
           final diastolic = _asNum(item['diastolic']);
           if (systolic == null && diastolic == null) return null;
           readings.add(<String, dynamic>{
-            if (systolic != null) 'systolic': systolic,
-            if (diastolic != null) 'diastolic': diastolic,
+            'systolic': ?systolic,
+            'diastolic': ?diastolic,
             if (_asNum(item['pulse']) != null) 'pulse': _asNum(item['pulse']),
           });
         }
@@ -3709,9 +3709,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
       return null;
     }
     return {
-      if (obstetric != null) 'obstetricComplications': obstetric,
-      if (medical != null) 'medicalComplications': medical,
-      if (conditions != null) 'currentMedicalConditions': conditions,
+      'obstetricComplications': ?obstetric,
+      'medicalComplications': ?medical,
+      'currentMedicalConditions': ?conditions,
     };
   }
 

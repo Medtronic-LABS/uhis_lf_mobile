@@ -269,7 +269,7 @@ abstract final class LockStrings {
   static String get wardLabel => getTranslatedString('wardLabel', 'Ward');
   static String get households => getTranslatedString('Lock.households', 'households');
 
-  static String welcomeBackNamed(String name) => getTranslatedString('welcomeBackNamed', 'Welcome back, {name}', params: {'name': '$name'});
+  static String welcomeBackNamed(String name) => getTranslatedString('welcomeBackNamed', 'Welcome back, {name}', params: {'name': name});
 
   static String get signInToStartYourDay => getTranslatedString('signInToStartYourDay', 'Sign in to start your day');
   static String get shasthyaKormi => getTranslatedString('shasthyaKormi', 'SHASTHYA KORMI');
@@ -395,7 +395,7 @@ abstract final class DashboardStrings {
   static String couldNotEnable(Object error) => getTranslatedString('couldNotEnable', 'Could not enable: {error}', params: {'error': '$error'});
 
   /// `Good Morning, Asha` style greeting.
-  static String greetingNamed(String part, String name) => getTranslatedString('greetingNamed', '{part}, {name}', params: {'part': '$part', 'name': '$name'});
+  static String greetingNamed(String part, String name) => getTranslatedString('greetingNamed', '{part}, {name}', params: {'part': part, 'name': name});
 
   // Last-refreshed relative-time labels.
   static String get updatedJustNow => getTranslatedString('updatedJustNow', 'updated just now');
@@ -938,10 +938,10 @@ abstract final class SyncStrings {
       : 'Downloading $entity… $done';
 
   /// `Households 340 · Patients 512` style summary line on completion.
-  static String entityCount(String entity, int count) => getTranslatedString('entityCount', '{entity} {count}', params: {'entity': '$entity', 'count': '$count'});
+  static String entityCount(String entity, int count) => getTranslatedString('entityCount', '{entity} {count}', params: {'entity': entity, 'count': '$count'});
 
   /// Relative-time data-freshness badge, e.g. `Data as of 2 days ago`.
-  static String dataAsOf(String relative) => getTranslatedString('dataAsOf', 'Data as of {relative}', params: {'relative': '$relative'});
+  static String dataAsOf(String relative) => getTranslatedString('dataAsOf', 'Data as of {relative}', params: {'relative': relative});
   static String get dataAsOfJustNow => getTranslatedString('dataAsOfJustNow', 'Data as of just now');
   static String dataAsOfMinutes(int m) => getTranslatedString('dataAsOfMinutes', 'Data as of {m}m ago', params: {'m': '$m'});
   static String dataAsOfHours(int h) => getTranslatedString('dataAsOfHours', 'Data as of {h}h ago', params: {'h': '$h'});
@@ -1033,7 +1033,7 @@ abstract final class HouseholdListStrings {
 
   // Manual server refresh
   static String refreshSummary(int patients, int assessments, int followUps) => getTranslatedString('refreshSummary', 'Updated: {patients} patients · {assessments} assessments · {followUps} follow-ups', params: {'patients': '$patients', 'assessments': '$assessments', 'followUps': '$followUps'});
-  static String refreshFailed(String error) => getTranslatedString('HouseholdList.refreshFailed', 'Refresh failed: {error}', params: {'error': '$error'});
+  static String refreshFailed(String error) => getTranslatedString('HouseholdList.refreshFailed', 'Refresh failed: {error}', params: {'error': error});
 }
 
 /// UHIS service-recipient dropdown (Spice [ServiceStaticFilter] labels).
@@ -1280,7 +1280,7 @@ abstract final class PatientContextStrings {
   static String get sayHelloFirst => getTranslatedString('sayHelloFirst', ' Say hello first');
   // Bilingual communication script the SK reads aloud to the patient — shown
   // regardless of the app's own UI language, not a language toggle target.
-  static String aiSummaryLead(String name) => getTranslatedString('aiSummaryLead', '{name} has the following risk drivers worth addressing today.', params: {'name': '$name'});
+  static String aiSummaryLead(String name) => getTranslatedString('aiSummaryLead', '{name} has the following risk drivers worth addressing today.', params: {'name': name});
 
   static String get allAssessmentsTitle => getTranslatedString('allAssessmentsTitle', 'All assessments');
 
@@ -1295,7 +1295,7 @@ abstract final class PatientContextStrings {
   static String get ageUnderOneYear => getTranslatedString('ageUnderOneYear', '< 1 yr');
   /// Compact "9m" form for space-constrained cards (dashboard patient card).
   static String ageMonthsCompact(int months) => getTranslatedString('PatientContext.ageMonthsCompact', '{months}m', params: {'months': '$months'});
-  static String householdFallback(String householdId) => getTranslatedString('householdFallback', 'HH {householdId}', params: {'householdId': '$householdId'});
+  static String householdFallback(String householdId) => getTranslatedString('householdFallback', 'HH {householdId}', params: {'householdId': householdId});
   static String get pregnantChip => getTranslatedString('pregnantChip', 'Pregnant');
 
   // ── Assessments section ──────────────────────────────────────────────
@@ -1304,7 +1304,7 @@ abstract final class PatientContextStrings {
   static String viewAllAssessments(int n) => getTranslatedString('viewAllAssessments', 'View all {n} assessments', params: {'n': '$n'});
   static String visitNumberLabel(int n) => getTranslatedString('visitNumberLabel', 'Visit {n}', params: {'n': '$n'});
   static String get latestBadge => getTranslatedString('latestBadge', 'Latest');
-  static String visitOnLabel(String date) => getTranslatedString('visitOnLabel', 'Visit on {date}', params: {'date': '$date'});
+  static String visitOnLabel(String date) => getTranslatedString('visitOnLabel', 'Visit on {date}', params: {'date': date});
   static String get close => getTranslatedString('PatientContext.close', 'Close');
   static String get serviceLabel => getTranslatedString('serviceLabel', 'Service');
   static String get visitNumberFieldLabel => getTranslatedString('visitNumberFieldLabel', 'Visit Number');
@@ -1373,7 +1373,7 @@ abstract final class PatientContextStrings {
   // ── AI summary ────────────────────────────────────────────────────────
   static String get aiSummaryBadge => getTranslatedString('aiSummaryBadge', '✦ AI SUMMARY');
   static String get aiReadHerRecordBadge => getTranslatedString('aiReadHerRecordBadge', '✦ AI READ HER RECORD');
-  static String riskReasonChip(String reason) => getTranslatedString('riskReasonChip', '⚠ {reason}', params: {'reason': '$reason'});
+  static String riskReasonChip(String reason) => getTranslatedString('riskReasonChip', '⚠ {reason}', params: {'reason': reason});
 
   // ── Same-household strip ─────────────────────────────────────────────
   static String get sameHousehold => getTranslatedString('sameHousehold', 'Same household');
@@ -1398,7 +1398,7 @@ abstract final class PatientContextStrings {
 
   // ── Assessment list fallbacks ────────────────────────────────────────
   static String get genericAssessmentLabel => getTranslatedString('genericAssessmentLabel', 'Assessment');
-  static String viewAssessmentSemantics(String type, String date) => getTranslatedString('viewAssessmentSemantics', 'View {type} assessment on {date}', params: {'type': '$type', 'date': '$date'});
+  static String viewAssessmentSemantics(String type, String date) => getTranslatedString('viewAssessmentSemantics', 'View {type} assessment on {date}', params: {'type': type, 'date': date});
 
   // ── Timeline entry titles/categories/badges (_assessmentToEntry) ────────
   static String get ancCheckupTitle => getTranslatedString('ancCheckupTitle', 'ANC Checkup');
@@ -1785,7 +1785,7 @@ abstract final class ContactSheetStrings {
   static String get unknownPatient => getTranslatedString('unknownPatient', 'Patient');
 
   /// Shown when contacting a household member on behalf of the patient.
-  static String fallbackBanner(String patientName, String recipientName, String relationship) => getTranslatedString('fallbackBanner', '{patientName} has no registered number. Contacting {recipientName} ({relationship}) on their behalf.', params: {'patientName': '$patientName', 'recipientName': '$recipientName', 'relationship': '$relationship'});
+  static String fallbackBanner(String patientName, String recipientName, String relationship) => getTranslatedString('fallbackBanner', '{patientName} has no registered number. Contacting {recipientName} ({relationship}) on their behalf.', params: {'patientName': patientName, 'recipientName': recipientName, 'relationship': relationship});
 }
 
 /// Copy for the Referral SLA dashboard, cards, banners, and notifications.
@@ -1823,9 +1823,9 @@ abstract final class ReferralStrings {
   static String get notifCriticalTitle => getTranslatedString('notifCriticalTitle', '🔴 SLA BREACHED');
   static String get notifWarningTitle => getTranslatedString('notifWarningTitle', '🟠 Referral warning');
   static String get notifCompletionTitle => getTranslatedString('notifCompletionTitle', '🟢 Treatment completed');
-  static String notifCriticalBody(String patient, String reason) => getTranslatedString('notifCriticalBody', '{patient} — {reason}', params: {'patient': '$patient', 'reason': '$reason'});
-  static String notifWarningBody(String patient, String reason) => getTranslatedString('notifWarningBody', '{patient} — {reason}', params: {'patient': '$patient', 'reason': '$reason'});
-  static String notifCompletionBody(String patient) => getTranslatedString('notifCompletionBody', '{patient} discharged successfully.', params: {'patient': '$patient'});
+  static String notifCriticalBody(String patient, String reason) => getTranslatedString('notifCriticalBody', '{patient} — {reason}', params: {'patient': patient, 'reason': reason});
+  static String notifWarningBody(String patient, String reason) => getTranslatedString('notifWarningBody', '{patient} — {reason}', params: {'patient': patient, 'reason': reason});
+  static String notifCompletionBody(String patient) => getTranslatedString('notifCompletionBody', '{patient} discharged successfully.', params: {'patient': patient});
 
   // `ReferralRepository._titleFor` / `._bodyFor`. Deliberately distinct from
   // notifCriticalTitle ('🔴 SLA BREACHED') and notifCompletionTitle
@@ -1866,7 +1866,7 @@ abstract final class ReferralStrings {
   static String get timelineOBReview => getTranslatedString('timelineOBReview', 'OB Review');
 
   // ── Contact Sheet ────────────────────────────────────────────────────────
-  static String contactSheetTitle(String name) => getTranslatedString('contactSheetTitle', 'Contact {name}', params: {'name': '$name'});
+  static String contactSheetTitle(String name) => getTranslatedString('contactSheetTitle', 'Contact {name}', params: {'name': name});
   static String get contactCall => getTranslatedString('contactCall', 'Call');
   static String get contactCallSubtitle => getTranslatedString('contactCallSubtitle', 'Open phone dialer');
   static String get contactWhatsApp => getTranslatedString('contactWhatsApp', 'WhatsApp');
@@ -1875,7 +1875,7 @@ abstract final class ReferralStrings {
   static String get contactSmsSubtitle => getTranslatedString('contactSmsSubtitle', 'Send text message');
 
   // ── Contact Messages ─────────────────────────────────────────────────────
-  static String msgGreeting(String name) => getTranslatedString('msgGreeting', 'Hello {name}, ', params: {'name': '$name'});
+  static String msgGreeting(String name) => getTranslatedString('msgGreeting', 'Hello {name}, ', params: {'name': name});
   static String get msgIntro => getTranslatedString('msgIntro', 'this is UHIS Health Worker. ');
   static String get msgGenericOutreach => getTranslatedString('msgGenericOutreach', 'we are reaching out regarding your health care. ');
 
@@ -2042,7 +2042,7 @@ abstract final class MissionDashboardStrings {
   static String get referralCceComingSoon => getTranslatedString('referralCceComingSoon', 'CCE integration coming soon');
   static String get visitStartFailed => getTranslatedString('visitStartFailed', 'Could not start visit. Try again from the patient screen.');
   static String get visitMissingPatient => getTranslatedString('visitMissingPatient', 'No patient record — open the case to begin.');
-  static String houseNumber(String no) => getTranslatedString('houseNumber', '#{no}', params: {'no': '$no'});
+  static String houseNumber(String no) => getTranslatedString('houseNumber', '#{no}', params: {'no': no});
   static String moreVisits(int n) {
     if (n == 1) {
       return getTranslatedString('MissionDashboard.moreVisitsOne', '+ 1 more visit today');
@@ -2053,7 +2053,7 @@ abstract final class MissionDashboardStrings {
       params: {'n': '$n'},
     );
   }
-  static String todaysVisits(String date) => getTranslatedString('todaysVisits', 'Today\'s visits · {date}', params: {'date': '$date'});
+  static String todaysVisits(String date) => getTranslatedString('todaysVisits', 'Today\'s visits · {date}', params: {'date': date});
   static String get filterByLocation => getTranslatedString('filterByLocation', 'Village · SS · Area');
   static String get upcomingWorkHeader => getTranslatedString('upcomingWorkHeader', 'Upcoming work — earliest first');
   static String get aiSortedBadge => getTranslatedString('aiSortedBadge', '✦ sorted');
@@ -2120,8 +2120,8 @@ abstract final class MissionDashboardStrings {
   static String progressFraction(int done, int total) => getTranslatedString('progressFraction', '{done} / {total}', params: {'done': '$done', 'total': '$total'});
   static String progressPercent(int percent) => getTranslatedString('progressPercent', '{percent}%', params: {'percent': '$percent'});
   static String remainingVisits(int n) => getTranslatedString('remainingVisits', '{n} Visits Remaining', params: {'n': '$n'});
-  static String estimatedDuration(String duration) => getTranslatedString('estimatedDuration', 'Estimated Time: {duration}', params: {'duration': '$duration'});
-  static String completionPrediction(String time) => getTranslatedString('completionPrediction', 'At current pace, all visits can be completed by {time}', params: {'time': '$time'});
+  static String estimatedDuration(String duration) => getTranslatedString('estimatedDuration', 'Estimated Time: {duration}', params: {'duration': duration});
+  static String completionPrediction(String time) => getTranslatedString('completionPrediction', 'At current pace, all visits can be completed by {time}', params: {'time': time});
 
   // ── Critical Alert Banner ────────────────────────────────────────────────
   static String get criticalAlert => getTranslatedString('criticalAlert', '🔴 Critical Alert');
@@ -2132,7 +2132,7 @@ abstract final class MissionDashboardStrings {
         '$days Child Referral${days == 1 ? '' : 's'} Overdue',
         params: {'days': '$days'},
       );
-  static String highRiskPregnancyWaiting(String name, String duration) => getTranslatedString('highRiskPregnancyWaiting', '{name}: High-risk pregnancy waiting {duration} for OB review.', params: {'name': '$name', 'duration': '$duration'});
+  static String highRiskPregnancyWaiting(String name, String duration) => getTranslatedString('highRiskPregnancyWaiting', '{name}: High-risk pregnancy waiting {duration} for OB review.', params: {'name': name, 'duration': duration});
 
   // ── Mission Queue Card ───────────────────────────────────────────────────
   static String priorityRank(int rank) => getTranslatedString('priorityRank', 'Priority #{rank}', params: {'rank': '$rank'});
@@ -2188,7 +2188,7 @@ abstract final class MissionDashboardStrings {
   static String get breached => getTranslatedString('breached', 'Breached');
   static String get awaitingReview => getTranslatedString('awaitingReview', 'Awaiting Review');
   static String get completed => getTranslatedString('completed', 'Completed');
-  static String referralCount(int count, String status) => getTranslatedString('referralCount', '{count} {status}', params: {'count': '$count', 'status': '$status'});
+  static String referralCount(int count, String status) => getTranslatedString('referralCount', '{count} {status}', params: {'count': '$count', 'status': status});
 
   // ── Follow-Ups Due Widget ────────────────────────────────────────────────
   static String get followUpsDue => getTranslatedString('followUpsDue', 'Follow-Ups Due');
@@ -2345,7 +2345,7 @@ abstract final class MissionDashboardStrings {
   static String get noNeedsInQueue => getTranslatedString('noNeedsInQueue', 'No priority needs in today\'s list');
   static String get noVisitsMatchFilters => getTranslatedString('noVisitsMatchFilters', 'No visits match these filters');
   static String get noVisitsMatchFiltersHint => getTranslatedString('noVisitsMatchFiltersHint', 'Try another village or clear the filters');
-  static String completedVisitToast(String name) => getTranslatedString('completedVisitToast', '{name}\'s visit already done today ✓', params: {'name': '$name'});
+  static String completedVisitToast(String name) => getTranslatedString('completedVisitToast', '{name}\'s visit already done today ✓', params: {'name': name});
 
   // ── AI sorted info card tags ──────────────────────────────────────────────
   static String get aiSortedTagRisk => getTranslatedString('aiSortedTagRisk', '✦Risk scoring');
@@ -2631,13 +2631,13 @@ abstract final class VisitTriageStrings {
   static String get stay => getTranslatedString('stay', 'Stay');
   static String get leave => getTranslatedString('leave', 'Leave');
 
-  static String stepOneOfThree(String programme) => getTranslatedString('stepOneOfThree', 'STEP 1 OF 3 · AI TRIAGE · {programme}', params: {'programme': '$programme'});
+  static String stepOneOfThree(String programme) => getTranslatedString('stepOneOfThree', 'STEP 1 OF 3 · AI TRIAGE · {programme}', params: {'programme': programme});
   static String get stepLabel1 => getTranslatedString('stepLabel1', 'How are you feeling?');
   static String get stepLabel2 => getTranslatedString('stepLabel2', 'AI triage');
   static String get stepLabel3 => getTranslatedString('stepLabel3', 'Detailed check');
 
   static String get beforeYouKnock => getTranslatedString('beforeYouKnock', 'Before you knock · AI brief');
-  static String briefBody(String name) => getTranslatedString('briefBody', '⚠ {name} · current concerns flagged — act today if symptoms persist', params: {'name': '$name'});
+  static String briefBody(String name) => getTranslatedString('briefBody', '⚠ {name} · current concerns flagged — act today if symptoms persist', params: {'name': name});
 
   static String get skAsksFamily => getTranslatedString('skAsksFamily', 'SK ASKS THE FAMILY ');
 
@@ -2995,9 +2995,9 @@ abstract final class TriageStrings {
   static String ancRevisitMessageNormalInterval({required String lastVisit, required int days}) => getTranslatedString('Triage.ancRevisitMessageNormalInterval', 'Last visit: {lastVisit} · revisit in {days} days', params: {'lastVisit': lastVisit, 'days': '$days'});
   static String ancRevisitMessageHighRisk({required String lastVisit}) => getTranslatedString('Triage.ancRevisitMessageHighRisk', 'Last visit: {lastVisit} (high-risk — revisit in 1 day)', params: {'lastVisit': lastVisit});
 
-  static String selectProgrammeA11y(String label) => getTranslatedString('selectProgrammeA11y', 'Select {label}', params: {'label': '$label'});
-  static String deselectProgrammeA11y(String label) => getTranslatedString('deselectProgrammeA11y', 'Deselect {label}', params: {'label': '$label'});
-  static String enrolledProgrammeA11y(String label) => getTranslatedString('enrolledProgrammeA11y', 'Enrolled {label} — tap to include or exclude from this visit', params: {'label': '$label'});
+  static String selectProgrammeA11y(String label) => getTranslatedString('selectProgrammeA11y', 'Select {label}', params: {'label': label});
+  static String deselectProgrammeA11y(String label) => getTranslatedString('deselectProgrammeA11y', 'Deselect {label}', params: {'label': label});
+  static String enrolledProgrammeA11y(String label) => getTranslatedString('enrolledProgrammeA11y', 'Enrolled {label} — tap to include or exclude from this visit', params: {'label': label});
 }
 
 /// Form compositor strings — section titles, field labels, banners, and
@@ -3945,7 +3945,7 @@ abstract final class SymptomPickerStrings {
 
   /// Body copy for the enrollment prompt. {symptom} and {programmes} are
   /// interpolated by the caller.
-  static String enrollProgrammeSheetBody(String symptomLabel, String programmeNames) => getTranslatedString('enrollProgrammeSheetBody', '"{symptomLabel}" is associated with the {programmeNames} program. Adding it will include the {programmeNames} assessment in this visit.', params: {'symptomLabel': '$symptomLabel', 'programmeNames': '$programmeNames'});
+  static String enrollProgrammeSheetBody(String symptomLabel, String programmeNames) => getTranslatedString('enrollProgrammeSheetBody', '"{symptomLabel}" is associated with the {programmeNames} program. Adding it will include the {programmeNames} assessment in this visit.', params: {'symptomLabel': symptomLabel, 'programmeNames': programmeNames});
 
   static String get enrollProgrammeConfirmCta => getTranslatedString('enrollProgrammeConfirmCta', 'Add to this visit');
   static String get enrollProgrammeCancelCta => getTranslatedString('enrollProgrammeCancelCta', 'Skip for now');
@@ -4567,7 +4567,7 @@ abstract final class TrainingStrings {
   static String get badgeLocked => getTranslatedString('badgeLocked', '🔒 LOCKED');
 
   // Pill badges
-  static String pillTriggered(String reason) => getTranslatedString('pillTriggered', 'New · Triggered by {reason}', params: {'reason': '$reason'});
+  static String pillTriggered(String reason) => getTranslatedString('pillTriggered', 'New · Triggered by {reason}', params: {'reason': reason});
   static String pillDonePoints(int pts) => getTranslatedString('pillDonePoints', 'Done · +{pts} pts', params: {'pts': '$pts'});
   static String get pillNew => getTranslatedString('pillNew', 'New');
   static String pillUnlockAfter(int n) => getTranslatedString('pillUnlockAfter', 'Complete {n} more to unlock', params: {'n': '$n'});
@@ -5463,7 +5463,7 @@ abstract final class EnrollmentStrings {
   static String get nidScannedBadge => getTranslatedString('nidScannedBadge', '✓ Scanned');
   static String get nidClearScan => getTranslatedString('nidClearScan', 'Clear scan');
   static String get nidScanNoBrnHint => getTranslatedString('nidScanNoBrnHint', 'If member has no NID, enter Birth Registration ID instead.');
-  static String nidNumberCaptured(String number) => getTranslatedString('nidNumberCaptured', '✓ NID number captured: {number}', params: {'number': '$number'}, localizeDigits: false);
+  static String nidNumberCaptured(String number) => getTranslatedString('nidNumberCaptured', '✓ NID number captured: {number}', params: {'number': number}, localizeDigits: false);
   static String get autoScanActive => getTranslatedString('autoScanActive', 'Auto-scanning — hold card steady');
   static String get autoScanHint => getTranslatedString('autoScanHint', 'Scanning every ~2 s · tap button to force capture');
   static String get nidScanNotFound => getTranslatedString('nidScanNotFound', 'Could not read the NID number. Try again or type it in below.');
@@ -5474,11 +5474,11 @@ abstract final class EnrollmentStrings {
   // ── Existing-patient lookup (POST /spice-service/patient/search) ───────────
   /// Shown in the Add Member form after a scanned NID matches an existing
   /// registration and the server demographics have been loaded in.
-  static String existingPatientLoaded(String name) => getTranslatedString('existingPatientLoaded', '✓ Already registered as {name} — details loaded from server', params: {'name': '$name'});
+  static String existingPatientLoaded(String name) => getTranslatedString('existingPatientLoaded', '✓ Already registered as {name} — details loaded from server', params: {'name': name});
 
   /// Compact banner shown on the post-scan sheet when the scanned NID already
   /// belongs to a registered patient.
-  static String existingPatientFound(String name) => getTranslatedString('existingPatientFound', 'Already registered as {name}', params: {'name': '$name'});
+  static String existingPatientFound(String name) => getTranslatedString('existingPatientFound', 'Already registered as {name}', params: {'name': name});
 
   static String get existingPatientHint => getTranslatedString('existingPatientHint', 'This person is already in the system — link them to a household instead of registering again.');
 
@@ -6353,7 +6353,7 @@ abstract final class CceStrings {
   static String get smsFailed => getTranslatedString('Cce.smsFailed', 'Could not open SMS');
 
   // ── Update-status sheet ───────────────────────────────────────────────────
-  static String updateTitle(String patientName) => getTranslatedString('updateTitle', 'Update — {patientName}', params: {'patientName': '$patientName'});
+  static String updateTitle(String patientName) => getTranslatedString('updateTitle', 'Update — {patientName}', params: {'patientName': patientName});
   static String get updatePrompt => getTranslatedString('updatePrompt', 'Where is the patient now?');
   static String get updateOptNotLeft => getTranslatedString('updateOptNotLeft', 'Not yet left home');
   static String get updateOptOnWay => getTranslatedString('updateOptOnWay', 'On the way to facility');
@@ -6681,7 +6681,7 @@ abstract final class EnrollStrings {
   EnrollStrings._();
 
   static String get screenTitle => getTranslatedString('Enroll.screenTitle', 'Add Services');
-  static String selectFor(String name) => getTranslatedString('selectFor', 'Select services for {name}', params: {'name': '$name'});
+  static String selectFor(String name) => getTranslatedString('selectFor', 'Select services for {name}', params: {'name': name});
   static String get subtitle => getTranslatedString('Enroll.subtitle', 'Add the health programmes this person needs. Tap a programme to select it.');
   static String get sectionPregnancy => getTranslatedString('sectionPregnancy', 'PREGNANCY CARE');
   static String get sectionChronic => getTranslatedString('sectionChronic', 'CHRONIC CONDITIONS');
@@ -6715,7 +6715,7 @@ abstract final class PregnancyRegStrings {
   PregnancyRegStrings._();
 
   static String get sheetTitle => getTranslatedString('PregnancyReg.sheetTitle', 'Register Pregnancy');
-  static String forPatient(String name) => getTranslatedString('forPatient', 'For {name}', params: {'name': '$name'});
+  static String forPatient(String name) => getTranslatedString('forPatient', 'For {name}', params: {'name': name});
   static String get sectionDates => getTranslatedString('sectionDates', 'PREGNANCY DATES');
   static String get lmpLabel => getTranslatedString('PregnancyReg.lmpLabel', 'Last Menstrual Period (LMP)');
   static String get lmpRequired => getTranslatedString('lmpRequired', '* Required');
@@ -6748,7 +6748,7 @@ abstract final class PregnancyRegStrings {
 abstract final class PatientAiStrings {
   PatientAiStrings._();
 
-  static String title(String name) => getTranslatedString('PatientAi.title', 'Ask about {name}', params: {'name': '$name'});
+  static String title(String name) => getTranslatedString('PatientAi.title', 'Ask about {name}', params: {'name': name});
   static String get intro => getTranslatedString('intro', 'I have this patient\'s record. I\'ll answer only from their data — ask about their care, or tap an action below.');
   static String get inputHint => getTranslatedString('PatientAi.inputHint', 'Ask about this patient...');
   static String get scopeNote => getTranslatedString('scopeNote', '🔒 Answers limited to this patient');

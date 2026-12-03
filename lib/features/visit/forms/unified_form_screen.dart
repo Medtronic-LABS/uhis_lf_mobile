@@ -821,6 +821,7 @@ class _UnifiedFormScreenState extends State<UnifiedFormScreen> {
       final visitContent = AppConfig.visitContentTelemetryEnabled
           ? ctx.read<VisitContentService>()
           : null;
+      final telemetry = ctx.read<TelemetryService>();
       await notifier.submit();
       if (visitContent != null) {
         // Flush the live ASR session before reading the transcript — submit
@@ -832,7 +833,7 @@ class _UnifiedFormScreenState extends State<UnifiedFormScreen> {
         }
         final transcript = _liveAsrCtrl?.fullTranscript;
         await visitContent.recordTranscript(
-          visitUuid: ctx.read<TelemetryService>().ensureVisitUuid(encounterId),
+          visitUuid: telemetry.ensureVisitUuid(encounterId),
           patientId: patientId,
           // The just-flushed controller first — it includes the final
           // segments the stop() above captured. The pushed value only as a
@@ -1754,249 +1755,6 @@ class _VitalsTrendCardState extends State<_VitalsTrendCard> {
   }
 }
 
-// _GestationalAgeCard and _DateSubBox extracted to
-// lib/core/widgets/gestational_age_card.dart.
-
-class _GestationalAgeCard extends StatelessWidget {
-  const _GestationalAgeCard({
-    required this.lmpDate,
-    required this.eddDate,
-    required this.gestationalWeeks,
-  });
-
-  final DateTime? lmpDate;
-  final DateTime? eddDate;
-  final int? gestationalWeeks;
-
-  static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-
-  static String _fmt(DateTime d) =>
-      '${d.day} ${_months[d.month - 1]} ${d.year}';
-
-  static const _pinkAccent = Color(0xFF9D174D);
-  static const _navy = Color(0xFF1B2B5E);
-  static const _unitGrey = Color(0xFF6B7280);
-
-  @override
-  Widget build(BuildContext context) {
-    final lmpStr = lmpDate != null ? _fmt(lmpDate!) : null;
-    final eddStr = eddDate != null ? _fmt(eddDate!) : null;
-
-    int? weeks;
-    int? days;
-    if (lmpDate != null) {
-      final total = DateTime.now().difference(lmpDate!).inDays;
-      weeks = total ~/ 7;
-      days = total % 7;
-    } else if (gestationalWeeks != null) {
-      weeks = gestationalWeeks;
-      days = 0;
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-      child: Container(
-        decoration: BoxDecoration(
-          color: const Color(0xFFFDF2F8),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFF9A8D4)),
-        ),
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Hero row: circle avatar + label + number
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: const Text('🤰', style: TextStyle(fontSize: 19)),
-                ),
-                const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      ComposerStrings.gestationalAgeLabel.toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        color: _pinkAccent,
-                        letterSpacing: 0.6,
-                        height: 1,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    RichText(
-                      text: TextSpan(
-                        style: const TextStyle(
-                          fontFamily: AppFonts.display,
-                          color: _navy,
-                          height: 1,
-                        ),
-                        children: weeks != null
-                            ? [
-                                TextSpan(
-                                  text: '$weeks ',
-                                  style: const TextStyle(
-                                    fontSize: 21,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: ComposerStrings.gestationalAgeWeeks,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: _unitGrey,
-                                  ),
-                                ),
-                                if (days != null && days > 0) ...[
-                                  TextSpan(
-                                    text: ' $days ',
-                                    style: const TextStyle(
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.w900,
-                                      color: _navy,
-                                    ),
-                                  ),
-                                  TextSpan(
-                                    text: ComposerStrings.gestationalAgeDays,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: _unitGrey,
-                                    ),
-                                  ),
-                                ],
-                              ]
-                            : [
-                                TextSpan(
-                                  text: '— ',
-                                  style: const TextStyle(
-                                    fontSize: 21,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: ComposerStrings.gestationalAgeWeeks,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: _unitGrey,
-                                  ),
-                                ),
-                              ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            // LMP + EDD row
-            Row(
-              children: [
-                Expanded(
-                  child: _DateSubBox(
-                    emoji: '📅',
-                    label: ComposerStrings.pregnancyOverviewLmp,
-                    value: lmpStr,
-                    valueColor: _navy,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _DateSubBox(
-                    emoji: '🍼',
-                    label: ComposerStrings.pregnancyOverviewEdd,
-                    value: eddStr,
-                    valueColor: const Color(0xFFDB2777),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DateSubBox extends StatelessWidget {
-  const _DateSubBox({
-    required this.emoji,
-    required this.label,
-    required this.value,
-    required this.valueColor,
-  });
-
-  final String emoji;
-  final String label;
-  final String? value;
-  final Color valueColor;
-
-  static const _pinkAccent = Color(0xFF9D174D);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(emoji, style: const TextStyle(fontSize: 12)),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: _pinkAccent,
-                  letterSpacing: 0.6,
-                ),
-              ),
-            ],
-          ),
-          Text(
-            value ?? '—',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: valueColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 // ── ANC card scan floating button ─────────────────────────────────────────────
 
 /// Floating "📷 Scan card" button, pinned to the bottom-right of the ANC
@@ -2645,7 +2403,7 @@ class _SectionCard extends StatelessWidget {
       if (badgeIds.any(aiPending)) {
         child = _AiFilledBadgeWrap(child: child);
       } else if (badgeIds.any(scanPending)) {
-        child = _AiFilledBadgeWrap(child: child, isScan: true);
+        child = _AiFilledBadgeWrap(isScan: true, child: child);
       }
 
       // Zero-height anchor so a failed submit can scroll straight to this
