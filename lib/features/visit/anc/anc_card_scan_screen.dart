@@ -193,6 +193,13 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
         AncScanStrings.usgLabel,
         visit.usgDone != null ? (visit.usgDone! ? '✓' : '✗') : null,
       ),
+      // Card-header LMP: shown so the SK sees the date that will be applied
+      // to the PW Profile before confirming the scan.
+      if (visit.lmpDate != null)
+        _FoundEntry(
+          AncScanStrings.lmpLabel,
+          visit.lmpDate!.toIso8601String().substring(0, 10),
+        ),
     ];
   }
 

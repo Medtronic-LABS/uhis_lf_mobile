@@ -14791,6 +14791,18 @@
     "en": "This card has no data for visit {n} — enter the values manually.",
     "bn": "এই কার্ডে ভিজিট {n}-এর কোনো তথ্য নেই — মানগুলো নিজে লিখুন।"
   },
+  "AncLmpScan.notRead": {
+    "en": "The LMP on the card couldn't be read — enter it manually.",
+    "bn": "কার্ডের শেষ মাসিকের তারিখ (এলএমপি) পড়া যায়নি — নিজে লিখুন।"
+  },
+  "AncLmpScan.outOfRange": {
+    "en": "The LMP on the card is not within the last 42 weeks — check it and enter it manually.",
+    "bn": "কার্ডের এলএমপি গত ৪২ সপ্তাহের মধ্যে নয় — যাচাই করে নিজে লিখুন।"
+  },
+  "AncLmpScan.eddMismatch": {
+    "en": "The LMP and EDD on the card don't match — check them and enter the LMP manually.",
+    "bn": "কার্ডের এলএমপি ও প্রসবের সম্ভাব্য তারিখ মেলে না — যাচাই করে এলএমপি নিজে লিখুন।"
+  },
   "CardScan.unreadable": {
     "en": "The photo couldn't be read — retake it or enter the values manually.",
     "bn": "ছবিটি পড়া যায়নি — আবার ছবি তুলুন অথবা মানগুলো নিজে লিখুন।"
@@ -15006,6 +15018,10 @@
   "Anc.usgLabel": {
     "en": "Ultrasound (USG)",
     "bn": "আল্ট্রাসাউন্ড (ইউএসজি)"
+  },
+  "Anc.lmpLabel": {
+    "en": "Last menstrual period (LMP)",
+    "bn": "শেষ মাসিকের তারিখ (এলএমপি)"
   },
   "Anc.notFoundValue": {
     "en": "Not found",
