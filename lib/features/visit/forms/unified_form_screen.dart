@@ -1841,11 +1841,15 @@ class _AncScanFab extends StatelessWidget {
     _trackCardScanResult('anc', notifier.encounterId, scanOpenedAt,
         AnalyticsValue.success,
         fieldsFilled: applied);
+    final lmpSkip = notifier.lastScanLmpSkip;
+    final filledMessage = result.flagged && result.flagReason != null
+        ? '$applied field(s) filled from card · ${Step2AsrStrings.scanFilledBadge} — double-check against the card'
+        : '$applied field(s) filled from card';
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(result.flagged && result.flagReason != null
-            ? '$applied field(s) filled from card · ${Step2AsrStrings.scanFilledBadge} — double-check against the card'
-            : '$applied field(s) filled from card'),
+        content: Text(lmpSkip == null
+            ? filledMessage
+            : '$filledMessage\n${AncLmpScanStrings.forSkip(lmpSkip)}'),
       ),
     );
   }

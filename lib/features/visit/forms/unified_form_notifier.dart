@@ -33,6 +33,7 @@ import '../../../core/risk/ncd_status.dart';
 import '../../../core/risk/pnc_status.dart';
 import '../../../core/risk/pregnancy_outcome_status.dart';
 import '../anc/anc_visit_extraction_models.dart';
+import '../anc/scanned_lmp_skip.dart';
 import '../ncd/ncd_visit_extraction_models.dart';
 import '../../../core/risk/pw_risk_factors.dart';
 import '../../../core/time/calendar_day.dart';
@@ -145,6 +146,12 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
   /// LMP date loaded from patient raw JSON at init.
   DateTime? get lmpDate => _lmpDate;
+
+  ScannedLmpSkip? _lastScanLmpSkip;
+
+  /// Why the last [applyScannedAncVisit] left the PW Profile LMP unfilled, or
+  /// null when it was applied, not applicable or SK-entered.
+  ScannedLmpSkip? get lastScanLmpSkip => _lastScanLmpSkip;
 
   /// Estimated delivery date (LMP + 280 days).
   DateTime? get eddDate => _eddDate;
@@ -2192,7 +2199,13 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// visibility update exactly as if the SK had picked the date. Returns
   /// whether the field was applied.
   bool _applyScannedLmp(DateTime? lmp, DateTime? edd) {
-    if (lmp == null || !_activeFormTypes.contains('pwProfile')) return false;
+    _lastScanLmpSkip = null;
+    if (!_activeFormTypes.contains('pwProfile')) return false;
+    if (lmp == null) {
+      if (!_isSkOwned('lmp')) _lastScanLmpSkip = ScannedLmpSkip.notRead;
+      debugPrint('[AncScan] SKIPPED [lmp] not read from the card');
+      return false;
+    }
     _gaScanCards.add('anc'); // GA (LEAP-152): the LMP came off the ANC card
     if (_isSkOwned('lmp')) {
       debugPrint('[AncScan] SKIPPED [lmp] SK-owned');
@@ -2203,10 +2216,12 @@ class UnifiedFormNotifier extends ChangeNotifier {
     if (days < FieldVisibilityRules.lmpThresholdDays ||
         days > FieldVisibilityRules.lmpMinDaysBefore) {
       debugPrint('[AncScan] SKIPPED [lmp] $lmp outside plausible window');
+      _lastScanLmpSkip = ScannedLmpSkip.outOfRange;
       return false;
     }
     if (!_lmpAgreesWithEdd(lmp, edd)) {
       debugPrint('[AncScan] SKIPPED [lmp] $lmp disagrees with card EDD');
+      _lastScanLmpSkip = ScannedLmpSkip.eddMismatch;
       return false;
     }
     final iso = DateTime(lmp.year, lmp.month, lmp.day)

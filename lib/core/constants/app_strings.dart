@@ -22,6 +22,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 
 import '../../features/visit/forms/childhood_visit.dart';
+import '../../features/visit/anc/scanned_lmp_skip.dart';
 import '../../features/visit/immunisation/card_scan_failure.dart';
 import '../../features/visit/immunisation/epi_schedule_engine.dart';
 import '../../features/visit/immunisation/epi_visit_summary.dart';
@@ -7518,6 +7519,26 @@ abstract final class CardScanFailureStrings {
         'CardScan.serviceUnavailable',
         "Card reading is unavailable right now — enter the values manually.",
       ),
+      };
+}
+
+/// Tells the SK why the LMP on a scanned ANC card was not filled in.
+abstract final class AncLmpScanStrings {
+  AncLmpScanStrings._();
+
+  static String forSkip(ScannedLmpSkip skip) => switch (skip) {
+        ScannedLmpSkip.notRead => getTranslatedString(
+            'AncLmpScan.notRead',
+            "The LMP on the card couldn't be read — enter it manually.",
+          ),
+        ScannedLmpSkip.outOfRange => getTranslatedString(
+            'AncLmpScan.outOfRange',
+            "The LMP on the card is not within the last 42 weeks — check it and enter it manually.",
+          ),
+        ScannedLmpSkip.eddMismatch => getTranslatedString(
+            'AncLmpScan.eddMismatch',
+            "The LMP and EDD on the card don't match — check them and enter the LMP manually.",
+          ),
       };
 }
 

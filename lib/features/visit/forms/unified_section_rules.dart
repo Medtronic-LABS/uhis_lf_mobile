@@ -930,8 +930,10 @@ abstract final class FieldVisibilityRules {
   static const int eddOffsetDays = 280;
 
   /// Largest gap, in days, between a scanned card's EDD and its LMP + 280
-  /// days before one of the two is treated as misread.
-  static const int scanEddToleranceDays = 7;
+  /// days before one of the two is treated as misread. Matches the card
+  /// extraction service's `_LMP_EDD_TOLERANCE_DAYS`: an EDD re-dated from a
+  /// dating scan (common on a late first ANC) still agrees with the LMP.
+  static const int scanEddToleranceDays = 21;
 
   /// Android `pregnancy_woman_profile.json` LMP `minDays` — earliest selectable
   /// LMP is today minus this many days (~42 weeks).
