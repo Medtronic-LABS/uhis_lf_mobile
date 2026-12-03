@@ -114,7 +114,7 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
       if (!mounted) return;
       await _checkAndExtract(File(frame.path));
     } on CameraException catch (e) {
-      debugPrint('%s: takePicture failed: $e');
+      debugPrint('AncCardScanScreen: takePicture failed: $e');
       _showCaptureFailed();
     }
   }
@@ -124,8 +124,7 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
   void _showCaptureFailed() {
     if (!mounted) return;
     setState(() => _busy = false);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(EpiStrings.scanCaptureFailed)));
+    showCaptureFailedMessage(context);
   }
 
   /// Warns about a blurry or glary photo before an extraction call is spent on

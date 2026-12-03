@@ -239,8 +239,7 @@ class _EpiCardScanScreenState extends State<EpiCardScanScreen>
   void _showCaptureFailed() {
     if (!mounted) return;
     setState(() => _busy = false);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(EpiStrings.scanCaptureFailed)));
+    showCaptureFailedMessage(context);
   }
 
   Future<void> _pickFromGallery() async {

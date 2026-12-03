@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -40,12 +41,16 @@ void main() {
   /// decoded with real IO, which the fake-async zone would never complete.
   Future<void> run(WidgetTester tester, File photo) async {
     late BuildContext context;
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(builder: (c) {
-        context = c;
-        return const SizedBox();
-      }),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) {
+            context = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
     await tester.runAsync(() async {
       result = confirmCaptureQualityOrRetake(context, photo);
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -62,8 +67,9 @@ void main() {
     expect(quality!.hasIssue, isFalse);
   });
 
-  testWidgets('a washed-out photo warns, and Retake returns null',
-      (tester) async {
+  testWidgets('a washed-out photo warns, and Retake returns null', (
+    tester,
+  ) async {
     await run(tester, _washedOutPhoto(dir));
 
     expect(find.text(EpiStrings.scanQualityWarningTitle), findsOneWidget);
@@ -73,8 +79,9 @@ void main() {
     expect(await tester.runAsync(() => result!), isNull);
   });
 
-  testWidgets('Use anyway returns the quality that raised the warning',
-      (tester) async {
+  testWidgets('Use anyway returns the quality that raised the warning', (
+    tester,
+  ) async {
     await run(tester, _washedOutPhoto(dir));
 
     await tester.tap(find.text(EpiStrings.scanQualityUseAnyway));
@@ -87,9 +94,36 @@ void main() {
     expect(quality.hasGlare, isTrue);
   });
 
+  testWidgets('a failed capture shows the capture-failed message', (
+    tester,
+  ) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (c) {
+              context = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+
+    showCaptureFailedMessage(context);
+    await tester.pump();
+
+    expect(find.text(EpiStrings.scanCaptureFailed), findsOneWidget);
+  });
+
   test('the capture-failed message has an English and a Bangla entry', () {
     expect(EpiStrings.scanCaptureFailed, isNotEmpty);
-    final strings = File('assets/translations/strings.json').readAsStringSync();
-    expect(strings, contains('"Epi.scanCaptureFailed"'));
+    final strings =
+        jsonDecode(File('assets/translations/strings.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final entry = strings['Epi.scanCaptureFailed'] as Map<String, dynamic>;
+    expect(entry['en'], isNotEmpty);
+    expect(entry['bn'], isNotEmpty);
   });
 }

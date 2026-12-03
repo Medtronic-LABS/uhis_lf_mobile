@@ -42,3 +42,11 @@ Future<CardCaptureQuality?> confirmCaptureQualityOrRetake(
   );
   return useAnyway == true ? quality : null;
 }
+
+/// Tells the SK the camera could not take the photo, so they can retry or
+/// upload an image. Shared by every programme's scan screen (EPI, ANC, NCD).
+void showCaptureFailedMessage(BuildContext context) {
+  ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(EpiStrings.scanCaptureFailed)));
+}
