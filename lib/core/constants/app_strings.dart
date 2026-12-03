@@ -5871,6 +5871,10 @@ abstract final class EpiStrings {
       );
   static String get scanUploadLabel =>
       getTranslatedString('Epi.scanUploadLabel', 'Upload');
+  static String get scanCaptureFailed => getTranslatedString(
+        'Epi.scanCaptureFailed',
+        "Couldn't take the photo — please try again or upload an image",
+      );
   static String get scanReadingCard =>
       getTranslatedString('Epi.scanReadingCard', 'Reading card…');
   static String get scanNoDateFound =>

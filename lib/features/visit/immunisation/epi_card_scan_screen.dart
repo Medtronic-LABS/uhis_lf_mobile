@@ -9,6 +9,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/i18n/app_date_format.dart';
 import '../../../core/telemetry/epi_card_telemetry.dart';
+import 'card_capture_quality_gate.dart';
 import 'card_highlight_overlay.dart';
 import 'card_scan_failure.dart';
 import 'epi_card_scanner.dart';
@@ -229,8 +230,16 @@ class _EpiCardScanScreenState extends State<EpiCardScanScreen>
       await _runOcr(image);
     } on CameraException catch (e) {
       debugPrint('EpiCardScanScreen: takePicture failed: $e');
-      if (mounted) setState(() => _busy = false);
+      _showCaptureFailed();
     }
+  }
+
+  /// The camera could not take the photo: say so and give the controls back
+  /// so the SK can retry or upload an image instead.
+  void _showCaptureFailed() {
+    if (!mounted) return;
+    setState(() => _busy = false);
+    showCaptureFailedMessage(context);
   }
 
   Future<void> _pickFromGallery() async {
@@ -255,43 +264,19 @@ class _EpiCardScanScreenState extends State<EpiCardScanScreen>
   }
 
   /// Checked right after capture/pick, before spending an online extraction
-  /// call — a blurry or glare-heavy photo (most commonly: photographing a
-  /// screen showing the card rather than the physical card) is unlikely to
-  /// read well. Advisory only: returns true (proceed) when quality looks
-  /// fine, when the SK chooses "Use anyway", or if the dialog can't be shown
-  /// because the widget unmounted mid-check.
+  /// call (see [confirmCaptureQualityOrRetake]). Advisory only: returns true
+  /// (proceed) when quality looks fine, when the SK chooses "Use anyway", or
+  /// if the dialog can't be shown because the widget unmounted mid-check.
   Future<bool> _confirmQualityOrRetake(File image) async {
-    final quality = await EpiCardScanner.assessCaptureQuality(image);
-    if (!quality.hasIssue || !mounted) return true;
-    final message = quality.isBlurry && quality.hasGlare
-        ? EpiStrings.scanQualityBothMessage
-        : quality.isBlurry
-            ? EpiStrings.scanQualityBlurryMessage
-            : EpiStrings.scanQualityGlareMessage;
-    final useAnyway = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(EpiStrings.scanQualityWarningTitle),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(EpiStrings.scanQualityRetake),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(EpiStrings.scanQualityUseAnyway),
-          ),
-        ],
-      ),
-    );
-    if (useAnyway == true) {
+    final quality = await confirmCaptureQualityOrRetake(context, image);
+    if (quality == null) return !mounted;
+    if (quality.hasIssue) {
       _pendingCaptureQuality = epiCardCaptureQualityWire(
         isBlurry: quality.isBlurry,
         hasGlare: quality.hasGlare,
       );
     }
-    return useAnyway ?? false;
+    return true;
   }
 
   /// Shows the chosen image with the scan-line sweep while OCR runs — Gemini

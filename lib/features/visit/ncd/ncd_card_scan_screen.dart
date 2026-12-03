@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/constants/app_strings.dart';
+import '../immunisation/card_capture_quality_gate.dart';
 import '../immunisation/card_extraction_transport.dart' show CardBoundingBox;
 import '../immunisation/card_highlight_overlay.dart';
 import '../immunisation/card_scan_failure.dart';
@@ -113,11 +114,31 @@ class _NcdCardScanScreenState extends State<NcdCardScanScreen>
     try {
       final frame = await controller.takePicture();
       if (!mounted) return;
-      await _runExtraction(File(frame.path));
+      await _checkAndExtract(File(frame.path));
     } on CameraException catch (e) {
       debugPrint('NcdCardScanScreen: takePicture failed: $e');
-      if (mounted) setState(() => _busy = false);
+      _showCaptureFailed();
     }
+  }
+
+  /// The camera could not take the photo: say so and give the controls back
+  /// so the SK can retry or upload an image instead.
+  void _showCaptureFailed() {
+    if (!mounted) return;
+    setState(() => _busy = false);
+    showCaptureFailedMessage(context);
+  }
+
+  /// Warns about a blurry or glary photo before an extraction call is spent on
+  /// it. "Retake photo" gives the controls back; "Use anyway" reads it.
+  Future<void> _checkAndExtract(File image) async {
+    final quality = await confirmCaptureQualityOrRetake(context, image);
+    if (!mounted) return;
+    if (quality == null) {
+      setState(() => _busy = false);
+      return;
+    }
+    await _runExtraction(image);
   }
 
   Future<void> _pickFromGallery() async {
@@ -132,7 +153,7 @@ class _NcdCardScanScreenState extends State<NcdCardScanScreen>
       setState(() => _busy = false);
       return;
     }
-    await _runExtraction(File(picked.path));
+    await _checkAndExtract(File(picked.path));
   }
 
   /// Builds the ordered (label, formatted value) list for every field the
