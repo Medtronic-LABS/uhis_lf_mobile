@@ -95,5 +95,54 @@ void main() {
         );
       }
     });
+
+    test('an LMP from the visit snapshot is capped at 45 weeks', () {
+      int msAgo(int weeks) => DateTime.now()
+          .subtract(Duration(days: weeks * 7 + 1))
+          .millisecondsSinceEpoch;
+      expect(resolveNabaGestationalWeeks(lmpMs: msAgo(47)), isNull);
+      expect(resolveNabaGestationalWeeks(lmpMs: msAgo(45)), 45);
+    });
+
+    test('every input is capped to 0..45 weeks', () {
+      expect(resolveNabaGestationalWeeks(visitGestationalWeeks: 60), isNull);
+      expect(resolveNabaGestationalWeeks(visitGestationalWeeks: -1), isNull);
+      expect(resolveNabaGestationalWeeks(visitGestationalWeeks: 45), 45);
+      expect(resolveNabaGestationalWeeks(visitGestationalWeeks: 0), 0);
+      expect(
+        resolveNabaGestationalWeeks(
+          assessments: const [
+            NabaReferralAssessment(
+              assessmentType: 'ANC',
+              referralInputs: {'gestationalWeeks': 60},
+            ),
+          ],
+        ),
+        isNull,
+      );
+    });
+
+    test('an implausible visit value falls through to the next source', () {
+      expect(
+        resolveNabaGestationalWeeks(
+          visitGestationalWeeks: 60,
+          assessments: const [
+            NabaReferralAssessment(
+              assessmentType: 'ANC',
+              referralInputs: {'gestationalWeeks': 30},
+            ),
+          ],
+        ),
+        30,
+      );
+    });
+
+    test('a snapshot LMP up to 6 days in the future is not week 0', () {
+      final future = DateTime.now().add(const Duration(days: 3));
+      expect(
+        resolveNabaGestationalWeeks(lmpMs: future.millisecondsSinceEpoch),
+        isNull,
+      );
+    });
   });
 }

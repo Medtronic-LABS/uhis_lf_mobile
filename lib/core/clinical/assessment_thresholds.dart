@@ -153,6 +153,23 @@ const double fundalHeightToleranceCm = 2.0;
 const double heightLowCm = 145.0;
 const double weightLowKg = 45.0;
 
+// ── ANC pack thresholds ──────────────────────────────────────────────────────
+// What the ANC guideline pack's own text says (ANC-3.5, "high-risk
+// characteristics"). They differ from the app's rules above, and the offline
+// pointer selector cites ANC-3.5/3.6 only when a request meets THESE. They
+// mirror the pack wording and must be reviewed on any pack edit.
+
+/// ANC-3.5: pregnancy at 35 years or above. The app only raises
+/// `AncConditions.highRiskAge` above 35, so a 35-year-old is not cited until
+/// the clinical lead decides (spec decision 4/15).
+const int ancPackHighRiskAgeFrom = 35;
+
+/// ANC-3.5: weight below 40 kg (the app flags below 45).
+const double ancPackLowWeightKg = 40.0;
+
+// ANC-3.5 also lists pregnancy below 18 years ([pregnancyAgeMin]) and height
+// below 145 cm ([heightLowCm]), the same as the app.
+
 /// Form input bounds for fundal-height entry (cm) — deliberately wide to
 /// avoid rejecting a genuine outlier reading (e.g. twin pregnancy).
 const double fundalHeightFormMinCm = 8.0;

@@ -239,6 +239,11 @@ class Endpoints {
   static const String nabaGenerateFrappe =
       '/api/method/spice_next_ai.api.naba.generate';
 
+  /// Programme guideline packs for offline NABA (GET, `knownHashes` query).
+  /// Base URL: [AppConfig.spiceNextAiApiBaseUrl].
+  static const String nabaGuidelinePacksFrappe =
+      '/api/method/spice_next_ai.api.naba.get_guideline_packs';
+
   /// Prefix every guideline image path from a NABA `visuals` block must start
   /// with. The server supplies the full `imagePath`; anything else is refused
   /// so a response can never point the app's authenticated client elsewhere.

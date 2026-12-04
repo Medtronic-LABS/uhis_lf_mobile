@@ -1,0 +1,6 @@
+{
+  "repo": "Medtronic-LABS/spice_next_ai",
+  "path": "tests/naba/fixtures/offline_golden_v1.json",
+  "commit": "4773bbbac4576115a3e2e82674c216a0123a331f",
+  "sha256": "7e055744e58fe68d93be141c01474917651fc1a7868cf31ade96d26563d84a81"
+}

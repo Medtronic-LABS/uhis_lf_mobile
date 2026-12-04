@@ -15,6 +15,8 @@ import '../../core/sync/sync_report.dart';
 import '../../core/auth/user_hierarchy_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_version_label.dart';
+import '../visit/naba/guidelines/guideline_pack_sync_service.dart';
+import 'post_login_coordinator.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.fromLock = false});
@@ -73,7 +75,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final auth = context.read<AuthState>();
     debugPrint('[_LoginScreenState] _submit: calling auth.login…');
     final ok = await auth.login(username, _passCtl.text);
-    debugPrint('[_LoginScreenState] _submit: auth.login → ok=$ok error=${auth.error}');
+    debugPrint(
+      '[_LoginScreenState] _submit: auth.login → ok=$ok error=${auth.error}',
+    );
     if (!mounted) return;
     if (ok) {
       await promptOptionalUpdateIfNeeded(context);
@@ -90,49 +94,45 @@ class _LoginScreenState extends State<LoginScreen> {
           .read<UserHierarchyService>()
           .prefetch(forceRefresh: true)
           .ignore();
-      debugPrint('[_LoginScreenState] post-login: onboardingComplete=${auth.onboardingComplete} pinEnabled=${auth.pinEnabled} biometricEnabled=${auth.biometricEnabled} sameUserRelogin=${auth.sameUserRelogin} skipLoginSync=$skipLoginSync');
-      if (skipLoginSync) {
+      final plan =
+          PostLoginCoordinator(context.read<GuidelinePackSyncService>()).begin(
+            skipLoginSync: skipLoginSync,
+            onboardingComplete: auth.onboardingComplete,
+            pinEnabled: auth.pinEnabled,
+            biometricEnabled: auth.biometricEnabled,
+            sameUserRelogin: auth.sameUserRelogin,
+            onRefreshError: (e) => debugPrint(
+              '[_LoginScreenState] guideline pack refresh failed: ${e.runtimeType}',
+            ),
+          );
+      debugPrint(
+        '[_LoginScreenState] post-login: onboardingComplete=${auth.onboardingComplete} pinEnabled=${auth.pinEnabled} biometricEnabled=${auth.biometricEnabled} sameUserRelogin=${auth.sameUserRelogin} skipLoginSync=$skipLoginSync',
+      );
+      if (plan.destination == PostLoginDestination.home) {
         // UHIS parity: ResourceLoadingScreen skips download when
         // SERVER_LAST_SYNCED exists — go straight to home; LandingActivity
         // then runs ScheduledSyncWork (push + delta fetch). Mirror that here.
-        debugPrint('[_LoginScreenState] returning user with sync cursor → /home');
+        debugPrint(
+          '[_LoginScreenState] returning user with sync cursor → /home',
+        );
         context.read<SyncConnectivityService>().syncIfSessionReady();
         if (!mounted) return;
         await goHomeIfUpToDate(context);
-      } else if (!auth.onboardingComplete && !auth.pinEnabled) {
-        // New user — kick off sync in background immediately so data arrives
-        // while they complete PIN setup, then go to onboarding. A wiping
-        // full sync is only correct for a genuinely new device/user; if this
-        // is actually the same SK re-authenticating (e.g. onboarding was
-        // interrupted after a session-expiry relogin), defer to /sync's own
-        // push-then-incremental-delta sequence instead — see the else-if
-        // below for why that path isn't safe to shortcut in the background.
-        debugPrint(
-          '[_LoginScreenState] new user → background sync + /onboarding '
-          '(sameUserRelogin=${auth.sameUserRelogin})',
-        );
-        if (!auth.sameUserRelogin) {
-          _startBackgroundColdSync(context, sameUser: false);
-        }
-        context.go('/onboarding');
-      } else if (!auth.pinEnabled && !auth.biometricEnabled) {
-        // Returning user with no security enrolled (e.g. pre-PIN-mandate accounts).
-        // Re-enter onboarding so user sees the "Set up security / Skip" choice.
+      } else if (plan.destination == PostLoginDestination.onboarding) {
+        // New user (kick off sync in background so data arrives while they
+        // complete PIN setup) or a returning user with no security enrolled
+        // (re-enter onboarding for the "Set up security / Skip" choice).
         //
-        // Only fire the background head start for a genuinely new
-        // device/user. If this is the same SK re-authenticating after a
-        // session-expiry sign-out (auth.sameUserRelogin), a wiping
-        // coldSync() here would discard local data and force a full resync
-        // for what should be an incremental change sync — SyncProgressScreen
-        // already does the correct push-pending-work-then-reloginSync()
-        // sequence once /sync is reached (sync_progress_screen.dart:136-170);
-        // let that run in the foreground rather than racing it with a
-        // background call that skips the push step.
+        // The wiping background cold sync is only correct for a genuinely new
+        // device/user. For the same SK re-authenticating after a
+        // session-expiry sign-out, a wiping coldSync() would discard local
+        // data; SyncProgressScreen does the correct push-then-reloginSync()
+        // sequence once /sync is reached, so defer to that instead.
         debugPrint(
-          '[_LoginScreenState] returning user, no security → /onboarding '
+          '[_LoginScreenState] → /onboarding '
           '(sameUserRelogin=${auth.sameUserRelogin})',
         );
-        if (!auth.sameUserRelogin) {
+        if (plan.startBackgroundColdSync) {
           _startBackgroundColdSync(context, sameUser: false);
         }
         context.go('/onboarding');
@@ -192,20 +192,25 @@ class _LoginScreenState extends State<LoginScreen> {
   /// user completes onboarding/PIN setup. Deliberately not awaited — callers
   /// attach to this in-flight sync on [SyncProgressScreen] instead of
   /// restarting it. Uses incremental sync for a returning SK (UHIS parity).
-  void _startBackgroundColdSync(BuildContext context, {required bool sameUser}) {
+  void _startBackgroundColdSync(
+    BuildContext context, {
+    required bool sameUser,
+  }) {
     final sync = context.read<OfflineSyncService>();
     final Future<SyncReport> future = sameUser
         ? sync.reloginSync()
         : sync.coldSync(wipeBeforeSync: true);
-    future.then((report) {
-      debugPrint(
-        '[_LoginScreenState] background coldSync done: '
-        'households=${report.households} members=${report.members} '
-        'patients=${report.patients} errors=${report.errors}',
-      );
-    }).catchError((Object e) {
-      debugPrint('[_LoginScreenState] background coldSync failed: $e');
-    });
+    future
+        .then((report) {
+          debugPrint(
+            '[_LoginScreenState] background coldSync done: '
+            'households=${report.households} members=${report.members} '
+            'patients=${report.patients} errors=${report.errors}',
+          );
+        })
+        .catchError((Object e) {
+          debugPrint('[_LoginScreenState] background coldSync failed: $e');
+        });
 
     // Independent of the household/patient bundle sync above -- a fresh
     // login/relogin backfills the SK's full Shukhee call history immediately
@@ -213,7 +218,9 @@ class _LoginScreenState extends State<LoginScreen> {
     // the device stays continuously online (see SyncConnectivityService,
     // this service's other trigger point).
     context.read<CallLogSyncService>().pull().catchError((Object e) {
-      debugPrint('[_LoginScreenState] background call-log history pull failed: $e');
+      debugPrint(
+        '[_LoginScreenState] background call-log history pull failed: $e',
+      );
     });
   }
 
@@ -229,7 +236,9 @@ class _LoginScreenState extends State<LoginScreen> {
     // username field locked after first login). Explicit logout keeps
     // lastUsername on disk so the field stays prefilled and offline login
     // continues to work.
-    final cachedUsername = context.select<AuthState, String?>((a) => a.username);
+    final cachedUsername = context.select<AuthState, String?>(
+      (a) => a.username,
+    );
     return Scaffold(
       body: Stack(
         children: [

@@ -27,7 +27,13 @@ enum FrappeErrorKind {
 }
 
 class FrappeException implements Exception {
-  const FrappeException(this.kind, this.message, {this.statusCode, this.cause});
+  const FrappeException(
+    this.kind,
+    this.message, {
+    this.statusCode,
+    this.cause,
+    this.retryAfter,
+  });
 
   final FrappeErrorKind kind;
   final String message;
@@ -36,6 +42,10 @@ class FrappeException implements Exception {
   /// The transport error behind this one, if any — lets callers keep their
   /// existing user messages and analytics (offline vs timeout) unchanged.
   final Object? cause;
+
+  /// The server's `Retry-After` on a 429 or 503 (whole seconds), when it sent
+  /// a usable one. Callers apply their own cap.
+  final Duration? retryAfter;
 
   @override
   String toString() =>
@@ -83,6 +93,47 @@ class FrappeClient {
     Map<String, dynamic> body, {
     Duration? receiveTimeout,
   }) => _post(path, body, receiveTimeout: receiveTimeout);
+
+  /// GETs a whitelisted method and returns the unwrapped `message` object.
+  ///
+  /// With [maxResponseBytes], a response whose declared `Content-Length` or
+  /// received size passes the cap is cut off as it arrives (before it is
+  /// decoded) and reported as a `badResponse` [FrappeException].
+  Future<Map<String, dynamic>> getJson(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Duration? receiveTimeout,
+    int? maxResponseBytes,
+  }) async {
+    final headers = await _authHeaders();
+    final cancel = CancelToken();
+    var tooLarge = false;
+    try {
+      final response = await _dio.get<dynamic>(
+        path,
+        queryParameters: queryParameters,
+        cancelToken: cancel,
+        onReceiveProgress: maxResponseBytes == null
+            ? null
+            : (received, total) {
+                if (received > maxResponseBytes || total > maxResponseBytes) {
+                  tooLarge = true;
+                  cancel.cancel('response too large');
+                }
+              },
+        options: Options(headers: headers, receiveTimeout: receiveTimeout),
+      );
+      return _unwrapMessage(response.data);
+    } on DioException catch (e) {
+      if (tooLarge) {
+        throw FrappeException(
+          FrappeErrorKind.badResponse,
+          '$path response too large (over $maxResponseBytes bytes)',
+        );
+      }
+      throw _mapDioError(e, path);
+    }
+  }
 
   /// POSTs [form] as `multipart/form-data` (e.g. a photo upload) and returns
   /// the unwrapped `message` object. Frappe passes the plain form fields to
@@ -206,7 +257,24 @@ class FrappeClient {
       '$path failed ($status)',
       statusCode: status,
       cause: e,
+      retryAfter: _retryAfter(e.response),
     );
+  }
+
+  /// A year in seconds: anything longer is junk, and keeps [Duration] sane.
+  static const int _maxRetryAfterSeconds = 365 * 24 * 3600;
+
+  /// `Retry-After` as delta-seconds, on a 429 or 503 only; HTTP-dates, junk
+  /// and absurd values are ignored.
+  static Duration? _retryAfter(Response<dynamic>? response) {
+    final status = response?.statusCode;
+    if (status != 429 && status != 503) return null;
+    final raw = response?.headers.value('retry-after');
+    final seconds = raw == null ? null : int.tryParse(raw.trim());
+    if (seconds == null || seconds < 0 || seconds > _maxRetryAfterSeconds) {
+      return null;
+    }
+    return Duration(seconds: seconds);
   }
 }
 

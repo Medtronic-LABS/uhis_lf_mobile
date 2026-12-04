@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uhis_next/core/api/frappe_client.dart';
@@ -23,6 +25,195 @@ void main() {
       adapter,
     );
   }
+
+  group('getJson', () {
+    test('GETs with auth headers and query, unwraps message', () async {
+      final (client, adapter) = build([
+        (_) async => jsonResponseBody({
+          'message': {'ok': true},
+        }),
+      ]);
+
+      final result = await client.getJson(
+        '/api/method/x',
+        queryParameters: {'knownHashes': 'a,b'},
+      );
+
+      expect(result, {'ok': true});
+      final request = adapter.requests.single;
+      expect(request.method, 'GET');
+      expect(request.uri.queryParameters, {'knownHashes': 'a,b'});
+      expect(request.headers['X-Auth-Token'], 'Bearer jwt-1');
+      expect(request.headers['tenantId'], '7');
+    });
+
+    test('no token -> unauthorized without calling the server', () async {
+      final (client, adapter) = build([
+        (_) async => jsonResponseBody({'message': {}}),
+      ], token: null);
+
+      await expectLater(
+        client.getJson('/x'),
+        throwsA(
+          isA<FrappeException>().having(
+            (e) => e.kind,
+            'kind',
+            FrappeErrorKind.unauthorized,
+          ),
+        ),
+      );
+      expect(adapter.callCount, 0);
+    });
+
+    for (final (status, kind) in [
+      (401, FrappeErrorKind.unauthorized),
+      (429, FrappeErrorKind.rateLimited),
+      (503, FrappeErrorKind.unavailable),
+    ]) {
+      test('HTTP $status -> ${kind.name}', () async {
+        final (client, _) = build([
+          (_) async => jsonResponseBody({'exc_type': 'X'}, statusCode: status),
+        ]);
+        await expectLater(
+          client.getJson('/x'),
+          throwsA(isA<FrappeException>().having((e) => e.kind, 'kind', kind)),
+        );
+      });
+    }
+
+    for (final (header, expected) in <(String?, Duration?)>[
+      ('120', const Duration(seconds: 120)),
+      (null, null),
+      ('soon', null),
+      ('-5', null),
+      ('21600', const Duration(hours: 6)),
+      ('999999999', null),
+    ]) {
+      test('429 Retry-After "$header" -> $expected', () async {
+        final (client, _) = build([
+          (_) async => ResponseBody.fromString(
+                '{}',
+                429,
+                headers: {
+                  'content-type': ['application/json'],
+                  if (header != null) 'retry-after': [header],
+                },
+              ),
+        ]);
+        await expectLater(
+          client.getJson('/x'),
+          throwsA(
+            isA<FrappeException>().having(
+              (e) => e.retryAfter,
+              'retryAfter',
+              expected,
+            ),
+          ),
+        );
+      });
+    }
+
+    for (final (status, expected) in <(int, Duration?)>[
+      (503, const Duration(seconds: 90)),
+      (500, null),
+      (401, null),
+    ]) {
+      test('Retry-After on HTTP $status -> $expected', () async {
+        final (client, _) = build([
+          (_) async => ResponseBody.fromString(
+                '{}',
+                status,
+                headers: {
+                  'content-type': ['application/json'],
+                  'retry-after': ['90'],
+                },
+              ),
+        ]);
+        await expectLater(
+          client.getJson('/x'),
+          throwsA(
+            isA<FrappeException>().having(
+              (e) => e.retryAfter,
+              'retryAfter',
+              expected,
+            ),
+          ),
+        );
+      });
+    }
+
+    test('a declared Content-Length over the cap is refused', () async {
+      final (client, _) = build([
+        (_) async => ResponseBody.fromString(
+              '{"message":{"a":1}}',
+              200,
+              headers: {
+                'content-type': ['application/json'],
+                'content-length': ['500'],
+              },
+            ),
+      ]);
+      await expectLater(
+        client.getJson('/x', maxResponseBytes: 100),
+        throwsA(
+          isA<FrappeException>()
+              .having((e) => e.kind, 'kind', FrappeErrorKind.badResponse)
+              .having((e) => e.message, 'message', contains('too large')),
+        ),
+      );
+    });
+
+    test('a streamed body over the cap is cut off without a length', () async {
+      final big = '{"message":{"a":"${'x' * 400}"}}';
+      final (client, _) = build([
+        (_) async => ResponseBody(
+              Stream.fromIterable([
+                Uint8List.fromList(big.codeUnits.sublist(0, 200)),
+                Uint8List.fromList(big.codeUnits.sublist(200)),
+              ]),
+              200,
+              headers: {
+                'content-type': ['application/json'],
+              },
+            ),
+      ]);
+      await expectLater(
+        client.getJson('/x', maxResponseBytes: 100),
+        throwsA(
+          isA<FrappeException>().having(
+            (e) => e.message,
+            'message',
+            contains('too large'),
+          ),
+        ),
+      );
+    });
+
+    test('a body within the cap is returned', () async {
+      final (client, _) = build([
+        (_) async => jsonResponseBody({
+              'message': {'ok': true},
+            }),
+      ]);
+      expect(await client.getJson('/x', maxResponseBytes: 1000), {'ok': true});
+    });
+
+    test('body without a message object -> badResponse', () async {
+      final (client, _) = build([
+        (_) async => jsonResponseBody({'data': 1}),
+      ]);
+      await expectLater(
+        client.getJson('/x'),
+        throwsA(
+          isA<FrappeException>().having(
+            (e) => e.kind,
+            'kind',
+            FrappeErrorKind.badResponse,
+          ),
+        ),
+      );
+    });
+  });
 
   group('postJson', () {
     test('sends X-Auth-Token + tenantId and unwraps message', () async {

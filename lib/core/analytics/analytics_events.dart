@@ -216,6 +216,8 @@ abstract final class AnalyticsParam {
   static const fieldsFilled = 'fields_filled';
   static const scanMs = 'scan_ms';
   static const generationMs = 'generation_ms';
+  /// Days since the offline guideline pack was downloaded (no visit data).
+  static const packAgeDays = 'pack_age_days';
   static const responseMs = 'response_ms';
   static const askedAgain = 'asked_again';
   static const questions = 'questions';
@@ -376,6 +378,8 @@ abstract final class AnalyticsValue {
   static const scan = 'scan';
   static const partial = 'partial';
   static const offlineTemplate = 'offline_template';
+  static const offlineGuideline = 'offline_guideline';
+  static const offlineError = 'offline_error';
   static const typed = 'typed';
   static const suggested = 'suggested';
   static const retry = 'retry';

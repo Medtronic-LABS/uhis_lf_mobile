@@ -243,6 +243,13 @@ class AppConfig {
         defaultValue: true,
       );
 
+  /// Whether Step 3 may compose a care plan on the device from the downloaded
+  /// guideline packs when the AI service is unreachable (or every Step 3 AI
+  /// toggle is off). Set `--dart-define=OFFLINE_NABA=false` to behave as
+  /// before: the rule-based plan only.
+  static bool get offlineNabaEnabled =>
+      const bool.fromEnvironment('OFFLINE_NABA', defaultValue: true);
+
   // ── AI Scribe feature flags (S4.5) ────────────────────────────────────────
 
   /// Whether the AI Scribe feature is enabled at all.
