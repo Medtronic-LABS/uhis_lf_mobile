@@ -7490,11 +7490,44 @@ abstract final class CardScanFailureStrings {
         'CardScan.offline',
         "No connection — enter the values manually or try again when online.",
       ),
+      CardScanFailure.readerNotReady => getTranslatedString(
+        'CardScan.readerNotReady',
+        "The card reader on this phone isn't ready — enter the values manually or install an updated card pack.",
+      ),
       CardScanFailure.serviceUnavailable => getTranslatedString(
         'CardScan.serviceUnavailable',
         "Card reading is unavailable right now — enter the values manually.",
       ),
       };
+}
+
+/// Settings > Card packs: the list of installed packs and the import messages.
+abstract final class CardPackStrings {
+  CardPackStrings._();
+
+  static String get addPack => getTranslatedString('CardPacks.addPack', 'Add card pack');
+  static String get noPack => getTranslatedString('CardPacks.noPack', 'No card pack installed. Add a .cardpack file.');
+  static String get readFailed => getTranslatedString('CardPacks.readFailed', 'Could not read the card packs on this phone.');
+  static String notCardPackFile(String name) =>
+      getTranslatedString('CardPacks.notCardPackFile', '{name} is not a .cardpack file', params: {'name': name});
+  static String added(String name, int version) =>
+      getTranslatedString('CardPacks.added', 'Added {name} v{version}', params: {'name': name, 'version': '$version'});
+  static String addedUntested(String name, int version) => getTranslatedString(
+        'CardPacks.addedUntested',
+        'Added {name} v{version}. It has no accuracy test results, so check what it reads.',
+        params: {'name': name, 'version': '$version'},
+      );
+  static String tooWeak(String name, int version, int percent) => getTranslatedString(
+        'CardPacks.tooWeak',
+        '{name} v{version} was not added: it read only {percent}% of its own test cells correctly. Install a better trained pack.',
+        params: {'name': name, 'version': '$version', 'percent': '$percent'},
+      );
+  static String notUsed(String reason) => getTranslatedString('CardPacks.notUsed', 'Not used: {reason}', params: {'reason': reason});
+  static String packSubtitle(String id, int version, int fields) => getTranslatedString(
+        'CardPacks.packSubtitle',
+        '{id} · v{version} · {fields} fields',
+        params: {'id': id, 'version': '$version', 'fields': '$fields'},
+      );
 }
 
 abstract final class NcdScanStrings {

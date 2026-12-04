@@ -14803,6 +14803,46 @@
     "en": "Card reading is unavailable right now — enter the values manually.",
     "bn": "কার্ড পড়ার সেবা এখন পাওয়া যাচ্ছে না — মানগুলো নিজে লিখুন।"
   },
+  "CardScan.readerNotReady": {
+    "en": "The card reader on this phone isn't ready — enter the values manually or install an updated card pack.",
+    "bn": "এই ফোনের কার্ড রিডার প্রস্তুত নয় — মানগুলো নিজে লিখুন অথবা আপডেট করা কার্ড প্যাক ইনস্টল করুন।"
+  },
+  "CardPacks.addPack": {
+    "en": "Add card pack",
+    "bn": "কার্ড প্যাক যোগ করুন"
+  },
+  "CardPacks.noPack": {
+    "en": "No card pack installed. Add a .cardpack file.",
+    "bn": "কোনো কার্ড প্যাক ইনস্টল করা নেই। একটি .cardpack ফাইল যোগ করুন।"
+  },
+  "CardPacks.readFailed": {
+    "en": "Could not read the card packs on this phone.",
+    "bn": "এই ফোনের কার্ড প্যাকগুলো পড়া যায়নি।"
+  },
+  "CardPacks.notCardPackFile": {
+    "en": "{name} is not a .cardpack file",
+    "bn": "{name} একটি .cardpack ফাইল নয়"
+  },
+  "CardPacks.added": {
+    "en": "Added {name} v{version}",
+    "bn": "{name} v{version} যোগ করা হয়েছে"
+  },
+  "CardPacks.addedUntested": {
+    "en": "Added {name} v{version}. It has no accuracy test results, so check what it reads.",
+    "bn": "{name} v{version} যোগ করা হয়েছে। এর কোনো নির্ভুলতা পরীক্ষার ফল নেই, তাই এটি যা পড়ে তা যাচাই করুন।"
+  },
+  "CardPacks.tooWeak": {
+    "en": "{name} v{version} was not added: it read only {percent}% of its own test cells correctly. Install a better trained pack.",
+    "bn": "{name} v{version} যোগ করা হয়নি: নিজের পরীক্ষার ঘরগুলোর মাত্র {percent}% সঠিক পড়েছে। আরও ভালোভাবে প্রশিক্ষিত একটি প্যাক ইনস্টল করুন।"
+  },
+  "CardPacks.notUsed": {
+    "en": "Not used: {reason}",
+    "bn": "ব্যবহার করা হচ্ছে না: {reason}"
+  },
+  "CardPacks.packSubtitle": {
+    "en": "{id} · v{version} · {fields} fields",
+    "bn": "{id} · v{version} · {fields}টি ঘর"
+  },
   "Epi.dateBeforeDobError": {
     "en": "Date cannot be before the patient's date of birth",
     "bn": "তারিখ রোগীর জন্ম তারিখের আগে হতে পারবে না"

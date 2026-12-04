@@ -23,6 +23,9 @@ enum CardScanFailure {
 
   /// Extraction service reachable but failed or answered unexpectedly.
   serviceUnavailable,
+
+  /// The on-device reader has no usable card pack (none installed, or its reader was never trained): manual entry is the fallback.
+  readerNotReady,
 }
 
 /// Refines a read failure with a blur check on the captured photo: a blurry

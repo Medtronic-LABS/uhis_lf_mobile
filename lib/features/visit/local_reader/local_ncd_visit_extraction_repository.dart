@@ -8,6 +8,7 @@ import '../ncd/ncd_visit_extraction_models.dart';
 import '../ncd/ncd_visit_extraction_repository.dart';
 import 'anc_reader.dart';
 import 'card_pipeline.dart';
+import 'card_pack.dart' show PackException;
 import 'card_processor.dart' show NoCardFoundException;
 import 'pack_store.dart';
 
@@ -58,6 +59,9 @@ class LocalNcdVisitExtractionRepository implements NcdVisitExtractionRepository 
     } on NoCardFoundException catch (e) {
       debugPrint('LOCALREAD ncd no card: ${e.message}');
       throw const NcdVisitExtractionException('Local reader found no NCD card', failure: CardScanFailure.cardNotIdentified);
+    } on PackException catch (e) {
+      debugPrint('LOCALREAD ncd pack not usable: ${e.message}');
+      throw const NcdVisitExtractionException('Local reader has no usable NCD card pack', failure: CardScanFailure.readerNotReady);
     } on Object catch (e) {
       debugPrint('LOCALREAD ncd failed: $e');
       throw NcdVisitExtractionException('Local reader failed: $e', failure: CardScanFailure.unreadable);
