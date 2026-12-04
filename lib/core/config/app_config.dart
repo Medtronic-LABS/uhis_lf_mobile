@@ -156,13 +156,6 @@ class AppConfig {
     return explicit.isNotEmpty ? explicit : apiBaseUrl;
   }
 
-  /// Base URL for the AI Assistant service (port 8097 when running locally).
-  /// Derives from [aiServiceBaseUrl] when set; otherwise routes through nginx.
-  static String get assistantBaseUrl {
-    if (aiServiceBaseUrl.isNotEmpty) return aiServiceBaseUrl;
-    return apiBaseUrl;
-  }
-
   /// Base URL for `POST /mobile/app-version` on leapfrog-ai-service. Uses
   /// [aiServiceBaseUrl] when set (e.g. `http://<emulator-host>:8095`); otherwise
   /// [apiBaseUrl] with the `/ai-scribe/mobile/app-version` gateway path.
@@ -249,6 +242,13 @@ class AppConfig {
         'AI_PATHWAY_ENABLED',
         defaultValue: true,
       );
+
+  /// Whether Step 3 may compose a care plan on the device from the downloaded
+  /// guideline packs when the AI service is unreachable (or every Step 3 AI
+  /// toggle is off). Set `--dart-define=OFFLINE_NABA=false` to behave as
+  /// before: the rule-based plan only.
+  static bool get offlineNabaEnabled =>
+      const bool.fromEnvironment('OFFLINE_NABA', defaultValue: true);
 
   // ── AI Scribe feature flags (S4.5) ────────────────────────────────────────
 

@@ -1,10 +1,11 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
-import '../../../core/api/api_client.dart';
 import '../../../core/api/endpoints.dart';
-import '../../../core/config/app_config.dart';
+import '../../../core/api/frappe_client.dart';
+import 'card_scan_failure.dart';
 
 /// Normalized (0-1) bounding box, relative to the full card photo — lets a
 /// scan screen draw a highlight without any separate CV pass. Shared by
@@ -38,18 +39,26 @@ class CardBoundingBox {
 /// (or its stack trace) up to the UI layer. Shared by every programme's
 /// repository (EPI, ANC, ...) so each can catch/map its own exception type.
 class CardExtractionTransportException implements Exception {
-  const CardExtractionTransportException(this.message, {this.statusCode});
+  const CardExtractionTransportException(
+    this.message, {
+    required this.failure,
+    this.statusCode,
+  });
 
+  /// Diagnostic text for logs only — the UI maps [failure] to localized copy.
   final String message;
+  final CardScanFailure failure;
   final int? statusCode;
 
   @override
   String toString() => message;
 }
 
-/// Shared HTTP plumbing for every `/card-extraction/extract` call — gateway/
-/// direct dual-path resolution, the long vote-call timeout, and multipart
-/// upload. Mirrors [VisitBriefingRepository]'s gateway/direct pattern.
+/// Shared HTTP plumbing for every card-extraction call — the Frappe
+/// `spice_next_ai` endpoint ([Endpoints.cardExtractionExtract]) via
+/// [FrappeClient], the long vote-call timeout, and the multipart upload
+/// (same `card_image` / `programme` / `visit_number` fields as the legacy
+/// ai-scribe route).
 ///
 /// Extracted once EPI and ANC both needed the identical transport (only the
 /// `programme` value and a couple of optional form fields differ) — each
@@ -59,7 +68,7 @@ class CardExtractionTransportException implements Exception {
 class CardExtractionTransport {
   const CardExtractionTransport(this._client);
 
-  final ApiClient _client;
+  final FrappeClient _client;
 
   /// The backend majority-votes 3 independent Gemini calls per card (see
   /// `card_extraction_service._majority_vote`/`_majority_vote_anc`) to catch
@@ -70,19 +79,16 @@ class CardExtractionTransport {
   /// the app's fast endpoints rely on.
   static const timeout = Duration(seconds: 180);
 
-  (Dio, String) _resolve(String gatewayPath, String directPath) {
-    final aiUrl = AppConfig.aiServiceBaseUrl;
-    if (aiUrl.isNotEmpty) {
-      final direct = Dio(BaseOptions(
-        baseUrl: aiUrl,
-        connectTimeout: const Duration(seconds: 5),
-        sendTimeout: timeout,
-        receiveTimeout: timeout,
-      ));
-      _client.attachAiServiceAuth(direct);
-      return (direct, directPath);
-    }
-    return (_client.dio, gatewayPath);
+  /// spice_next_ai answers 417 when the photo itself can't be read (bad type,
+  /// too large, nothing legible); no response at all (offline, DNS, timeout)
+  /// is a connectivity failure; anything else is the service being unavailable.
+  @visibleForTesting
+  static CardScanFailure failureFor(FrappeException e) {
+    if (e.statusCode == 417) return CardScanFailure.unreadable;
+    return switch (e.kind) {
+      FrappeErrorKind.network => CardScanFailure.offline,
+      _ => CardScanFailure.serviceUnavailable,
+    };
   }
 
   /// Sends [cardImage] to the card-extraction service for [programme],
@@ -93,20 +99,21 @@ class CardExtractionTransport {
   /// Throws [CardExtractionTransportException] on any failure (network,
   /// timeout, non-2xx, or an unexpected response shape) — callers map this
   /// to their own typed exception.
+  ///
+  /// [visitUuid] is the visit's telemetry `visitUuid` (LEAP-155), sent so the
+  /// AI service can join the scan to GA and telemetry.
   Future<Map<String, dynamic>> extract({
     required String programme,
     required File cardImage,
     int? visitNumber,
+    String? visitUuid,
   }) async {
-    final (dio, path) = _resolve(
-      Endpoints.cardExtractionExtract,
-      '/card-extraction/extract',
-    );
     final ext = cardImage.path.split('.').last.toLowerCase();
     final mime = ext == 'png' ? 'image/png' : 'image/jpeg';
     final form = FormData.fromMap({
       'programme': programme,
       if (visitNumber != null) 'visit_number': '$visitNumber',
+      if (visitUuid != null && visitUuid.isNotEmpty) 'visit_uuid': visitUuid,
       'card_image': await MultipartFile.fromFile(
         cardImage.path,
         filename: 'card.$ext',
@@ -114,27 +121,26 @@ class CardExtractionTransport {
       ),
     });
     try {
-      final response = await dio.post<dynamic>(
-        path,
-        data: form,
-        // Per-request override — the gateway path's [dio] is [ApiClient]'s
-        // shared instance, whose global timeout is sized for the rest of
-        // the app's fast endpoints, not this call's ~130s vote latency.
-        options: Options(sendTimeout: timeout, receiveTimeout: timeout),
+      final raw = await _client.postMultipart(
+        Endpoints.cardExtractionExtract,
+        form,
+        // The vote calls take far longer than FrappeClient's default budget.
+        sendTimeout: timeout,
+        receiveTimeout: timeout,
       );
-      final raw = response.data;
-      if (raw is! Map<String, dynamic>) {
+      // Optional: an older service omits it, which reads as "recognised".
+      if (raw['cardRecognised'] == false) {
         throw const CardExtractionTransportException(
-          'Unexpected response from card extraction.',
+          'Card extraction: photo is not the expected card',
+          failure: CardScanFailure.cardNotIdentified,
         );
       }
       return raw;
-    } on DioException catch (e) {
+    } on FrappeException catch (e) {
       throw CardExtractionTransportException(
-        e.response?.statusCode == 422
-            ? 'Could not read this card.'
-            : 'Card extraction unavailable — try again when online.',
-        statusCode: e.response?.statusCode,
+        'Card extraction failed: ${e.kind.name}',
+        failure: failureFor(e),
+        statusCode: e.statusCode,
       );
     }
   }

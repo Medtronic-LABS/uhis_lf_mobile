@@ -107,12 +107,12 @@ class FieldOption {
   String get wireValue => (value != null && value!.isNotEmpty) ? value! : id;
 
   /// Locale-pure label for UI: Bangla when available in Bangla mode, else English.
-  String get displayName {
-    if (AppLocale.isBangla &&
-        cultureValue != null &&
-        cultureValue!.trim().isNotEmpty) {
-      return cultureValue!;
-    }
+  String get displayName => labelIn(bangla: AppLocale.isBangla);
+
+  /// Bangla [cultureValue] when [bangla] and one exists, else English [name].
+  String labelIn({required bool bangla}) {
+    final culture = cultureValue?.trim();
+    if (bangla && culture != null && culture.isNotEmpty) return cultureValue!;
     return name;
   }
 

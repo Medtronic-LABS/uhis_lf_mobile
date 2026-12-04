@@ -9,34 +9,18 @@
 /// by their own screen tests).
 library;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:uhis_next/core/constants/app_strings.dart';
 import 'package:uhis_next/core/models/programme.dart';
-import 'package:uhis_next/features/visit/visit_flow_screen.dart';
 
-Future<GoRouter> _pumpFlowAtStep3(WidgetTester tester) async {
-  final router = GoRouter(
-    initialLocation: '/flow',
-    routes: [
-      GoRoute(
-        path: '/flow',
-        builder: (_, _) => const VisitFlowScreen(
-          visitId: 'v1',
-          patientId: 'p1',
-          patientName: 'Nasrin Begum',
-          debugInitialStep: 2,
-        ),
-      ),
-      GoRoute(path: '/home', builder: (_, _) => const Text('home-route')),
-    ],
-  );
-  await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-  await tester.pumpAndSettle();
-  return router;
-}
+import '../../helpers/step3_harness.dart';
+
+Future<GoRouter> _pumpFlowAtStep3(WidgetTester tester) => pumpVisitFlowAtStep3(
+      tester,
+      patientName: 'Nasrin Begum',
+    );
 
 void main() {
   group('VisitFlowScreen progress header', () {

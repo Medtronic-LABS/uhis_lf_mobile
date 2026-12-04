@@ -2,16 +2,18 @@
 ///
 /// [GaVisit] follows one open of the visit flow and sends:
 /// `visit_started`, `visit_step_completed`, `visit_step_back`,
-/// `visit_completed` / `visit_abandoned`. Every event carries `visit_id`, a
-/// random id made for GA only — it is not the encounter id, the patient id or
-/// the in-house telemetry `visitUuid`, so GA can't link a visit to a patient.
+/// `visit_completed` / `visit_abandoned`. Every event carries `visit_id`.
+///
+/// `visit_id` is the visit's in-house telemetry `visitUuid` (LEAP-155): the
+/// same random id the app sends to the AI service as `visitUuid`, so reports
+/// can join GA to that data per visit. It is never the encounter id or the
+/// patient id. The caller passes it in; this file does not read
+/// `TelemetryService` itself.
 ///
 /// [aiFieldOutcomes] turns the form's field provenance into one
 /// `ai_field_outcome` per field for AI Scribe and card scan.
 ///
-/// GA-only and separate from the in-house `TelemetryService`, which this file
-/// neither reads nor changes. Pure Dart with an injectable clock so the timing
-/// rules are unit-testable.
+/// Pure Dart with an injectable clock so the timing rules are unit-testable.
 library;
 
 import 'dart:math';
@@ -37,9 +39,11 @@ class _StepClock {
 
 /// One open of the visit flow, as GA sees it.
 class GaVisit {
-  GaVisit._(this.encounterId, int Function()? clock)
+  GaVisit._(this.encounterId, String? visitId, int Function()? clock)
       : _clock = clock ?? _wallClock,
-        visitId = _newId() {
+        visitId = (visitId == null || visitId.trim().isEmpty)
+            ? _newId()
+            : visitId.trim() {
     startedAt = _clock();
   }
 
@@ -56,10 +60,20 @@ class GaVisit {
 
   /// Starts tracking a visit for [encounterId]. A visit still open for the
   /// same encounter (the flow was reopened without closing) is abandoned
-  /// first, so each open of the flow is its own GA visit.
-  static GaVisit start(String encounterId, {int Function()? clock}) {
+  /// first.
+  ///
+  /// [visitId] is the telemetry `visitUuid` for [encounterId], sent as
+  /// `visit_id`. Reopening the flow for the same encounter keeps that id, so
+  /// one visit can have several `visit_started` events; count distinct
+  /// `visit_id`s for visits. Without one (tests, or no telemetry) a random id
+  /// is used, which joins to nothing.
+  static GaVisit start(
+    String encounterId, {
+    String? visitId,
+    int Function()? clock,
+  }) {
     _open.remove(encounterId)?.abandon();
-    final visit = GaVisit._(encounterId, clock);
+    final visit = GaVisit._(encounterId, visitId, clock);
     _open[encounterId] = visit;
     return visit;
   }
@@ -91,7 +105,7 @@ class GaVisit {
   final int Function() _clock;
   final String encounterId;
 
-  /// Random id sent as `visit_id`.
+  /// Sent as `visit_id`: the telemetry `visitUuid` passed to [start].
   final String visitId;
   late final int startedAt;
 

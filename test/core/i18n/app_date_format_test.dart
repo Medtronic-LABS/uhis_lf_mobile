@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 
 import 'package:uhis_next/core/i18n/app_date_format.dart';
 import 'package:uhis_next/core/i18n/app_locale.dart';
@@ -26,8 +27,11 @@ void main() {
     final out = AppDateFormat.dayMonthYearFmt.format(date);
 
     expect(out, isNot(contains('Aug')), reason: 'month should be localized');
-    expect(RegExp(r'[0-9]').hasMatch(out), isFalse,
-        reason: 'no Latin digits should survive: $out');
+    expect(
+      RegExp(r'[0-9]').hasMatch(out),
+      isFalse,
+      reason: 'no Latin digits should survive: $out',
+    );
   });
 
   test('a language switch is reflected immediately', () {
@@ -50,8 +54,11 @@ void main() {
       AppDateFormat.monthYearFmt.format(date),
       AppDateFormat.dayMonthFmt.format(date),
     ]) {
-      expect(RegExp(r'[0-9]').hasMatch(formatted), isFalse,
-          reason: 'Latin digits leaked through: $formatted');
+      expect(
+        RegExp(r'[0-9]').hasMatch(formatted),
+        isFalse,
+        reason: 'Latin digits leaked through: $formatted',
+      );
     }
   });
 
@@ -60,5 +67,12 @@ void main() {
     // would be unparseable.
     AppLocale.current = AppLanguage.bangla;
     expect(AppDateFormat.iso(date), '2026-08-10');
+  });
+
+  test('the numeric banner date keeps Latin digits in Bangla', () {
+    AppLocale.current = AppLanguage.bangla;
+    Intl.defaultLocale = 'bn';
+    addTearDown(() => Intl.defaultLocale = null);
+    expect(AppDateFormat.dayMonthYearNumericFmt.format(date), '10-08-2026');
   });
 }

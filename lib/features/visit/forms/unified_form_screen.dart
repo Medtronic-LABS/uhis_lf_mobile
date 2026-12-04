@@ -16,6 +16,7 @@ import '../../../core/telemetry/telemetry_service.dart';
 import '../../../core/telemetry/visit_content_service.dart';
 import '../../realtime_asr/realtime_asr_controller.dart';
 import '../../../core/constants/app_strings.dart';
+import '../immunisation/card_scan_failure.dart';
 import '../../../core/preferences/ai_feature_toggles_notifier.dart';
 import '../../../core/i18n/app_date_format.dart';
 import '../../../core/i18n/app_locale.dart';
@@ -820,6 +821,7 @@ class _UnifiedFormScreenState extends State<UnifiedFormScreen> {
       final visitContent = AppConfig.visitContentTelemetryEnabled
           ? ctx.read<VisitContentService>()
           : null;
+      final telemetry = ctx.read<TelemetryService>();
       await notifier.submit();
       if (visitContent != null) {
         // Flush the live ASR session before reading the transcript — submit
@@ -831,7 +833,7 @@ class _UnifiedFormScreenState extends State<UnifiedFormScreen> {
         }
         final transcript = _liveAsrCtrl?.fullTranscript;
         await visitContent.recordTranscript(
-          visitUuid: ctx.read<TelemetryService>().ensureVisitUuid(encounterId),
+          visitUuid: telemetry.ensureVisitUuid(encounterId),
           patientId: patientId,
           // The just-flushed controller first — it includes the final
           // segments the stop() above captured. The pushed value only as a
@@ -1753,249 +1755,6 @@ class _VitalsTrendCardState extends State<_VitalsTrendCard> {
   }
 }
 
-// _GestationalAgeCard and _DateSubBox extracted to
-// lib/core/widgets/gestational_age_card.dart.
-
-class _GestationalAgeCard extends StatelessWidget {
-  const _GestationalAgeCard({
-    required this.lmpDate,
-    required this.eddDate,
-    required this.gestationalWeeks,
-  });
-
-  final DateTime? lmpDate;
-  final DateTime? eddDate;
-  final int? gestationalWeeks;
-
-  static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-
-  static String _fmt(DateTime d) =>
-      '${d.day} ${_months[d.month - 1]} ${d.year}';
-
-  static const _pinkAccent = Color(0xFF9D174D);
-  static const _navy = Color(0xFF1B2B5E);
-  static const _unitGrey = Color(0xFF6B7280);
-
-  @override
-  Widget build(BuildContext context) {
-    final lmpStr = lmpDate != null ? _fmt(lmpDate!) : null;
-    final eddStr = eddDate != null ? _fmt(eddDate!) : null;
-
-    int? weeks;
-    int? days;
-    if (lmpDate != null) {
-      final total = DateTime.now().difference(lmpDate!).inDays;
-      weeks = total ~/ 7;
-      days = total % 7;
-    } else if (gestationalWeeks != null) {
-      weeks = gestationalWeeks;
-      days = 0;
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-      child: Container(
-        decoration: BoxDecoration(
-          color: const Color(0xFFFDF2F8),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFF9A8D4)),
-        ),
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Hero row: circle avatar + label + number
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: const Text('🤰', style: TextStyle(fontSize: 19)),
-                ),
-                const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      ComposerStrings.gestationalAgeLabel.toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        color: _pinkAccent,
-                        letterSpacing: 0.6,
-                        height: 1,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    RichText(
-                      text: TextSpan(
-                        style: const TextStyle(
-                          fontFamily: AppFonts.display,
-                          color: _navy,
-                          height: 1,
-                        ),
-                        children: weeks != null
-                            ? [
-                                TextSpan(
-                                  text: '$weeks ',
-                                  style: const TextStyle(
-                                    fontSize: 21,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: ComposerStrings.gestationalAgeWeeks,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: _unitGrey,
-                                  ),
-                                ),
-                                if (days != null && days > 0) ...[
-                                  TextSpan(
-                                    text: ' $days ',
-                                    style: const TextStyle(
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.w900,
-                                      color: _navy,
-                                    ),
-                                  ),
-                                  TextSpan(
-                                    text: ComposerStrings.gestationalAgeDays,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: _unitGrey,
-                                    ),
-                                  ),
-                                ],
-                              ]
-                            : [
-                                TextSpan(
-                                  text: '— ',
-                                  style: const TextStyle(
-                                    fontSize: 21,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: ComposerStrings.gestationalAgeWeeks,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: _unitGrey,
-                                  ),
-                                ),
-                              ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            // LMP + EDD row
-            Row(
-              children: [
-                Expanded(
-                  child: _DateSubBox(
-                    emoji: '📅',
-                    label: ComposerStrings.pregnancyOverviewLmp,
-                    value: lmpStr,
-                    valueColor: _navy,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _DateSubBox(
-                    emoji: '🍼',
-                    label: ComposerStrings.pregnancyOverviewEdd,
-                    value: eddStr,
-                    valueColor: const Color(0xFFDB2777),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DateSubBox extends StatelessWidget {
-  const _DateSubBox({
-    required this.emoji,
-    required this.label,
-    required this.value,
-    required this.valueColor,
-  });
-
-  final String emoji;
-  final String label;
-  final String? value;
-  final Color valueColor;
-
-  static const _pinkAccent = Color(0xFF9D174D);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(emoji, style: const TextStyle(fontSize: 12)),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: _pinkAccent,
-                  letterSpacing: 0.6,
-                ),
-              ),
-            ],
-          ),
-          Text(
-            value ?? '—',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: valueColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 // ── ANC card scan floating button ─────────────────────────────────────────────
 
 /// Floating "📷 Scan card" button, pinned to the bottom-right of the ANC
@@ -2042,7 +1801,11 @@ class _AncScanFab extends StatelessWidget {
     if (!context.mounted) return;
     if (visitNumber < 1) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(EpiStrings.scanFailed)),
+        SnackBar(
+          content: Text(CardScanFailureStrings.forFailure(
+            CardScanFailure.visitNotResolved,
+          )),
+        ),
       );
       return;
     }
@@ -2065,7 +1828,12 @@ class _AncScanFab extends StatelessWidget {
       _trackCardScanResult('anc', notifier.encounterId, scanOpenedAt,
           AnalyticsValue.failed);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(EpiStrings.scanFailed)),
+        SnackBar(
+          content: Text(CardScanFailureStrings.forFailure(
+            CardScanFailure.visitDataMissing,
+            visitNumber: visitNumber,
+          )),
+        ),
       );
       return;
     }
@@ -2073,11 +1841,15 @@ class _AncScanFab extends StatelessWidget {
     _trackCardScanResult('anc', notifier.encounterId, scanOpenedAt,
         AnalyticsValue.success,
         fieldsFilled: applied);
+    final lmpSkip = notifier.lastScanLmpSkip;
+    final filledMessage = result.flagged && result.flagReason != null
+        ? '$applied field(s) filled from card · ${Step2AsrStrings.scanFilledBadge} — double-check against the card'
+        : '$applied field(s) filled from card';
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(result.flagged && result.flagReason != null
-            ? '$applied field(s) filled from card · ${Step2AsrStrings.scanFilledBadge} — double-check against the card'
-            : '$applied field(s) filled from card'),
+        content: Text(lmpSkip == null
+            ? filledMessage
+            : '$filledMessage\n${AncLmpScanStrings.forSkip(lmpSkip)}'),
       ),
     );
   }
@@ -2119,7 +1891,11 @@ class _NcdScanFab extends StatelessWidget {
     if (!context.mounted) return;
     if (visitNumber < 1) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(EpiStrings.scanFailed)),
+        SnackBar(
+          content: Text(CardScanFailureStrings.forFailure(
+            CardScanFailure.visitNotResolved,
+          )),
+        ),
       );
       return;
     }
@@ -2142,7 +1918,12 @@ class _NcdScanFab extends StatelessWidget {
       _trackCardScanResult('ncd', notifier.encounterId, scanOpenedAt,
           AnalyticsValue.failed);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(EpiStrings.scanFailed)),
+        SnackBar(
+          content: Text(CardScanFailureStrings.forFailure(
+            CardScanFailure.visitDataMissing,
+            visitNumber: visitNumber,
+          )),
+        ),
       );
       return;
     }
@@ -2182,10 +1963,26 @@ class _NcdScanFab extends StatelessWidget {
 /// card scan, and not yet reviewed by the SK. The badge disappears as soon
 /// as the SK edits the field (source flips to [FieldSource.aiModified] /
 /// [FieldSource.scanModified] in [UnifiedFormNotifier.updateField]).
-class _AiFilledBadgeWrap extends StatelessWidget {
-  const _AiFilledBadgeWrap({required this.child, this.isScan = false});
+///
+/// Every field is wrapped, badge or not, and [child] stays the Stack's first
+/// child. Adding or removing the wrapper on the first keystroke would change
+/// the tree shape, so Flutter would rebuild the field from scratch: its focus
+/// node is thrown away and focus falls back to the field edited before it,
+/// which made the cursor and the page jump back there.
+@visibleForTesting
+class AiFilledBadgeWrap extends StatelessWidget {
+  const AiFilledBadgeWrap({
+    super.key,
+    required this.child,
+    this.showBadge = true,
+    this.isScan = false,
+  });
 
   final Widget child;
+
+  /// False keeps the wrapper (and so the field's state and focus) but draws
+  /// no badge.
+  final bool showBadge;
 
   /// True shows the camera-scan variant (distinct icon/color/label) instead
   /// of the AI Scribe variant — lets the SK tell the two fill provenances
@@ -2203,33 +2000,34 @@ class _AiFilledBadgeWrap extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         child,
-        Positioned(
-          top: -6,
-          right: 8,
-          child: Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 10, color: Colors.white),
-                const SizedBox(width: 3),
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
+        if (showBadge)
+          Positioned(
+            top: -6,
+            right: 8,
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 10, color: Colors.white),
+                  const SizedBox(width: 3),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -2623,11 +2421,15 @@ class _SectionCard extends StatelessWidget {
         child = _fieldRow(context, def, ref, questionNumber: questionNumber);
       }
 
-      if (badgeIds.any(aiPending)) {
-        child = _AiFilledBadgeWrap(child: child);
-      } else if (badgeIds.any(scanPending)) {
-        child = _AiFilledBadgeWrap(child: child, isScan: true);
-      }
+      // Always wrapped, so clearing the badge on the first edit doesn't
+      // rebuild the field and steal its focus (see [AiFilledBadgeWrap]).
+      final showAiBadge = badgeIds.any(aiPending);
+      final showScanBadge = !showAiBadge && badgeIds.any(scanPending);
+      child = AiFilledBadgeWrap(
+        showBadge: showAiBadge || showScanBadge,
+        isScan: showScanBadge,
+        child: child,
+      );
 
       // Zero-height anchor so a failed submit can scroll straight to this
       // exact field (or, for composite rows, to the shared card) instead of

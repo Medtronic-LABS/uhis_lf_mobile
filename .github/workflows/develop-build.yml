@@ -6,6 +6,7 @@ name: Develop Build
 #   https://github.com/<owner>/<repo>/releases/download/develop-latest/LW-Develop.apk
 #
 # The link is the `develop-latest` GitHub pre-release, replaced on every merge.
+# The release notes list the PRs and Jira keys merged since the previous build.
 # Each build is also kept for 14 days as a workflow artifact, for going back to
 # an earlier commit.
 #
@@ -38,6 +39,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history: the release notes list every merge since the
+          # previous build (scripts/release_notes.sh).
+          fetch-depth: 0
 
       - uses: ./.github/actions/prepare-release-build
         with:
@@ -78,6 +83,18 @@ jobs:
           STABLE_NAME: LW-Develop.apk
         run: |
           cp "${APK_NAME}.apk" "${STABLE_NAME}"
+
+          # The notes list what was merged since the build being replaced, so
+          # read its commit before it is deleted.
+          PREVIOUS_SHA=$(gh release view "${RELEASE_TAG}" --json targetCommitish --jq .targetCommitish 2>/dev/null || true)
+          {
+            echo "Latest build of the \`develop\` branch, pointed at the develop backend. Not a Play Store release. Replaced on every merge into \`develop\`."
+            echo
+            echo "Built $(date -u +%F) from ${GITHUB_SHA::8}. Changes since ${PREVIOUS_SHA:0:8}:"
+            echo
+            REPO_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" scripts/release_notes.sh "${PREVIOUS_SHA}" "${GITHUB_SHA}"
+          } > release-notes.md
+
           # Replace the previous build: the tag has to move to this commit.
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release delete "${RELEASE_TAG}" --cleanup-tag --yes
@@ -87,5 +104,5 @@ jobs:
             --prerelease \
             --latest=false \
             --title "Develop build ${VERSION} (${GITHUB_SHA::8})" \
-            --notes "Latest build of the \`develop\` branch, pointed at the develop backend. Not a Play Store release. Replaced on every merge into \`develop\`."
+            --notes-file release-notes.md
           echo "Shareable link: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${STABLE_NAME}" >> "${GITHUB_STEP_SUMMARY}"

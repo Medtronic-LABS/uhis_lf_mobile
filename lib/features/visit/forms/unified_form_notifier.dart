@@ -33,6 +33,7 @@ import '../../../core/risk/ncd_status.dart';
 import '../../../core/risk/pnc_status.dart';
 import '../../../core/risk/pregnancy_outcome_status.dart';
 import '../anc/anc_visit_extraction_models.dart';
+import '../anc/scanned_lmp_skip.dart';
 import '../ncd/ncd_visit_extraction_models.dart';
 import '../../../core/risk/pw_risk_factors.dart';
 import '../../../core/time/calendar_day.dart';
@@ -74,23 +75,23 @@ class UnifiedFormNotifier extends ChangeNotifier {
     ReferralRepository? referralRepo,
     TelemetryService? telemetryService,
     ValueAuditDao? valueAuditDao,
-  })  : _encounterId = encounterId,
-        _patientId = patientId,
-        _activeFormTypes = activeFormTypes,
-        _draftDao = draftDao,
-        _assessmentRepo = assessmentRepo,
-        _patientDao = patientDao,
-        _pregnancySnapshotDao = pregnancySnapshotDao,
-        _pregnancyEpisodeDao = pregnancyEpisodeDao,
-        _memberId = memberId,
-        _householdId = householdId,
-        _villageId = villageId,
-        _householdMemberLocalId = householdMemberLocalId,
-        _pregnancyEpisodeId = pregnancyEpisodeId,
-        _defaultReferralSiteId = defaultReferralSiteId,
-        _referralRepo = referralRepo,
-        _telemetryService = telemetryService,
-        _valueAuditDao = valueAuditDao;
+  }) : _encounterId = encounterId,
+       _patientId = patientId,
+       _activeFormTypes = activeFormTypes,
+       _draftDao = draftDao,
+       _assessmentRepo = assessmentRepo,
+       _patientDao = patientDao,
+       _pregnancySnapshotDao = pregnancySnapshotDao,
+       _pregnancyEpisodeDao = pregnancyEpisodeDao,
+       _memberId = memberId,
+       _householdId = householdId,
+       _villageId = villageId,
+       _householdMemberLocalId = householdMemberLocalId,
+       _pregnancyEpisodeId = pregnancyEpisodeId,
+       _defaultReferralSiteId = defaultReferralSiteId,
+       _referralRepo = referralRepo,
+       _telemetryService = telemetryService,
+       _valueAuditDao = valueAuditDao;
 
   final String _encounterId;
   final String _patientId;
@@ -145,6 +146,12 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
   /// LMP date loaded from patient raw JSON at init.
   DateTime? get lmpDate => _lmpDate;
+
+  ScannedLmpSkip? _lastScanLmpSkip;
+
+  /// Why the last [applyScannedAncVisit] left the PW Profile LMP unfilled, or
+  /// null when it was applied, not applicable or SK-entered.
+  ScannedLmpSkip? get lastScanLmpSkip => _lastScanLmpSkip;
 
   /// Estimated delivery date (LMP + 280 days).
   DateTime? get eddDate => _eddDate;
@@ -249,6 +256,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       }
     }
   }
+
   /// `value` codes Spice sends (see [_withWireOptionValues]).
   set fieldDefs(Map<String, FieldDef> defs) => _fieldDefs = defs;
 
@@ -260,6 +268,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
   bool get lastIsReferred => _lastIsReferred;
   List<String> get lastReferredReasons => _lastReferredReasons;
   String? get lastReferralFacility => _lastReferralFacility;
+
   /// PWPROFILE risk labels for Step 3 (UHIS “Risk factors identified”).
   List<String> get lastPwRiskFactors => _lastPwRiskFactors;
 
@@ -288,7 +297,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// (field is hidden in the UI; value is still kept for payload / BMI).
   bool _isHeightLocked() {
     if (_heightLockedFromPrior) return true;
-    final visitNo = _asInt(_data.getValue('ancVisitNumber')) ??
+    final visitNo =
+        _asInt(_data.getValue('ancVisitNumber')) ??
         _asInt(_data.getValue('visitNo'));
     return visitNo != null && visitNo > 1;
   }
@@ -300,7 +310,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// not persist anything, so calling it here does not disturb or duplicate
   /// the assignment [submit] does later in the same visit.
   Future<int> resolveCurrentAncVisitNumber() async {
-    final existing = _asInt(_data.getValue('ancVisitNumber')) ??
+    final existing =
+        _asInt(_data.getValue('ancVisitNumber')) ??
         _asInt(_data.getValue('visitNo'));
     if (existing != null) return existing;
     final localId = await _localPatientId();
@@ -329,9 +340,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
   }
 
   /// All AI-populated fields still pending SK review (drives banner count).
-  int get aiPendingCount => _fieldSources.values
-      .where((s) => s == FieldSource.aiPending)
-      .length;
+  int get aiPendingCount =>
+      _fieldSources.values.where((s) => s == FieldSource.aiPending).length;
 
   /// FHIR encounter id for this visit.
   String get encounterId => _encounterId;
@@ -345,18 +355,14 @@ class UnifiedFormNotifier extends ChangeNotifier {
   String? get memberId => _memberId;
 
   /// Loads prior ANC visit snapshots for the vitals-trend card, oldest-first.
-  Future<List<VisitVitals>> ancVitalsHistory() async =>
-      _assessmentRepo.ancVitalsHistory(
-        _patientId,
-        alsoId: await _localPatientId(),
-      );
+  Future<List<VisitVitals>> ancVitalsHistory() async => _assessmentRepo
+      .ancVitalsHistory(_patientId, alsoId: await _localPatientId());
 
   /// ANC visits already on file for this patient (local + synced history).
-  Future<int> priorAncVisitCount() async =>
-      _assessmentRepo.priorAncVisitCount(
-        _patientId,
-        alsoId: await _localPatientId(),
-      );
+  Future<int> priorAncVisitCount() async => _assessmentRepo.priorAncVisitCount(
+    _patientId,
+    alsoId: await _localPatientId(),
+  );
 
   /// Returns the most-recent weight (kg) recorded for this patient from ANY
   /// prior visit, or `null` when no prior weight exists.
@@ -419,7 +425,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
     }
     // Resolve SK follow-up early so ncdSymptomsMedication visibility matches
     // Android BDNCD (shown only when prior NCD history exists).
-    final priorNcd = _patientId.isNotEmpty &&
+    final priorNcd =
+        _patientId.isNotEmpty &&
         await _assessmentRepo.hasPriorNcdAssessment(_patientId);
     if (priorNcd != _isNcdFollowUp) {
       _isNcdFollowUp = priorNcd;
@@ -599,8 +606,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
     if (!_activeFormTypes.contains('pncMother')) return;
     final snap = await _pregnancySnapshotForPatient();
     final illness = await _assessmentRepo.lastPncIllnessFlags(_patientId);
-    final ancAnemia =
-        await _assessmentRepo.hadAnemiaDuringPregnancy(_patientId);
+    final ancAnemia = await _assessmentRepo.hadAnemiaDuringPregnancy(
+      _patientId,
+    );
 
     bool isYes(Object? v) {
       if (v is bool) return v;
@@ -612,9 +620,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
         PregnancySnapshotRow.decodeJsonList(snap?.existingIllness) ?? const [];
     final dmFromSnap = existing.any((e) {
       final s = e.toLowerCase();
-      return s.contains('dm') ||
-          s.contains('gdm') ||
-          s.contains('diabetes');
+      return s.contains('dm') || s.contains('gdm') || s.contains('diabetes');
     });
 
     final highSugar = illness?['bloodSugar'];
@@ -623,19 +629,21 @@ class UnifiedFormNotifier extends ChangeNotifier {
       ancVisitCount: snap?.ancVisitNo ?? 0,
       hadAnemiaDuringPregnancy: ancAnemia,
       priorPncAnemiaLevel: illness?['anemia']?.toString(),
-      priorPncHighBloodSugar: highSugar == true ||
-          highSugar?.toString().toLowerCase() == 'true',
-      knownDmOrGdmFromHistory: dmFromSnap ||
+      priorPncHighBloodSugar:
+          highSugar == true || highSugar?.toString().toLowerCase() == 'true',
+      knownDmOrGdmFromHistory:
+          dmFromSnap ||
           isYes(illness?['dmPatient']) ||
           isYes(illness?['gdmPatient']),
     );
     debugPrint(
-        '[PncMandatory] visit=${_pncMandatoryHistory.pncVisitNumber} '
-        'anc=${_pncMandatoryHistory.ancVisitCount} '
-        'ancAnemia=${_pncMandatoryHistory.hadAnemiaDuringPregnancy} '
-        'priorAnemia=${_pncMandatoryHistory.priorPncAnemiaLevel} '
-        'priorHighSugar=${_pncMandatoryHistory.priorPncHighBloodSugar} '
-        'knownDm=${_pncMandatoryHistory.knownDmOrGdmFromHistory}');
+      '[PncMandatory] visit=${_pncMandatoryHistory.pncVisitNumber} '
+      'anc=${_pncMandatoryHistory.ancVisitCount} '
+      'ancAnemia=${_pncMandatoryHistory.hadAnemiaDuringPregnancy} '
+      'priorAnemia=${_pncMandatoryHistory.priorPncAnemiaLevel} '
+      'priorHighSugar=${_pncMandatoryHistory.priorPncHighBloodSugar} '
+      'knownDm=${_pncMandatoryHistory.knownDmOrGdmFromHistory}',
+    );
     notifyListeners();
   }
 
@@ -741,8 +749,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
     if (next == null) return;
 
     final iso = RmnchFollowUpCalculator.toFormDate(next);
-    debugPrint('[FollowUp] auto-seed followUpVisit=$iso '
-        '(forms=$_activeFormTypes)');
+    debugPrint(
+      '[FollowUp] auto-seed followUpVisit=$iso '
+      '(forms=$_activeFormTypes)',
+    );
     _setDerived('followUpVisit', iso);
     notifyListeners();
     _saveDraft();
@@ -808,7 +818,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
         source = 'snapshot.lmp';
       } else if (snap?.eddDate != null) {
         edd = DateTime.fromMillisecondsSinceEpoch(snap!.eddDate!);
-        lmp = edd.subtract(const Duration(days: 280));
+        lmp = edd.subtract(
+          const Duration(days: FieldVisibilityRules.eddOffsetDays),
+        );
         weeks = DateTime.now().difference(lmp).inDays ~/ 7;
         source = 'snapshot.edd→lmp';
       }
@@ -976,15 +988,17 @@ class UnifiedFormNotifier extends ChangeNotifier {
     // into manual entry. On a real handset `temperature` was edited 12 times
     // and reported as manual; the same downgrade hit any second edit within a
     // mirror group, because propagation leaves the whole group `aiModified`.
-    final aiOrigin = priorSource == FieldSource.aiPending ||
+    final aiOrigin =
+        priorSource == FieldSource.aiPending ||
         priorSource == FieldSource.aiModified;
-    final scanOrigin = priorSource == FieldSource.scanPending ||
+    final scanOrigin =
+        priorSource == FieldSource.scanPending ||
         priorSource == FieldSource.scanModified;
     _fieldSources[fieldId] = aiOrigin
         ? FieldSource.aiModified
         : scanOrigin
-            ? FieldSource.scanModified
-            : FieldSource.manual;
+        ? FieldSource.scanModified
+        : FieldSource.manual;
     if (fieldId == 'height' || fieldId == 'weight') {
       _recomputeBmi();
     }
@@ -998,8 +1012,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       _data = _data.setValue('pregnantWomanOnTreatment', null);
     }
     // Combined PO+PNC: picking dateOfDelivery drives daysSinceDelivery + follow-up.
-    if (fieldId == 'dateOfDelivery' &&
-        _activeFormTypes.contains('pncMother')) {
+    if (fieldId == 'dateOfDelivery' && _activeFormTypes.contains('pncMother')) {
       final days = UnifiedPayloadMapper.computeDaysSinceDelivery(_data);
       if (days != null) {
         _data = _data.setValue('daysSinceDelivery', days);
@@ -1042,7 +1055,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
     }
     if (fieldId == 'deliveryOutcomeType') {
       debugPrint(
-          '[DeliveryOutcome] updateField deliveryOutcomeType=$value → notifyListeners');
+        '[DeliveryOutcome] updateField deliveryOutcomeType=$value → notifyListeners',
+      );
       _resetPregnancyOutcomeBranches(value?.toString());
     }
     if (fieldId == 'timeOfDeath') {
@@ -1103,8 +1117,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
         return rule.visibility == 'visible';
       }
     }
-    final anyDriverSet =
-        rules.any((r) => _data.getValue(r.driverId) != null);
+    final anyDriverSet = rules.any((r) => _data.getValue(r.driverId) != null);
     if (anyDriverSet && rules.every((r) => r.visibility == 'visible')) {
       return false;
     }
@@ -1247,8 +1260,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       entry[key] = value;
     }
     // Spice clears cause when baby is marked alive.
-    if (key == 'isBabyAlive' &&
-        value?.toString().toLowerCase() == 'yes') {
+    if (key == 'isBabyAlive' && value?.toString().toLowerCase() == 'yes') {
       entry.remove('causeOfNeonatalDeath');
     }
     list[babyIndex] = entry;
@@ -1257,8 +1269,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
     // composite is a correction; any other SK entry is manual.
     _fieldSources['newbornDetails'] =
         _fieldSources['newbornDetails'] == FieldSource.aiPending
-            ? FieldSource.aiModified
-            : FieldSource.manual;
+        ? FieldSource.aiModified
+        : FieldSource.manual;
     notifyListeners();
     _saveDraft();
   }
@@ -1679,7 +1691,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
       return;
     }
 
-    final edd = lmp.add(const Duration(days: 280));
+    final edd = lmp.add(
+      const Duration(days: FieldVisibilityRules.eddOffsetDays),
+    );
     final weeks = days ~/ 7;
     final remDays = days % 7;
     _lmpDate = lmp;
@@ -1748,14 +1762,17 @@ class UnifiedFormNotifier extends ChangeNotifier {
     }
 
     debugPrint(
-        '<==================== ASR FORM FILL: ${fields.length} field(s) '
-        'incoming ====================>');
+      '<==================== ASR FORM FILL: ${fields.length} field(s) '
+      'incoming ====================>',
+    );
 
     for (final field in fields) {
       if (_isSkOwned(field.fieldId)) {
-        debugPrint('<----- asr SKIPPED  [${field.fieldId}] SK-owned '
-            '(${_fieldSources[field.fieldId]?.name}) — value "${field.value}" '
-            'NOT applied ----->');
+        debugPrint(
+          '<----- asr SKIPPED  [${field.fieldId}] SK-owned '
+          '(${_fieldSources[field.fieldId]?.name}) — value "${field.value}" '
+          'NOT applied ----->',
+        );
         countRejection('sk_owned');
         // AI disagreed with a value the SK had already entered. Previously
         // only counted as a rejection category and discarded — but it is the
@@ -1767,8 +1784,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
       final def = fieldDefs[field.fieldId];
       if (def == null) {
-        debugPrint('<----- asr REJECTED [${field.fieldId}] unknown field — '
-            'value "${field.value}" ----->');
+        debugPrint(
+          '<----- asr REJECTED [${field.fieldId}] unknown field — '
+          'value "${field.value}" ----->',
+        );
         rejected.add('${field.fieldId}: unknown field');
         countRejection('unsupported_field');
         continue;
@@ -1776,9 +1795,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
       final validated = _validateAgainstDef(field.value, def);
       if (validated == null) {
-        debugPrint('<----- asr REJECTED [${field.fieldId}] "${field.value}" '
-            'failed ${def.widgetHint.name} validation '
-            '(allowed: ${def.options.map((o) => o.id).join('/')}) ----->');
+        debugPrint(
+          '<----- asr REJECTED [${field.fieldId}] "${field.value}" '
+          'failed ${def.widgetHint.name} validation '
+          '(allowed: ${def.options.map((o) => o.id).join('/')}) ----->',
+        );
         rejected.add('${def.label}: "${field.value}" not a valid value');
         countRejection('validation_failed');
         continue;
@@ -1810,9 +1831,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
       if (field.fieldId == 'liveBirthNumbers') {
         appliedLiveBirthNumbers = true;
       }
-      debugPrint('<----- asr APPLIED  [${field.fieldId}] = $validated '
-          '${previous == null ? '' : '(was: $previous) '}'
-          'src="${field.sourceSegment ?? '-'}" ----->');
+      debugPrint(
+        '<----- asr APPLIED  [${field.fieldId}] = $validated '
+        '${previous == null ? '' : '(was: $previous) '}'
+        'src="${field.sourceSegment ?? '-'}" ----->',
+      );
       if (field.fieldId == 'height' || field.fieldId == 'weight') {
         _recomputeBmi();
       }
@@ -1832,11 +1855,16 @@ class UnifiedFormNotifier extends ChangeNotifier {
           _data = _data.setValue(key, v);
           _fieldSources[key] = FieldSource.aiPending;
           _fieldSourceSegments[key] = field.sourceSegment;
-          debugPrint('<----- asr APPLIED  [$key] = $v '
-              '(mirrored from bpLogDetails) ----->');
+          debugPrint(
+            '<----- asr APPLIED  [$key] = $v '
+            '(mirrored from bpLogDetails) ----->',
+          );
         }
-      } else if (const {'systolic', 'diastolic', 'pulse'}
-              .contains(field.fieldId) &&
+      } else if (const {
+            'systolic',
+            'diastolic',
+            'pulse',
+          }.contains(field.fieldId) &&
           !_isSkOwned('bpLogDetails')) {
         // Inverse: PNC/ANC flat BP → NCD bpLogDetails so both widgets
         // show the reading on a combined PNC+NCD (or PO+PNC+NCD) visit.
@@ -1861,8 +1889,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
         _fieldSources['facilityIdentifiedForDelivery'] = FieldSource.aiPending;
         _fieldSourceSegments['facilityIdentifiedForDelivery'] =
             field.sourceSegment;
-        debugPrint('<----- asr APPLIED  [facilityIdentifiedForDelivery] = '
-            '$validated (mirrored from deliveryFacilityType) ----->');
+        debugPrint(
+          '<----- asr APPLIED  [facilityIdentifiedForDelivery] = '
+          '$validated (mirrored from deliveryFacilityType) ----->',
+        );
       }
     }
 
@@ -1879,9 +1909,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
     }
     _stampAiBabyFieldsOntoNewbornCards();
 
-    debugPrint('<==================== ASR FORM FILL done: '
-        '${fields.length - rejected.length} applied, '
-        '${rejected.length} rejected ====================>');
+    debugPrint(
+      '<==================== ASR FORM FILL done: '
+      '${fields.length - rejected.length} applied, '
+      '${rejected.length} rejected ====================>',
+    );
     _logAsrCoverage(fieldDefs);
 
     // Correlated with the realtime controller's own ASR_SESSION_SUMMARY by
@@ -1889,12 +1921,16 @@ class UnifiedFormNotifier extends ChangeNotifier {
     // which the controller has no visibility into (form population happens
     // here, several layers away from the WebSocket/controller). Counts and
     // category labels only — never a field id or value.
-    AsrDiagnostics.event('ASR_FORM_APPLY', encounterId: _encounterId, fields: {
-      'fieldsReceived': fields.length,
-      'fieldsApplied': appliedCount,
-      'fieldsRejected': fields.length - appliedCount,
-      'rejectedByCategory': rejectedByCategory,
-    });
+    AsrDiagnostics.event(
+      'ASR_FORM_APPLY',
+      encounterId: _encounterId,
+      fields: {
+        'fieldsReceived': fields.length,
+        'fieldsApplied': appliedCount,
+        'fieldsRejected': fields.length - appliedCount,
+        'rejectedByCategory': rejectedByCategory,
+      },
+    );
 
     // Keep the same counts for the visit-level report. Categories only — this
     // never holds a field id or a value.
@@ -1933,13 +1969,14 @@ class UnifiedFormNotifier extends ChangeNotifier {
   List<FieldDef> _extractionTargets(
     Map<String, FieldDef> fieldDefs,
     String programme,
-  ) =>
-      fieldDefs.values
-          .where((d) =>
-              d.programmeIds.contains(programme) &&
-              _extractableHints.contains(d.widgetHint) &&
-              d.id != 'bmi')
-          .toList();
+  ) => fieldDefs.values
+      .where(
+        (d) =>
+            d.programmeIds.contains(programme) &&
+            _extractableHints.contains(d.widgetHint) &&
+            d.id != 'bmi',
+      )
+      .toList();
 
   void _logAsrCoverage(Map<String, FieldDef> fieldDefs) {
     for (final programme in _activeFormTypes) {
@@ -1962,11 +1999,15 @@ class UnifiedFormNotifier extends ChangeNotifier {
           empty.add(d.id);
         }
       }
-      debugPrint('<---- asr COVERAGE [$programme]: '
-          '${aiFilled.length}/${targets.length} AI-filled · '
-          '${manual.length} manual · ${empty.length} empty ---->');
+      debugPrint(
+        '<---- asr COVERAGE [$programme]: '
+        '${aiFilled.length}/${targets.length} AI-filled · '
+        '${manual.length} manual · ${empty.length} empty ---->',
+      );
       if (empty.isNotEmpty) {
-        debugPrint('<---- asr MISSING  [$programme]: ${empty.join(', ')} ---->');
+        debugPrint(
+          '<---- asr MISSING  [$programme]: ${empty.join(', ')} ---->',
+        );
       }
     }
   }
@@ -1979,10 +2020,12 @@ class UnifiedFormNotifier extends ChangeNotifier {
     final programmes = <String, dynamic>{};
     for (final programme in _activeFormTypes) {
       final targets = _fieldDefs.values
-          .where((d) =>
-              d.programmeIds.contains(programme) &&
-              _extractableHints.contains(d.widgetHint) &&
-              d.id != 'bmi')
+          .where(
+            (d) =>
+                d.programmeIds.contains(programme) &&
+                _extractableHints.contains(d.widgetHint) &&
+                d.id != 'bmi',
+          )
           .toList();
       if (targets.isEmpty) continue;
       final aiFilled = <String>[];
@@ -2083,8 +2126,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
           final diastolic = _asNum(item['diastolic']);
           if (systolic == null && diastolic == null) return null;
           readings.add(<String, dynamic>{
-            if (systolic != null) 'systolic': systolic,
-            if (diastolic != null) 'diastolic': diastolic,
+            'systolic': ?systolic,
+            'diastolic': ?diastolic,
             if (_asNum(item['pulse']) != null) 'pulse': _asNum(item['pulse']),
           });
         }
@@ -2118,34 +2161,33 @@ class UnifiedFormNotifier extends ChangeNotifier {
   // `visitDate` and `fetalHeartSoundPresent` have no form-field counterpart
   // today, so they're read-only context, not applied here.
   static Map<String, dynamic> _ancScanFieldMap(AncVisitExtraction visit) => {
-        if (visit.weightKg != null) 'weight': visit.weightKg,
-        if (visit.bpSystolic != null) 'systolic': visit.bpSystolic,
-        if (visit.bpDiastolic != null) 'diastolic': visit.bpDiastolic,
-        if (visit.fundalHeightCm != null) 'fundalHeight': visit.fundalHeightCm,
-        if (visit.hemoglobinGmDl != null) 'hemoglobin': visit.hemoglobinGmDl,
-        if (visit.glucoseMmolL != null) 'glucose': visit.glucoseMmolL,
-        if (visit.pulseBpm != null) 'pulse': visit.pulseBpm,
-        if (visit.temperatureF != null) 'temperature': visit.temperatureF,
-        // The card marks these with a +/- or checkmark/cross, but the form's
-        // own options are "Present"/"Absent"/"yes"/"no" — never show the
-        // raw card symbol in the UI, only map to the form's existing wire
-        // ids (field_library.json's `optionsList[].id`, not its display
-        // label — note urinaryAlbumin and urinaryBilirubin use different
-        // casing for the same concept ("Present" vs "present"), a
-        // pre-existing inconsistency in that data, not something to "fix"
-        // here).
-        if (visit.urinaryAlbuminPresent != null)
-          'urinaryAlbumin': visit.urinaryAlbuminPresent! ? 'Present' : 'Absent',
-        if (visit.urinaryBilirubinPresent != null)
-          'urinaryBilirubin':
-              visit.urinaryBilirubinPresent! ? 'present' : 'absent',
-        if (visit.edemaPresent != null)
-          'edema': visit.edemaPresent! ? 'present' : 'absent',
-        if (visit.ttTdCompleted != null)
-          'ttTdCompleted': visit.ttTdCompleted! ? 'yes' : 'no',
-        if (visit.usgDone != null)
-          'ultrasound': visit.usgDone! ? 'done' : 'notDone',
-      };
+    if (visit.weightKg != null) 'weight': visit.weightKg,
+    if (visit.bpSystolic != null) 'systolic': visit.bpSystolic,
+    if (visit.bpDiastolic != null) 'diastolic': visit.bpDiastolic,
+    if (visit.fundalHeightCm != null) 'fundalHeight': visit.fundalHeightCm,
+    if (visit.hemoglobinGmDl != null) 'hemoglobin': visit.hemoglobinGmDl,
+    if (visit.glucoseMmolL != null) 'glucose': visit.glucoseMmolL,
+    if (visit.pulseBpm != null) 'pulse': visit.pulseBpm,
+    if (visit.temperatureF != null) 'temperature': visit.temperatureF,
+    // The card marks these with a +/- or checkmark/cross, but the form's
+    // own options are "Present"/"Absent"/"yes"/"no" — never show the
+    // raw card symbol in the UI, only map to the form's existing wire
+    // ids (field_library.json's `optionsList[].id`, not its display
+    // label — note urinaryAlbumin and urinaryBilirubin use different
+    // casing for the same concept ("Present" vs "present"), a
+    // pre-existing inconsistency in that data, not something to "fix"
+    // here).
+    if (visit.urinaryAlbuminPresent != null)
+      'urinaryAlbumin': visit.urinaryAlbuminPresent! ? 'Present' : 'Absent',
+    if (visit.urinaryBilirubinPresent != null)
+      'urinaryBilirubin': visit.urinaryBilirubinPresent! ? 'present' : 'absent',
+    if (visit.edemaPresent != null)
+      'edema': visit.edemaPresent! ? 'present' : 'absent',
+    if (visit.ttTdCompleted != null)
+      'ttTdCompleted': visit.ttTdCompleted! ? 'yes' : 'no',
+    if (visit.usgDone != null)
+      'ultrasound': visit.usgDone! ? 'done' : 'notDone',
+  };
 
   /// Applies a Gemini-vision ANC card scan's result ([visit]) to this form —
   /// the camera-scan counterpart to [applyExtractedFields]'s AI-Scribe fill.
@@ -2156,11 +2198,14 @@ class UnifiedFormNotifier extends ChangeNotifier {
     var appliedCount = 0;
     final scanned = _ancScanFieldMap(visit);
     if (scanned.isNotEmpty) _gaScanCards.add('anc'); // GA (LEAP-152)
+    if (_applyScannedLmp(visit.lmpDate, visit.eddDate)) appliedCount++;
     for (final entry in scanned.entries) {
       final fieldId = entry.key;
       if (_isSkOwned(fieldId)) {
-        debugPrint('[AncScan] SKIPPED [$fieldId] SK-owned — '
-            'value "${entry.value}" NOT applied');
+        debugPrint(
+          '[AncScan] SKIPPED [$fieldId] SK-owned — '
+          'value "${entry.value}" NOT applied',
+        );
         // GA: the card had a value but the SK's own entry won → rejected.
         _gaScanSkipped.addAll(_captureLeaves(fieldId));
         continue;
@@ -2177,6 +2222,76 @@ class UnifiedFormNotifier extends ChangeNotifier {
     return appliedCount;
   }
 
+  /// Applies the card header's LMP to the PW Profile's `lmp` field — only
+  /// when PW Profile is part of this visit (a new woman registered with
+  /// PW + ANC together), the SK hasn't set it, and the date is plausible:
+  /// at least [FieldVisibilityRules.lmpThresholdDays] old (a real ANC card
+  /// cannot carry a more recent LMP, and [_applyPwProfileLmpChange] would
+  /// treat it as "too early" and clear the SK's pregnancy details), at most
+  /// [FieldVisibilityRules.lmpMinDaysBefore] old, and, when the card also
+  /// prints an EDD, consistent with it (see [_lmpAgreesWithEdd]). Goes
+  /// through [_applyPwProfileLmpChange] so EDD, gestational age and ANC
+  /// visibility update exactly as if the SK had picked the date. Returns
+  /// whether the field was applied.
+  bool _applyScannedLmp(DateTime? lmp, DateTime? edd) {
+    _lastScanLmpSkip = null;
+    if (!_activeFormTypes.contains('pwProfile')) return false;
+    if (lmp == null) {
+      if (!_isSkOwned('lmp')) _lastScanLmpSkip = ScannedLmpSkip.notRead;
+      debugPrint('[AncScan] SKIPPED [lmp] not read from the card');
+      return false;
+    }
+    _gaScanCards.add('anc'); // GA (LEAP-152): the LMP came off the ANC card
+    if (_isSkOwned('lmp')) {
+      debugPrint('[AncScan] SKIPPED [lmp] SK-owned');
+      _gaScanSkipped.addAll(_captureLeaves('lmp'));
+      return false;
+    }
+    final days = CalendarDay.daysBetween(lmp, DateTime.now());
+    if (days < FieldVisibilityRules.lmpThresholdDays ||
+        days > FieldVisibilityRules.lmpMinDaysBefore) {
+      debugPrint('[AncScan] SKIPPED [lmp] $lmp outside plausible window');
+      _lastScanLmpSkip = ScannedLmpSkip.outOfRange;
+      return false;
+    }
+    if (!_lmpAgreesWithEdd(lmp, edd)) {
+      debugPrint('[AncScan] SKIPPED [lmp] $lmp disagrees with card EDD');
+      _lastScanLmpSkip = ScannedLmpSkip.eddMismatch;
+      return false;
+    }
+    final iso = DateTime(
+      lmp.year,
+      lmp.month,
+      lmp.day,
+    ).toIso8601String().substring(0, 10);
+    _data = _data.setValue('lmp', iso);
+    _fieldSources['lmp'] = FieldSource.scanPending;
+    _applyPwProfileLmpChange(iso);
+    debugPrint('[AncScan] APPLIED [lmp] = $iso');
+    return true;
+  }
+
+  /// A card prints both LMP and EDD (LMP + 280 days). If they disagree by
+  /// more than [FieldVisibilityRules.scanEddToleranceDays], one was misread
+  /// and the LMP is not trusted. Without an EDD, or with one more than
+  /// [FieldVisibilityRules.scanEddPlausibleDays] from today, there is nothing
+  /// to check.
+  static bool _lmpAgreesWithEdd(DateTime lmp, DateTime? edd) {
+    if (edd == null) return true;
+    if (CalendarDay.daysBetween(edd, DateTime.now()).abs() >
+        FieldVisibilityRules.scanEddPlausibleDays) {
+      debugPrint(
+        '[AncScan] IGNORED EDD $edd, implausible for a card scanned now',
+      );
+      return true;
+    }
+    final expected = lmp.add(
+      const Duration(days: FieldVisibilityRules.eddOffsetDays),
+    );
+    return CalendarDay.daysBetween(expected, edd).abs() <=
+        FieldVisibilityRules.scanEddToleranceDays;
+  }
+
   // Maps `NcdVisitExtraction`'s fields to this form's field ids (from
   // `assets/forms/layout_manifests.json`'s `ncdBiometrics`/`bpLog`/
   // `glucoseLog` sections). `visitDate` has no form-field counterpart today,
@@ -2191,15 +2306,15 @@ class UnifiedFormNotifier extends ChangeNotifier {
   // format `BpHistoryDao` already reads back out. Writing flat
   // systolic/diastolic here silently applies to nothing the UI renders.
   static Map<String, dynamic> _ncdScanFieldMap(NcdVisitExtraction visit) => {
-        if (visit.weightKg != null) 'weight': visit.weightKg,
-        if (visit.heightCm != null) 'height': visit.heightCm,
-        if (visit.bpSystolic != null && visit.bpDiastolic != null)
-          'bpLogDetails': [
-            {'systolic': visit.bpSystolic, 'diastolic': visit.bpDiastolic},
-          ],
-        if (visit.glucoseMmolL != null) 'glucose': visit.glucoseMmolL,
-        if (visit.glucoseType != null) 'glucoseType': visit.glucoseType,
-      };
+    if (visit.weightKg != null) 'weight': visit.weightKg,
+    if (visit.heightCm != null) 'height': visit.heightCm,
+    if (visit.bpSystolic != null && visit.bpDiastolic != null)
+      'bpLogDetails': [
+        {'systolic': visit.bpSystolic, 'diastolic': visit.bpDiastolic},
+      ],
+    if (visit.glucoseMmolL != null) 'glucose': visit.glucoseMmolL,
+    if (visit.glucoseType != null) 'glucoseType': visit.glucoseType,
+  };
 
   /// Applies a Gemini-vision NCD card scan's result ([visit]) to this form —
   /// the camera-scan counterpart to [applyScannedAncVisit]. Never overwrites
@@ -2213,8 +2328,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
     for (final entry in scanned.entries) {
       final fieldId = entry.key;
       if (_isSkOwned(fieldId)) {
-        debugPrint('[NcdScan] SKIPPED [$fieldId] SK-owned — '
-            'value "${entry.value}" NOT applied');
+        debugPrint(
+          '[NcdScan] SKIPPED [$fieldId] SK-owned — '
+          'value "${entry.value}" NOT applied',
+        );
         // GA: the card had a value but the SK's own entry won → rejected.
         _gaScanSkipped.addAll(_captureLeaves(fieldId));
         continue;
@@ -2240,7 +2357,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Returns list of saved local IDs. Throws on DB error.
   Future<List<String>> submit() async {
     if (_submitting) {
-      debugPrint('[SubmitBlocked] submit() ignored — a save is already running');
+      debugPrint(
+        '[SubmitBlocked] submit() ignored — a save is already running',
+      );
       return const [];
     }
     _submitting = true;
@@ -2262,11 +2381,13 @@ class UnifiedFormNotifier extends ChangeNotifier {
         );
         _data = _data.setValue('ancVisitNumber', assignedAncVisitNo);
         debugPrint(
-            '[AncVisitNo] assigned visitNo=$assignedAncVisitNo '
-            'patient=$localId');
+          '[AncVisitNo] assigned visitNo=$assignedAncVisitNo '
+          'patient=$localId',
+        );
       }
 
-      final willEmitPnc = _activeFormTypes.contains('pncMother') &&
+      final willEmitPnc =
+          _activeFormTypes.contains('pncMother') &&
           (!_activeFormTypes.contains('pregnancyOutcome') ||
               _data.getValue('deliveryOutcomeType')?.toString() == 'liveBirth');
       int? assignedPncVisitNo;
@@ -2277,8 +2398,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
         );
         _data = _data.setValue('pncVisitNumber', assignedPncVisitNo);
         debugPrint(
-            '[PncVisitNo] assigned visitNo=$assignedPncVisitNo '
-            'patient=$localId');
+          '[PncVisitNo] assigned visitNo=$assignedPncVisitNo '
+          'patient=$localId',
+        );
       }
 
       // Spice evaluateAndAddPncSummaryData stamps daysSinceDelivery before save.
@@ -2298,9 +2420,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
       // BD NCD: first visit uses threshold referral; follow-up uses color band.
       // Facility type is "Community Clinic" / "Upazila Health Complex" — never
       // the org FHIR id (that belongs in summary.referredSiteId for CC only).
-      final isNcdFollowUp = (_activeFormTypes.contains('ncd') ||
+      final isNcdFollowUp =
+          (_activeFormTypes.contains('ncd') ||
               (_activeFormTypes.contains('cataract') &&
-                  _data.getValue('ncdServiceProvided')
+                  _data
+                          .getValue('ncdServiceProvided')
                           ?.toString()
                           .toLowerCase() ==
                       'yes'))
@@ -2321,17 +2445,20 @@ class UnifiedFormNotifier extends ChangeNotifier {
         isNcdFollowUp: isNcdFollowUp,
         risingBpTrend: risingBpTrend,
       );
-      _lastNabaReferralAssessments =
-          _buildNabaReferralAssessments(isNcdFollowUp: isNcdFollowUp);
+      _lastNabaReferralAssessments = _buildNabaReferralAssessments(
+        isNcdFollowUp: isNcdFollowUp,
+      );
 
       Map<String, dynamic>? ncdOtherDetails;
-      final cataractNcdProvided = _activeFormTypes.contains('cataract') &&
+      final cataractNcdProvided =
+          _activeFormTypes.contains('cataract') &&
           _data.getValue('ncdServiceProvided')?.toString().toLowerCase() ==
               'yes';
       if ((_activeFormTypes.contains('ncd') || cataractNcdProvided) &&
           isReferred) {
         final avg = UnifiedPayloadMapper.ncdAvgBp(_data);
-        final glVal = _asDoubleField('glucoseValue') ??
+        final glVal =
+            _asDoubleField('glucoseValue') ??
             _asDoubleField('glucose') ??
             _asDoubleField('fastingBloodSugar') ??
             _asDoubleField('randomBloodSugar');
@@ -2361,11 +2488,14 @@ class UnifiedFormNotifier extends ChangeNotifier {
       if (_activeFormTypes.contains('pncChild')) {
         if (_data.getValue('childVisitNumber') == null) {
           // Spice pregnancyDetail.childVisitNo + 1 → pncChild.visitNo.
-          final prior =
-              await _assessmentRepo.priorChildhoodVisitCount(_patientId);
+          final prior = await _assessmentRepo.priorChildhoodVisitCount(
+            _patientId,
+          );
           _data = _data.setValue('childVisitNumber', prior + 1);
-          debugPrint('[ChildVisitNo] assigned visitNo=${prior + 1} '
-              'patient=$_patientId');
+          debugPrint(
+            '[ChildVisitNo] assigned visitNo=${prior + 1} '
+            'patient=$_patientId',
+          );
         }
         final dob = await _patientDateOfBirth();
         if (dob != null) {
@@ -2394,20 +2524,23 @@ class UnifiedFormNotifier extends ChangeNotifier {
         debugPrint(
           '[SubmitBlocked] ANC dropped — LMP is under the 6-week threshold',
         );
-        payloads =
-            payloads.where((p) => p.assessmentType != 'ANC').toList();
+        payloads = payloads.where((p) => p.assessmentType != 'ANC').toList();
       }
       if (payloads.isEmpty) {
         debugPrint(
-            '[SubmitBlocked] no assessment payloads produced for form types '
-            '${_activeFormTypes.toList()} — nothing will be saved or synced');
+          '[SubmitBlocked] no assessment payloads produced for form types '
+          '${_activeFormTypes.toList()} — nothing will be saved or synced',
+        );
       }
 
       _lastIsReferred = isReferred;
       _lastReferredReasons = referredReasons;
-      _lastReferralFacility = _data.getValue('referralFacility') as String? ??
+      _lastReferralFacility =
+          _data.getValue('referralFacility') as String? ??
           _data.getValue('referralFacilityType') as String?;
-      ConsoleLog.step('[ReferralFacility] form submit — referralFacility=${_data.getValue('referralFacility')} referralFacilityType=${_data.getValue('referralFacilityType')} → _lastReferralFacility=$_lastReferralFacility');
+      ConsoleLog.step(
+        '[ReferralFacility] form submit — referralFacility=${_data.getValue('referralFacility')} referralFacilityType=${_data.getValue('referralFacilityType')} → _lastReferralFacility=$_lastReferralFacility',
+      );
 
       final savedIds = <String>[];
       final pwPayload = payloads
@@ -2430,14 +2563,19 @@ class UnifiedFormNotifier extends ChangeNotifier {
       } else {
         _lastPwRiskFactors = const [];
       }
-      final poStatus = payloads.any((p) =>
-              p.assessmentType == 'PREGNANCY_OUTCOME' ||
-              p.assessmentType == 'PREGNANCYOUTCOME')
+      final poStatus =
+          payloads.any(
+            (p) =>
+                p.assessmentType == 'PREGNANCY_OUTCOME' ||
+                p.assessmentType == 'PREGNANCYOUTCOME',
+          )
           ? PregnancyOutcomeStatus.status(
               payloads
-                  .firstWhere((p) =>
-                      p.assessmentType == 'PREGNANCY_OUTCOME' ||
-                      p.assessmentType == 'PREGNANCYOUTCOME')
+                  .firstWhere(
+                    (p) =>
+                        p.assessmentType == 'PREGNANCY_OUTCOME' ||
+                        p.assessmentType == 'PREGNANCYOUTCOME',
+                  )
                   .details,
             )
           : null;
@@ -2497,7 +2635,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
         }
       }
 
-      final skLocation = await LocationService.getCurrentPosition(source: 'visit');
+      final skLocation = await LocationService.getCurrentPosition(
+        source: 'visit',
+      );
       for (final payload in payloads) {
         ConsoleLog.banner(
           '[PayloadDebug] submit — ${payload.assessmentType} payload:\n'
@@ -2519,27 +2659,23 @@ class UnifiedFormNotifier extends ChangeNotifier {
           customStatus: payload.assessmentType == 'PWPROFILE'
               ? pwStatus
               : (payload.assessmentType == 'PREGNANCY_OUTCOME' ||
-                      payload.assessmentType == 'PREGNANCYOUTCOME')
-                  ? (poStatus == null || poStatus.isEmpty ? null : poStatus)
-                  : payload.assessmentType == 'NCD'
-                      ? (ncdStatus == null || ncdStatus.isEmpty
-                          ? null
-                          : ncdStatus)
-                      : payload.assessmentType == 'ANC'
-                          ? ancStatus
-                          : payload.assessmentType == 'PNC_MOTHER'
-                              ? pncStatus
-                              : payload.assessmentType == 'EYE_CARE'
-                                  ? (eyeCareStatus == null ||
-                                          eyeCareStatus.isEmpty
-                                      ? null
-                                      : eyeCareStatus)
-                                  : payload.assessmentType == 'CATARACT'
-                                      ? (cataractStatus == null ||
-                                              cataractStatus.isEmpty
-                                          ? null
-                                          : cataractStatus)
-                                      : null,
+                    payload.assessmentType == 'PREGNANCYOUTCOME')
+              ? (poStatus == null || poStatus.isEmpty ? null : poStatus)
+              : payload.assessmentType == 'NCD'
+              ? (ncdStatus == null || ncdStatus.isEmpty ? null : ncdStatus)
+              : payload.assessmentType == 'ANC'
+              ? ancStatus
+              : payload.assessmentType == 'PNC_MOTHER'
+              ? pncStatus
+              : payload.assessmentType == 'EYE_CARE'
+              ? (eyeCareStatus == null || eyeCareStatus.isEmpty
+                    ? null
+                    : eyeCareStatus)
+              : payload.assessmentType == 'CATARACT'
+              ? (cataractStatus == null || cataractStatus.isEmpty
+                    ? null
+                    : cataractStatus)
+              : null,
           pregnancyEpisodeId: sharedPregnancyEpisodeId,
           otherDetails: switch (payload.assessmentType) {
             'NCD' => ncdOtherDetails,
@@ -2558,8 +2694,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       if (_activeFormTypes.contains('pncChild') && _patientId.isNotEmpty) {
         try {
           final localId = await _localPatientId();
-          final nextStr =
-              childhoodOtherDetails?['nextVisitDate']?.toString();
+          final nextStr = childhoodOtherDetails?['nextVisitDate']?.toString();
           final next = nextStr == null || nextStr.isEmpty
               ? null
               : DateTime.tryParse(nextStr);
@@ -2569,8 +2704,13 @@ class UnifiedFormNotifier extends ChangeNotifier {
           // don't leave Home stuck on that past milestone.
           final dueMs = next == null
               ? null
-              : DateTime(next.year, next.month, next.day).millisecondsSinceEpoch;
-          final dueIsFuture = dueMs != null &&
+              : DateTime(
+                  next.year,
+                  next.month,
+                  next.day,
+                ).millisecondsSinceEpoch;
+          final dueIsFuture =
+              dueMs != null &&
               dueMs >
                   DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
           if (dueIsFuture) {
@@ -2588,7 +2728,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
           }
         } catch (e) {
           debugPrint(
-              '[ChildhoodNextDue] next_due_at update failed (non-blocking): $e');
+            '[ChildhoodNextDue] next_due_at update failed (non-blocking): $e',
+          );
         }
       }
 
@@ -2637,7 +2778,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
     List<String> aiAcceptedUnchanged,
     List<String> scanCorrected,
     List<String> scanAcceptedUnchanged,
-  }) telemetryVisitCapture() {
+  })
+  telemetryVisitCapture() {
     final b = classifyFieldProvenance();
     // Expanded to leaves, because `aiFilled` records leaves: AI fills
     // `systolic`/`diastolic`/`pulse`, never the `bpLogDetails` container, and
@@ -2646,21 +2788,17 @@ class UnifiedFormNotifier extends ChangeNotifier {
     final captureIds = <String>{
       for (final target in b.targetIds.where(_visibleFieldIds.contains))
         ..._captureLeaves(target),
-    }.toList()
-      ..sort();
+    }.toList()..sort();
     return (
       captureFieldIds: captureIds,
       extractableVisible: captureIds.length,
-      aiCorrected:
-          b.aiCorrected.where(captureIds.contains).toList()..sort(),
+      aiCorrected: b.aiCorrected.where(captureIds.contains).toList()..sort(),
       aiAcceptedUnchanged:
           b.aiAcceptedUnchanged.where(captureIds.contains).toList()..sort(),
-      scanCorrected:
-          b.scanCorrected.where(captureIds.contains).toList()..sort(),
-      scanAcceptedUnchanged: b.scanAcceptedUnchanged
-          .where(captureIds.contains)
-          .toList()
+      scanCorrected: b.scanCorrected.where(captureIds.contains).toList()
         ..sort(),
+      scanAcceptedUnchanged:
+          b.scanAcceptedUnchanged.where(captureIds.contains).toList()..sort(),
     );
   }
 
@@ -2676,12 +2814,14 @@ class UnifiedFormNotifier extends ChangeNotifier {
       await telemetry.recordVisitCompleted(
         visitUuid: visitUuid,
         programmes: List<String>.from(_activeFormTypes),
-        scribeUsed: capture.aiCorrected.isNotEmpty ||
+        scribeUsed:
+            capture.aiCorrected.isNotEmpty ||
             capture.aiAcceptedUnchanged.isNotEmpty ||
             _aiOverriddenFieldIds.isNotEmpty,
         aiCorrected: capture.aiCorrected,
         aiAcceptedUnchanged: capture.aiAcceptedUnchanged,
-        scanUsed: capture.scanCorrected.isNotEmpty ||
+        scanUsed:
+            capture.scanCorrected.isNotEmpty ||
             capture.scanAcceptedUnchanged.isNotEmpty,
         scanCorrected: capture.scanCorrected,
         scanAcceptedUnchanged: capture.scanAcceptedUnchanged,
@@ -2716,27 +2856,47 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// a field added to a scan map is counted here automatically. Nested
   /// lists such as NCD `bpLogDetails` count as their leaves.
   static final Map<String, Set<String>> _gaScanTargets = {
-    'anc': _scanLeaves(_ancScanFieldMap(const AncVisitExtraction(
-      weightKg: 1, bpSystolic: 1, bpDiastolic: 1, fundalHeightCm: 1,
-      hemoglobinGmDl: 1, glucoseMmolL: 1, pulseBpm: 1, temperatureF: 1,
-      urinaryAlbuminPresent: true, urinaryBilirubinPresent: true,
-      edemaPresent: true, ttTdCompleted: true, usgDone: true,
-    ))),
-    'ncd': _scanLeaves(_ncdScanFieldMap(const NcdVisitExtraction(
-      weightKg: 1, heightCm: 1, bpSystolic: 1, bpDiastolic: 1,
-      glucoseMmolL: 1, glucoseType: 'FBS',
-    ))),
+    'anc': _scanLeaves(
+      _ancScanFieldMap(
+        const AncVisitExtraction(
+          weightKg: 1,
+          bpSystolic: 1,
+          bpDiastolic: 1,
+          fundalHeightCm: 1,
+          hemoglobinGmDl: 1,
+          glucoseMmolL: 1,
+          pulseBpm: 1,
+          temperatureF: 1,
+          urinaryAlbuminPresent: true,
+          urinaryBilirubinPresent: true,
+          edemaPresent: true,
+          ttTdCompleted: true,
+          usgDone: true,
+        ),
+      ),
+    ).union({'lmp'}), // card-header LMP, applied by _applyScannedLmp
+    'ncd': _scanLeaves(
+      _ncdScanFieldMap(
+        const NcdVisitExtraction(
+          weightKg: 1,
+          heightCm: 1,
+          bpSystolic: 1,
+          bpDiastolic: 1,
+          glucoseMmolL: 1,
+          glucoseType: 'FBS',
+        ),
+      ),
+    ),
   };
 
   static Set<String> _scanLeaves(Map<String, dynamic> scanned) => {
-        for (final e in scanned.entries)
-          if (e.value is List)
-            for (final row in e.value as List)
-              if (row is Map) ...row.keys.cast<String>()
-              else e.key
-          else
-            e.key,
-      };
+    for (final e in scanned.entries)
+      if (e.value is List)
+        for (final row in e.value as List)
+          if (row is Map) ...row.keys.cast<String>() else e.key
+      else
+        e.key,
+  };
 
   @visibleForTesting
   static Map<String, Set<String>> get gaScanTargetsForTesting => _gaScanTargets;
@@ -2763,7 +2923,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
       final aiKept = capture.aiAcceptedUnchanged.toSet();
       final aiEdited = capture.aiCorrected.toSet();
       final scanFilled = {...b.scanCorrected, ...b.scanAcceptedUnchanged};
-      final scribeUsed = _scribeStartedAtMs != null ||
+      final scribeUsed =
+          _scribeStartedAtMs != null ||
           aiKept.isNotEmpty ||
           aiEdited.isNotEmpty ||
           _aiOverriddenFieldIds.isNotEmpty;
@@ -2780,7 +2941,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
       }
 
       final visit = GaVisit.of(_encounterId);
-      final programmes = (List<String>.from(_activeFormTypes)..sort()).join(',');
+      final programmes = (List<String>.from(
+        _activeFormTypes,
+      )..sort()).join(',');
       final aiCount = aiKept.length + aiEdited.length;
       final started = _scribeStartedAtMs;
       final ended = _scribeEndedAtMs;
@@ -2803,9 +2966,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
         AnalyticsParam.scanUsed: scanUsed,
         AnalyticsParam.micSecTotal: visit?.micSecTotal(2),
         AnalyticsParam.micSessions: visit?.micSessions(2),
-        AnalyticsParam.scribeSpanMs: started != null &&
-                ended != null &&
-                ended > started
+        AnalyticsParam.scribeSpanMs:
+            started != null && ended != null && ended > started
             ? ended - started
             : null,
       });
@@ -2849,10 +3011,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
         final reasons = asrFailureReasons;
         String? topReason;
         if (reasons != null && reasons.isNotEmpty) {
-          topReason = (reasons.entries.toList()
-                ..sort((a, b) => b.value.compareTo(a.value)))
-              .first
-              .key;
+          topReason =
+              (reasons.entries.toList()
+                    ..sort((a, b) => b.value.compareTo(a.value)))
+                  .first
+                  .key;
         }
         Analytics.event(AnalyticsEvent.scribeResult, {
           AnalyticsParam.visitId: visit?.visitId,
@@ -2875,10 +3038,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
           modes > 1
               ? AnalyticsValue.mixed
               : ai
-                  ? AnalyticsValue.voice
-                  : scan
-                      ? AnalyticsValue.scan
-                      : AnalyticsValue.manual,
+              ? AnalyticsValue.voice
+              : scan
+              ? AnalyticsValue.scan
+              : AnalyticsValue.manual,
         );
       }
     } on Object catch (e) {
@@ -2904,142 +3067,148 @@ class UnifiedFormNotifier extends ChangeNotifier {
     Set<String> empty,
     Set<String> targetIds,
     int libraryTotal,
-  }) classifyFieldProvenance() {
-      final aiCorrected = <String>{};
-      final aiAcceptedUnchanged = <String>{};
-      final scanCorrected = <String>{};
-      final scanAcceptedUnchanged = <String>{};
-      final manual = <String>{};
-      final prefilled = <String>{};
-      final derived = <String>{};
-      final empty = <String>{};
-      final targetIds = <String>{};
-      // One entry per mirror group: six field names for one glucose reading is
-      // one capture opportunity and one SK action, so the group is classified
-      // once. Without this, editing a mirrored AI value would report several
-      // corrections for a single edit.
-      final claimedGroups = <int>{};
+  })
+  classifyFieldProvenance() {
+    final aiCorrected = <String>{};
+    final aiAcceptedUnchanged = <String>{};
+    final scanCorrected = <String>{};
+    final scanAcceptedUnchanged = <String>{};
+    final manual = <String>{};
+    final prefilled = <String>{};
+    final derived = <String>{};
+    final empty = <String>{};
+    final targetIds = <String>{};
+    // One entry per mirror group: six field names for one glucose reading is
+    // one capture opportunity and one SK action, so the group is classified
+    // once. Without this, editing a mirrored AI value would report several
+    // corrections for a single edit.
+    final claimedGroups = <int>{};
 
-      for (final programme in _activeFormTypes) {
-        for (final def in _extractionTargets(_fieldDefs, programme)) {
-          if (!targetIds.add(def.id)) continue;
-          // A container is not a field the SK sees; its members are counted
-          // individually, so counting it too would double-count the reading.
-          if (_compositeMembers.containsKey(def.id)) continue;
-          final groupIndex =
-              _mirrorGroups.indexWhere((g) => g.contains(def.id));
-          if (groupIndex >= 0 && !claimedGroups.add(groupIndex)) continue;
+    for (final programme in _activeFormTypes) {
+      for (final def in _extractionTargets(_fieldDefs, programme)) {
+        if (!targetIds.add(def.id)) continue;
+        // A container is not a field the SK sees; its members are counted
+        // individually, so counting it too would double-count the reading.
+        if (_compositeMembers.containsKey(def.id)) continue;
+        final groupIndex = _mirrorGroups.indexWhere((g) => g.contains(def.id));
+        if (groupIndex >= 0 && !claimedGroups.add(groupIndex)) continue;
 
-          final hasValue = _data.getValue(def.id) != null;
-          final source = _fieldSources[def.id];
-          if (!hasValue) {
-            empty.add(def.id);
-            continue;
-          }
-          switch (source) {
-            case FieldSource.aiModified:
-              aiCorrected.add(def.id);
-            case FieldSource.aiPending:
-            case FieldSource.aiAccepted:
-              // `aiPending` means the SK did not edit it — NOT that they
-              // reviewed and approved it, since the live scribe path sets no
-              // explicit accept. The correction rate is therefore a lower
-              // bound on error, which is why `aiOverridden` is also reported.
-              aiAcceptedUnchanged.add(def.id);
-            case FieldSource.scanModified:
-              scanCorrected.add(def.id);
-            case FieldSource.scanPending:
-            case FieldSource.scanAccepted:
-              // Same "not yet edited ≠ reviewed" caveat as `aiAcceptedUnchanged`
-              // above — the scan path also sets no explicit accept.
-              scanAcceptedUnchanged.add(def.id);
-            case FieldSource.manual:
-              manual.add(def.id);
-            case FieldSource.prefilled:
-              prefilled.add(def.id);
-            case FieldSource.derived:
-              derived.add(def.id);
-            case FieldSource.aiRejected:
-            case null:
-              // A value with no recorded provenance. Every write path is now
-              // classified, so this should not occur — counted as prefilled
-              // rather than manual so an unclassified write can never inflate
-              // the SK's manual-effort figure again (the defect a ground-truth
-              // run caught: 16 reported for 10 typed).
-              prefilled.add(def.id);
-          }
+        final hasValue = _data.getValue(def.id) != null;
+        final source = _fieldSources[def.id];
+        if (!hasValue) {
+          empty.add(def.id);
+          continue;
         }
-      }
-
-      // Anything with recorded provenance that the loop above did not reach —
-      // typically a field belonging to a programme outside _activeFormTypes
-      // (an eye-care or NCD field rendered on a combined visit). Those edits
-      // were previously dropped entirely: `eyeTestOutcome` and `referPlace`
-      // logged a transition on device and then appeared in no bucket at all.
-      //
-      // Deliberately NOT added to targetIds: they are real activity to
-      // account for, but they were never offered to the extractor, so they
-      // are not capture opportunities and must not move the capture rate.
-      final classified = {
-        ...aiCorrected, ...aiAcceptedUnchanged,
-        ...scanCorrected, ...scanAcceptedUnchanged, ...manual,
-        ...prefilled, ...derived, ...empty,
-      };
-      for (final entry in _fieldSources.entries) {
-        final id = entry.key;
-        if (classified.contains(id)) continue;
-        if (_compositeMembers.containsKey(id)) continue;
-        if (_data.getValue(id) == null) continue;
-        if (_mirrorGroups.any((g) => g.contains(id) &&
-            g.any(classified.contains))) {
-          continue; // its group is already represented
-        }
-        // Only rescue what a human or the AI actually did. `prefilled` and
-        // `derived` are system-written; outside the target set they are not
-        // actions and not capture opportunities, so sweeping them in would
-        // resurrect fields deliberately excluded from the buckets (`bmi` is
-        // computed from height/weight and is never a capture opportunity).
-        switch (entry.value) {
+        switch (source) {
           case FieldSource.aiModified:
-            aiCorrected.add(id);
+            aiCorrected.add(def.id);
           case FieldSource.aiPending:
           case FieldSource.aiAccepted:
-            aiAcceptedUnchanged.add(id);
+            // `aiPending` means the SK did not edit it — NOT that they
+            // reviewed and approved it, since the live scribe path sets no
+            // explicit accept. The correction rate is therefore a lower
+            // bound on error, which is why `aiOverridden` is also reported.
+            aiAcceptedUnchanged.add(def.id);
           case FieldSource.scanModified:
-            scanCorrected.add(id);
+            scanCorrected.add(def.id);
           case FieldSource.scanPending:
           case FieldSource.scanAccepted:
-            scanAcceptedUnchanged.add(id);
+            // Same "not yet edited ≠ reviewed" caveat as `aiAcceptedUnchanged`
+            // above — the scan path also sets no explicit accept.
+            scanAcceptedUnchanged.add(def.id);
           case FieldSource.manual:
-            manual.add(id);
+            manual.add(def.id);
           case FieldSource.prefilled:
+            prefilled.add(def.id);
           case FieldSource.derived:
+            derived.add(def.id);
           case FieldSource.aiRejected:
-            break;
+          case null:
+            // A value with no recorded provenance. Every write path is now
+            // classified, so this should not occur — counted as prefilled
+            // rather than manual so an unclassified write can never inflate
+            // the SK's manual-effort figure again (the defect a ground-truth
+            // run caught: 16 reported for 10 typed).
+            prefilled.add(def.id);
         }
       }
+    }
 
-      // "Total fields available in the form": every field declared by any
-      // programme the screen rendered, extractable or not. Spans the rendered
-      // set (not just _activeFormTypes) so the three denominators nest —
-      // visible <= rendered <= in form.
-      final countedProgrammes = {..._activeFormTypes, ..._renderedFormTypes};
-      final libraryTotal = _fieldDefs.values
-          .where((d) => d.programmeIds.any(countedProgrammes.contains))
-          .length;
+    // Anything with recorded provenance that the loop above did not reach —
+    // typically a field belonging to a programme outside _activeFormTypes
+    // (an eye-care or NCD field rendered on a combined visit). Those edits
+    // were previously dropped entirely: `eyeTestOutcome` and `referPlace`
+    // logged a transition on device and then appeared in no bucket at all.
+    //
+    // Deliberately NOT added to targetIds: they are real activity to
+    // account for, but they were never offered to the extractor, so they
+    // are not capture opportunities and must not move the capture rate.
+    final classified = {
+      ...aiCorrected,
+      ...aiAcceptedUnchanged,
+      ...scanCorrected,
+      ...scanAcceptedUnchanged,
+      ...manual,
+      ...prefilled,
+      ...derived,
+      ...empty,
+    };
+    for (final entry in _fieldSources.entries) {
+      final id = entry.key;
+      if (classified.contains(id)) continue;
+      if (_compositeMembers.containsKey(id)) continue;
+      if (_data.getValue(id) == null) continue;
+      if (_mirrorGroups.any(
+        (g) => g.contains(id) && g.any(classified.contains),
+      )) {
+        continue; // its group is already represented
+      }
+      // Only rescue what a human or the AI actually did. `prefilled` and
+      // `derived` are system-written; outside the target set they are not
+      // actions and not capture opportunities, so sweeping them in would
+      // resurrect fields deliberately excluded from the buckets (`bmi` is
+      // computed from height/weight and is never a capture opportunity).
+      switch (entry.value) {
+        case FieldSource.aiModified:
+          aiCorrected.add(id);
+        case FieldSource.aiPending:
+        case FieldSource.aiAccepted:
+          aiAcceptedUnchanged.add(id);
+        case FieldSource.scanModified:
+          scanCorrected.add(id);
+        case FieldSource.scanPending:
+        case FieldSource.scanAccepted:
+          scanAcceptedUnchanged.add(id);
+        case FieldSource.manual:
+          manual.add(id);
+        case FieldSource.prefilled:
+        case FieldSource.derived:
+        case FieldSource.aiRejected:
+          break;
+      }
+    }
 
-      return (
-        aiCorrected: aiCorrected,
-        aiAcceptedUnchanged: aiAcceptedUnchanged,
-        scanCorrected: scanCorrected,
-        scanAcceptedUnchanged: scanAcceptedUnchanged,
-        manual: manual,
-        prefilled: prefilled,
-        derived: derived,
-        empty: empty,
-        targetIds: targetIds,
-        libraryTotal: libraryTotal,
-      );
+    // "Total fields available in the form": every field declared by any
+    // programme the screen rendered, extractable or not. Spans the rendered
+    // set (not just _activeFormTypes) so the three denominators nest —
+    // visible <= rendered <= in form.
+    final countedProgrammes = {..._activeFormTypes, ..._renderedFormTypes};
+    final libraryTotal = _fieldDefs.values
+        .where((d) => d.programmeIds.any(countedProgrammes.contains))
+        .length;
+
+    return (
+      aiCorrected: aiCorrected,
+      aiAcceptedUnchanged: aiAcceptedUnchanged,
+      scanCorrected: scanCorrected,
+      scanAcceptedUnchanged: scanAcceptedUnchanged,
+      manual: manual,
+      prefilled: prefilled,
+      derived: derived,
+      empty: empty,
+      targetIds: targetIds,
+      libraryTotal: libraryTotal,
+    );
   }
 
   /// Field ids where AI proposed a value the SK had already filled.
@@ -3168,8 +3337,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
       ];
       if (changed.isEmpty) return;
       await dao.insertAll(changed);
-      debugPrint('[ValueAudit] wrote ${changed.length} pair(s) '
-          '(${_aiProposedValues.length} captured, unchanged dropped)');
+      debugPrint(
+        '[ValueAudit] wrote ${changed.length} pair(s) '
+        '(${_aiProposedValues.length} captured, unchanged dropped)',
+      );
     } on Object catch (e, st) {
       debugPrint('[ValueAudit] write failed: $e');
       debugPrint('[ValueAudit] $st');
@@ -3196,8 +3367,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Why proposals were dropped, by category, or null when none were.
   /// Categories only — never a field id or a value.
   @visibleForTesting
-  Map<String, int>? get asrFailureReasons =>
-      _asrRejectionCounts.isEmpty ? null : Map.unmodifiable(_asrRejectionCounts);
+  Map<String, int>? get asrFailureReasons => _asrRejectionCounts.isEmpty
+      ? null
+      : Map.unmodifiable(_asrRejectionCounts);
 
   /// Wall-clock from the scribe session ending to now, in ms, or null when no
   /// session ran.
@@ -3284,7 +3456,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
     final types = payloads.map((p) => p.assessmentType.toUpperCase()).toSet();
     if (!types.any(kPregnancyEpisodeLinkedTypes.contains)) return null;
 
-    final hasPw = types.contains('PWPROFILE') ||
+    final hasPw =
+        types.contains('PWPROFILE') ||
         types.contains('PW_PROFILE') ||
         _activeFormTypes.contains('pwProfile');
     final hasAnc = types.contains('ANC');
@@ -3307,17 +3480,20 @@ class UnifiedFormNotifier extends ChangeNotifier {
       // direct-entry Pregnancy Outcome (no PW/ANC ever ran, no episode ever
       // existed) creates-and-closes one here, so this submit's own payload
       // carries the new episode id instead of syncing with a null one.
-      final isOutcome = types.contains('PREGNANCY_OUTCOME') ||
+      final isOutcome =
+          types.contains('PREGNANCY_OUTCOME') ||
           types.contains('PREGNANCYOUTCOME');
       if (!isOutcome) return null;
       final poSnapshot = PregnancyOutcomeSnapshotMapper.fromPoData(
         patientId: localId,
         data: _data,
-        existing: (await _pregnancyEpisodeDao.openEpisodeFor(localId) ??
-                await _pregnancyEpisodeDao.mostRecentFor(localId))
-            ?.obstetric,
+        existing:
+            (await _pregnancyEpisodeDao.openEpisodeFor(localId) ??
+                    await _pregnancyEpisodeDao.mostRecentFor(localId))
+                ?.obstetric,
       );
-      final deliveryMs = poSnapshot.deliveryDateMillis ??
+      final deliveryMs =
+          poSnapshot.deliveryDateMillis ??
           DateTime.now().millisecondsSinceEpoch;
       final created = await _pregnancyEpisodeDao.closeEpisode(
         patientId: localId,
@@ -3393,8 +3569,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
               _data.getValue('pregnantWomanOnTreatment'),
             )
           : null,
-      ttTdCompleted:
-          hasAnc ? _data.getValue('ttTdCompleted')?.toString() : null,
+      ttTdCompleted: hasAnc
+          ? _data.getValue('ttTdCompleted')?.toString()
+          : null,
       facilityIdentifiedForDelivery: hasAnc
           ? _data.getValue('facilityIdentifiedForDelivery')?.toString()
           : null,
@@ -3524,9 +3701,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       if (lower == 'none' || lower == 'nosymptoms') continue;
       String? wire;
       for (final option in options) {
-        if (option.id == id ||
-            option.wireValue == id ||
-            option.name == id) {
+        if (option.id == id || option.wireValue == id || option.name == id) {
           wire = option.wireValue;
           break;
         }
@@ -3630,9 +3805,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
         diagnosisLabel: label.isEmpty ? null : label,
         facilityName: _lastReferralFacility,
       );
-      debugPrint(
-        '[Referral] CCE local create id=$referralId reasons=$label',
-      );
+      debugPrint('[Referral] CCE local create id=$referralId reasons=$label');
     } catch (e) {
       // Non-fatal — assessment is already saved; CCE can catch up on next sync.
       debugPrint('[Referral] CCE local create failed: $e');
@@ -3656,9 +3829,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
       return null;
     }
     return {
-      if (obstetric != null) 'obstetricComplications': obstetric,
-      if (medical != null) 'medicalComplications': medical,
-      if (conditions != null) 'currentMedicalConditions': conditions,
+      'obstetricComplications': ?obstetric,
+      'medicalComplications': ?medical,
+      'currentMedicalConditions': ?conditions,
     };
   }
 
@@ -3674,14 +3847,17 @@ class UnifiedFormNotifier extends ChangeNotifier {
     double? asDouble(String k) => _asDoubleField(k);
 
     final avgBp = UnifiedPayloadMapper.ncdAvgBp(_data);
-    final sys = avgBp.systolic?.toDouble() ??
+    final sys =
+        avgBp.systolic?.toDouble() ??
         asDouble('systolic') ??
         asDouble('bloodPressureSystolic');
-    final dia = avgBp.diastolic?.toDouble() ??
+    final dia =
+        avgBp.diastolic?.toDouble() ??
         asDouble('diastolic') ??
         asDouble('bloodPressureDiastolic');
     final glucoseType = _data.getValue('glucoseType') as String?;
-    final glVal = asDouble('glucoseValue') ??
+    final glVal =
+        asDouble('glucoseValue') ??
         asDouble('glucose') ??
         asDouble('fastingBloodSugar') ??
         asDouble('randomBloodSugar');
@@ -3718,177 +3894,220 @@ class UnifiedFormNotifier extends ChangeNotifier {
           .toList();
     }
 
-    final includeNcd = _activeFormTypes.contains('ncd') ||
+    final includeNcd =
+        _activeFormTypes.contains('ncd') ||
         (_activeFormTypes.contains('cataract') &&
             _data.getValue('ncdServiceProvided')?.toString().toLowerCase() ==
                 'yes');
     if (includeNcd) {
-      out.add(NabaReferralAssessment(
-        assessmentType: 'NCD',
-        referralInputs: compact({
-          'isFollowUpVisit': isNcdFollowUp,
-          'systolic': sys,
-          'diastolic': dia,
-          'glucoseValue': glVal,
-          'glucoseType': glucoseType,
-          'hba1c': asDouble('hba1c'),
-          'ncdSymptoms': _ncdSymptomWireValues(_data.getValue('ncdSymptoms')),
-        }),
-      ));
+      out.add(
+        NabaReferralAssessment(
+          assessmentType: 'NCD',
+          referralInputs: compact({
+            'isFollowUpVisit': isNcdFollowUp,
+            'systolic': sys,
+            'diastolic': dia,
+            'glucoseValue': glVal,
+            'glucoseType': glucoseType,
+            'hba1c': asDouble('hba1c'),
+            'ncdSymptoms': _ncdSymptomWireValues(_data.getValue('ncdSymptoms')),
+          }),
+        ),
+      );
     }
 
     if (_activeFormTypes.contains('pwProfile')) {
-      out.add(NabaReferralAssessment(
-        assessmentType: 'PWPROFILE',
-        referralInputs: compact({
-          'lmp': _data.getValue('lmp')?.toString(),
-          'gravida': asDouble('gravida'),
-          'parity': asDouble('parity'),
-          'livingChildren': asDouble('livingChildren'),
-          'ageOfLastChild': _data.getValue('ageOfLastChild')?.toString(),
-          'pregnancyTest': _data.getValue('pregnancyTest')?.toString(),
-          'obstetricComplications':
-              stringList(_data.getValue('obstetricComplications')),
-          'medicalComplications':
-              stringList(_data.getValue('medicalComplications')),
-          'currentMedicalConditions':
-              stringList(_data.getValue('currentMedicalConditions')),
-        }),
-      ));
+      out.add(
+        NabaReferralAssessment(
+          assessmentType: 'PWPROFILE',
+          referralInputs: compact({
+            'lmp': _data.getValue('lmp')?.toString(),
+            'gravida': asDouble('gravida'),
+            'parity': asDouble('parity'),
+            'livingChildren': asDouble('livingChildren'),
+            'ageOfLastChild': _data.getValue('ageOfLastChild')?.toString(),
+            'pregnancyTest': _data.getValue('pregnancyTest')?.toString(),
+            'obstetricComplications': stringList(
+              _data.getValue('obstetricComplications'),
+            ),
+            'medicalComplications': stringList(
+              _data.getValue('medicalComplications'),
+            ),
+            'currentMedicalConditions': stringList(
+              _data.getValue('currentMedicalConditions'),
+            ),
+          }),
+        ),
+      );
     }
 
     // Same fields as UnifiedPayloadMapper._toFamilyPlanning (wire assessment).
     if (_activeFormTypes.contains('familyPlanning') ||
         _activeFormTypes.contains('family_planning')) {
-      out.add(NabaReferralAssessment(
-        assessmentType: 'FAMILY_PLANNING',
-        referralInputs: compact({
-          'numberOfLivingChildren':
-              _data.getValue('numberOfLivingChildren')?.toString(),
-          'ageOfLastChild':
-              UnifiedPayloadMapper.asDobWire(_data.getValue('ageOfLastChild')),
-          'desireForChildrenInFuture':
-              _data.getValue('desireForChildrenInFuture') ??
-                  _data.getValue('desireForChildren'),
-          'familyPlanningMethods':
-              stringList(_data.getValue('familyPlanningMethods')),
-        }),
-      ));
+      out.add(
+        NabaReferralAssessment(
+          assessmentType: 'FAMILY_PLANNING',
+          referralInputs: compact({
+            'numberOfLivingChildren': _data
+                .getValue('numberOfLivingChildren')
+                ?.toString(),
+            'ageOfLastChild': UnifiedPayloadMapper.asDobWire(
+              _data.getValue('ageOfLastChild'),
+            ),
+            'desireForChildrenInFuture':
+                _data.getValue('desireForChildrenInFuture') ??
+                _data.getValue('desireForChildren'),
+            'familyPlanningMethods': stringList(
+              _data.getValue('familyPlanningMethods'),
+            ),
+          }),
+        ),
+      );
     }
 
     if (_activeFormTypes.contains('anc')) {
-      out.add(NabaReferralAssessment(
-        assessmentType: 'ANC',
-        referralInputs: compact({
-          'bloodPressureSystolic': sys?.toInt(),
-          'bloodPressureDiastolic': dia?.toInt(),
-          'fundalHeight': asDouble('fundalHeight'),
-          'oedema': oedema,
-          'weight': asDouble('weight'),
-          'height': asDouble('height'),
-          'hemoglobin': hemoglobin,
-          'urinaryAlbumin': _data.getValue('urinaryAlbumin')?.toString(),
-          'urinaryBilirubin': _data.getValue('urinaryBilirubin')?.toString(),
-          'urinarySugar': _data.getValue('urinarySugar')?.toString(),
-          'bloodSugarFasting': glucoseType == 'fbs' ? glVal : null,
-          'bloodSugarRandom': glucoseType != 'fbs' ? glVal : null,
-          'glucoseType': glucoseType,
-          'dangerSignsExperienced12': _optionNamesForField(
-              'dangerSignsExperienced12',
-              _data.getValue('dangerSignsExperienced12')),
-          'dangerSignsExperienced13To27': _optionNamesForField(
-              'dangerSignsExperienced13To27',
-              _data.getValue('dangerSignsExperienced13To27')),
-          'dangerSignsExperienced28To40': _optionNamesForField(
-              'dangerSignsExperienced28To40',
-              _data.getValue('dangerSignsExperienced28To40')),
-          // _gestationalWeeks first: an LMP entered on this form is stored
-          // only as the display string `gestationalWeek` ("14 weeks 3 days"),
-          // so neither field id below ever carries it.
-          'gestationalWeeks': _gestationalWeeks ??
-              asDouble('gestationalAge')?.toInt() ??
-              asDouble('gestationalWeeks')?.toInt(),
-          'temperatureFahrenheit': tempF,
-          'temperatureCelsius': tempC,
-          'pulse': pulse,
-          'ttTdCompleted': _data.getValue('ttTdCompleted')?.toString(),
-          'ultrasound': _data.getValue('ultrasound')?.toString(),
-          'ancFromMedicalDoctor':
-              _data.getValue('ancFromMedicalDoctor')?.toString(),
-          'facilityIdentifiedForDelivery':
-              _data.getValue('facilityIdentifiedForDelivery')?.toString(),
-          'ifaTotalConsumed': asDouble('ifaTotalConsumed')?.toInt() ??
-              asDouble('ifaTabletsConsumed')?.toInt(),
-          'calciumTotalConsumed': asDouble('calciumTotalConsumed')?.toInt() ??
-              asDouble('calciumTabletsConsumed')?.toInt(),
-          'ancVisitNumber': _data.getValue('ancVisitNumber') ??
-              _data.getValue('visitNo'),
-        }),
-      ));
-    }
-
-    if (_activeFormTypes.contains('pncMother')) {
-      final willEmitPnc = !_activeFormTypes.contains('pregnancyOutcome') ||
-          _data.getValue('deliveryOutcomeType')?.toString() == 'liveBirth';
-      if (willEmitPnc) {
-        out.add(NabaReferralAssessment(
-          assessmentType: 'PNC_MOTHER',
+      out.add(
+        NabaReferralAssessment(
+          assessmentType: 'ANC',
           referralInputs: compact({
-            'postpartumDangerSigns':
-                stringList(_data.getValue('postpartumDangerSigns')),
-            'systolic': sys,
-            'diastolic': dia,
-            'temperatureFahrenheit': tempF,
-            'temperatureCelsius': tempC,
-            'pulse': pulse,
+            'bloodPressureSystolic': sys?.toInt(),
+            'bloodPressureDiastolic': dia?.toInt(),
+            'fundalHeight': asDouble('fundalHeight'),
+            'oedema': oedema,
+            'weight': asDouble('weight'),
+            'height': asDouble('height'),
             'hemoglobin': hemoglobin,
+            'urinaryAlbumin': _data.getValue('urinaryAlbumin')?.toString(),
+            'urinaryBilirubin': _data.getValue('urinaryBilirubin')?.toString(),
+            'urinarySugar': _data.getValue('urinarySugar')?.toString(),
             'bloodSugarFasting': glucoseType == 'fbs' ? glVal : null,
             'bloodSugarRandom': glucoseType != 'fbs' ? glVal : null,
             'glucoseType': glucoseType,
-            'urinaryBilirubin': _data.getValue('urinaryBilirubin')?.toString(),
-            'urinaryAlbumin': _data.getValue('urinaryAlbumin')?.toString(),
-            'oedema': oedema,
-            'htnPatient': _data.getValue('htnPatient')?.toString(),
-            'eclampsia': _data.getValue('eclampsia')?.toString(),
-            'onTreatmentHtnEclampsia':
-                _data.getValue('onTreatmentHtnEclampsia')?.toString(),
-            'dmPatient': _data.getValue('dmPatient')?.toString(),
-            'gdmPatient': _data.getValue('gdmPatient')?.toString(),
-            'onTreatmentDmGdm': _data.getValue('onTreatmentDmGdm')?.toString(),
-            'vitaminAConsumed': _data.getValue('vitaminAConsumed')?.toString(),
-            'daysSinceDelivery': _asInt(_data.getValue('daysSinceDelivery')),
-            'ifaTabletsConsumed': _asInt(_data.getValue('ifaTabletsConsumed') ??
-                _data.getValue('ifaTotalConsumed')),
-            'calciumTabletsConsumed': _asInt(
-                _data.getValue('calciumTabletsConsumed') ??
-                    _data.getValue('calciumTotalConsumed')),
-            'familyPlanningMethods':
-                _data.getValue('familyPlanningMethods')?.toString(),
-            'pncVisitNumber': _data.getValue('pncVisitNumber') ??
-                _data.getValue('visitNo'),
-            'deliveryOutcomeType':
-                _data.getValue('deliveryOutcomeType')?.toString(),
+            'dangerSignsExperienced12': _optionNamesForField(
+              'dangerSignsExperienced12',
+              _data.getValue('dangerSignsExperienced12'),
+            ),
+            'dangerSignsExperienced13To27': _optionNamesForField(
+              'dangerSignsExperienced13To27',
+              _data.getValue('dangerSignsExperienced13To27'),
+            ),
+            'dangerSignsExperienced28To40': _optionNamesForField(
+              'dangerSignsExperienced28To40',
+              _data.getValue('dangerSignsExperienced28To40'),
+            ),
+            // _gestationalWeeks first: an LMP entered on this form is stored
+            // only as the display string `gestationalWeek` ("14 weeks 3 days"),
+            // so neither field id below ever carries it.
+            'gestationalWeeks':
+                _gestationalWeeks ??
+                asDouble('gestationalAge')?.toInt() ??
+                asDouble('gestationalWeeks')?.toInt(),
+            'temperatureFahrenheit': tempF,
+            'temperatureCelsius': tempC,
+            'pulse': pulse,
+            'ttTdCompleted': _data.getValue('ttTdCompleted')?.toString(),
+            'ultrasound': _data.getValue('ultrasound')?.toString(),
+            'ancFromMedicalDoctor': _data
+                .getValue('ancFromMedicalDoctor')
+                ?.toString(),
+            'facilityIdentifiedForDelivery': _data
+                .getValue('facilityIdentifiedForDelivery')
+                ?.toString(),
+            'ifaTotalConsumed':
+                asDouble('ifaTotalConsumed')?.toInt() ??
+                asDouble('ifaTabletsConsumed')?.toInt(),
+            'calciumTotalConsumed':
+                asDouble('calciumTotalConsumed')?.toInt() ??
+                asDouble('calciumTabletsConsumed')?.toInt(),
+            'ancVisitNumber':
+                _data.getValue('ancVisitNumber') ?? _data.getValue('visitNo'),
           }),
-        ));
+        ),
+      );
+    }
+
+    if (_activeFormTypes.contains('pncMother')) {
+      final willEmitPnc =
+          !_activeFormTypes.contains('pregnancyOutcome') ||
+          _data.getValue('deliveryOutcomeType')?.toString() == 'liveBirth';
+      if (willEmitPnc) {
+        out.add(
+          NabaReferralAssessment(
+            assessmentType: 'PNC_MOTHER',
+            referralInputs: compact({
+              'postpartumDangerSigns': stringList(
+                _data.getValue('postpartumDangerSigns'),
+              ),
+              'systolic': sys,
+              'diastolic': dia,
+              'temperatureFahrenheit': tempF,
+              'temperatureCelsius': tempC,
+              'pulse': pulse,
+              'hemoglobin': hemoglobin,
+              'bloodSugarFasting': glucoseType == 'fbs' ? glVal : null,
+              'bloodSugarRandom': glucoseType != 'fbs' ? glVal : null,
+              'glucoseType': glucoseType,
+              'urinaryBilirubin': _data
+                  .getValue('urinaryBilirubin')
+                  ?.toString(),
+              'urinaryAlbumin': _data.getValue('urinaryAlbumin')?.toString(),
+              'oedema': oedema,
+              'htnPatient': _data.getValue('htnPatient')?.toString(),
+              'eclampsia': _data.getValue('eclampsia')?.toString(),
+              'onTreatmentHtnEclampsia': _data
+                  .getValue('onTreatmentHtnEclampsia')
+                  ?.toString(),
+              'dmPatient': _data.getValue('dmPatient')?.toString(),
+              'gdmPatient': _data.getValue('gdmPatient')?.toString(),
+              'onTreatmentDmGdm': _data
+                  .getValue('onTreatmentDmGdm')
+                  ?.toString(),
+              'vitaminAConsumed': _data
+                  .getValue('vitaminAConsumed')
+                  ?.toString(),
+              'daysSinceDelivery': _asInt(_data.getValue('daysSinceDelivery')),
+              'ifaTabletsConsumed': _asInt(
+                _data.getValue('ifaTabletsConsumed') ??
+                    _data.getValue('ifaTotalConsumed'),
+              ),
+              'calciumTabletsConsumed': _asInt(
+                _data.getValue('calciumTabletsConsumed') ??
+                    _data.getValue('calciumTotalConsumed'),
+              ),
+              'familyPlanningMethods': _data
+                  .getValue('familyPlanningMethods')
+                  ?.toString(),
+              'pncVisitNumber':
+                  _data.getValue('pncVisitNumber') ?? _data.getValue('visitNo'),
+              'deliveryOutcomeType': _data
+                  .getValue('deliveryOutcomeType')
+                  ?.toString(),
+            }),
+          ),
+        );
       }
     }
 
     if (_activeFormTypes.contains('pncChild')) {
-      out.add(NabaReferralAssessment(
-        assessmentType: 'CHILDHOOD_VISIT',
-        referralInputs: compact({
-          'childReferral': _data.getValue('childReferral')?.toString(),
-        }),
-      ));
+      out.add(
+        NabaReferralAssessment(
+          assessmentType: 'CHILDHOOD_VISIT',
+          referralInputs: compact({
+            'childReferral': _data.getValue('childReferral')?.toString(),
+          }),
+        ),
+      );
     }
 
     if (_activeFormTypes.contains('pregnancyOutcome')) {
-      out.add(NabaReferralAssessment(
-        assessmentType: 'PREGNANCYOUTCOME',
-        referralInputs: compact(
-          UnifiedPayloadMapper.pregnancyOutcomeDetailsForNaba(_data),
+      out.add(
+        NabaReferralAssessment(
+          assessmentType: 'PREGNANCYOUTCOME',
+          referralInputs: compact(
+            UnifiedPayloadMapper.pregnancyOutcomeDetailsForNaba(_data),
+          ),
         ),
-      ));
+      );
     }
 
     return List<NabaReferralAssessment>.unmodifiable(out);
@@ -3897,16 +4116,17 @@ class UnifiedFormNotifier extends ChangeNotifier {
   @visibleForTesting
   List<NabaReferralAssessment> buildNabaReferralAssessmentsForTesting({
     required bool isNcdFollowUp,
-  }) =>
-      _buildNabaReferralAssessments(isNcdFollowUp: isNcdFollowUp);
+  }) => _buildNabaReferralAssessments(isNcdFollowUp: isNcdFollowUp);
 
   /// Today's ANC vitals snapshot from the in-progress form (for AI-trend).
   VisitVitals _todayAncVisitVitals() {
     double? asDouble(String k) => _asDoubleField(k);
     return VisitVitals(
-      systolic: asDouble('systolic')?.toInt() ??
+      systolic:
+          asDouble('systolic')?.toInt() ??
           asDouble('bloodPressureSystolic')?.toInt(),
-      diastolic: asDouble('diastolic')?.toInt() ??
+      diastolic:
+          asDouble('diastolic')?.toInt() ??
           asDouble('bloodPressureDiastolic')?.toInt(),
       weight: asDouble('weight'),
       urineProtein: () {
@@ -3938,20 +4158,25 @@ class UnifiedFormNotifier extends ChangeNotifier {
     }
 
     final avgBp = UnifiedPayloadMapper.ncdAvgBp(_data);
-    final sys = avgBp.systolic?.toDouble() ??
+    final sys =
+        avgBp.systolic?.toDouble() ??
         asDouble('systolic') ??
         asDouble('bloodPressureSystolic');
-    final dia = avgBp.diastolic?.toDouble() ??
+    final dia =
+        avgBp.diastolic?.toDouble() ??
         asDouble('diastolic') ??
         asDouble('bloodPressureDiastolic');
     final glucoseType = _data.getValue('glucoseType') as String?;
-    final glVal = asDouble('glucoseValue') ??
+    final glVal =
+        asDouble('glucoseValue') ??
         asDouble('glucose') ??
         asDouble('fastingBloodSugar') ??
         asDouble('randomBloodSugar');
     final isFbs = glucoseType == 'fbs';
 
-    debugPrint('[Referral] inputs: sys=$sys dia=$dia glVal=$glVal glucoseType=$glucoseType isFbs=$isFbs activeTypes=$_activeFormTypes');
+    debugPrint(
+      '[Referral] inputs: sys=$sys dia=$dia glVal=$glVal glucoseType=$glucoseType isFbs=$isFbs activeTypes=$_activeFormTypes',
+    );
 
     if (_activeFormTypes.contains('ncd') ||
         (_activeFormTypes.contains('cataract') &&
@@ -3969,8 +4194,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
         symptoms: symptoms,
       );
       debugPrint(
-          '[Referral][NCD] followUp=$isNcdFollowUp required=${result.isReferralRequired} '
-          'reasons=${result.referralReasons}');
+        '[Referral][NCD] followUp=$isNcdFollowUp required=${result.isReferralRequired} '
+        'reasons=${result.referralReasons}',
+      );
       if (result.isReferralRequired) {
         referred = true;
         reasons.addAll(result.referralReasons);
@@ -3985,8 +4211,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
           bloodPressureSystolic: sys?.toInt(),
           bloodPressureDiastolic: dia?.toInt(),
           fundalHeight: asDouble('fundalHeight'),
-          oedema: (_data.getValue('oedema') ??
-              _data.getValue('edema')) as String?,
+          oedema:
+              (_data.getValue('oedema') ?? _data.getValue('edema')) as String?,
           weight: asDouble('weight'),
           height: asDouble('height'),
         ),
@@ -4001,21 +4227,22 @@ class UnifiedFormNotifier extends ChangeNotifier {
         dangerSignsRiskIdentification: DangerSignsRiskIdentification(
           dangerSignsExperienced12:
               (_data.getValue('dangerSignsExperienced12') as List?)
-                      ?.map((e) => e.toString())
-                      .toList() ??
-                  const [],
+                  ?.map((e) => e.toString())
+                  .toList() ??
+              const [],
           dangerSignsExperienced13To27:
               (_data.getValue('dangerSignsExperienced13To27') as List?)
-                      ?.map((e) => e.toString())
-                      .toList() ??
-                  const [],
+                  ?.map((e) => e.toString())
+                  .toList() ??
+              const [],
           dangerSignsExperienced28To40:
               (_data.getValue('dangerSignsExperienced28To40') as List?)
-                      ?.map((e) => e.toString())
-                      .toList() ??
-                  const [],
+                  ?.map((e) => e.toString())
+                  .toList() ??
+              const [],
         ),
-        gestationalWeeks: asDouble('gestationalAge')?.toInt() ??
+        gestationalWeeks:
+            asDouble('gestationalAge')?.toInt() ??
             asDouble('gestationalWeeks')?.toInt(),
       );
       final result = AncReferralEvaluator.evaluate(
@@ -4032,26 +4259,30 @@ class UnifiedFormNotifier extends ChangeNotifier {
         ancFromMedicalDoctor: _data.getValue('ancFromMedicalDoctor') as String?,
         facilityIdentifiedForDelivery:
             _data.getValue('facilityIdentifiedForDelivery') as String?,
-        ifaTotalConsumed: asDouble('ifaTotalConsumed')?.toInt() ??
+        ifaTotalConsumed:
+            asDouble('ifaTotalConsumed')?.toInt() ??
             asDouble('ifaTabletsConsumed')?.toInt(),
-        calciumTotalConsumed: asDouble('calciumTotalConsumed')?.toInt() ??
+        calciumTotalConsumed:
+            asDouble('calciumTotalConsumed')?.toInt() ??
             asDouble('calciumTabletsConsumed')?.toInt(),
-        ancVisitCount: asDouble('ancVisitNumber')?.toInt() ??
-            asDouble('visitNo')?.toInt(),
+        ancVisitCount:
+            asDouble('ancVisitNumber')?.toInt() ?? asDouble('visitNo')?.toInt(),
       );
       final hasHighRisk = result.isReferralRequired;
       final hasGaps = gaps.hasGaps;
       debugPrint(
-          '[Referral][ANC] highRisk=$hasHighRisk gaps=$hasGaps '
-          'risingBpTrend=$risingBpTrend '
-          'emergency=${result.emergencyConditions} '
-          'nonEmergency=${result.nonEmergencyConditions} gapsList=${gaps.gaps}');
+        '[Referral][ANC] highRisk=$hasHighRisk gaps=$hasGaps '
+        'risingBpTrend=$risingBpTrend '
+        'emergency=${result.emergencyConditions} '
+        'nonEmergency=${result.nonEmergencyConditions} gapsList=${gaps.gaps}',
+      );
       if (hasHighRisk || hasGaps) referred = true;
       reasons.addAll(
         AncStatus.referredReasons(
           hasHighRisk: hasHighRisk,
           hasGaps: hasGaps,
-          visitNo: _data.getValue('ancVisitNumber') ?? _data.getValue('visitNo'),
+          visitNo:
+              _data.getValue('ancVisitNumber') ?? _data.getValue('visitNo'),
         ),
       );
       // Surface the AI-trend wire reason for timeline / detail localization
@@ -4064,7 +4295,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
     if (_activeFormTypes.contains('pncMother')) {
       // Combined delivery visit: PNC referral only applies on live birth
       // (same gate as payload emit). Abortion/maternal death skip PNC.
-      final willEmitPnc = !_activeFormTypes.contains('pregnancyOutcome') ||
+      final willEmitPnc =
+          !_activeFormTypes.contains('pregnancyOutcome') ||
           _data.getValue('deliveryOutcomeType')?.toString() == 'liveBirth';
       if (willEmitPnc) {
         bool? isYes(Object? v) {
@@ -4107,8 +4339,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
           randomGlucoseMmol: !isFbs ? glVal : null,
           urinaryBilirubin: _data.getValue('urinaryBilirubin') as String?,
           urinaryAlbumin: _data.getValue('urinaryAlbumin') as String?,
-          edema: (_data.getValue('oedema') ??
-              _data.getValue('edema')) as String?,
+          edema:
+              (_data.getValue('oedema') ?? _data.getValue('edema')) as String?,
           hasKnownHtnEclampsia: htnYes == true || eclampsiaYes == true,
           onHtnTreatment: isYes(_data.getValue('onTreatmentHtnEclampsia')),
           hasKnownDmGdm: dmYes == true || gdmYes == true,
@@ -4117,28 +4349,33 @@ class UnifiedFormNotifier extends ChangeNotifier {
         final gaps = PncReferralEvaluator.evaluateGaps(
           vitaminAConsumed: isYes(_data.getValue('vitaminAConsumed')),
           daysSinceDelivery: _asInt(_data.getValue('daysSinceDelivery')),
-          ifaTabletsConsumed: _asInt(_data.getValue('ifaTabletsConsumed') ??
-              _data.getValue('ifaTotalConsumed')),
+          ifaTabletsConsumed: _asInt(
+            _data.getValue('ifaTabletsConsumed') ??
+                _data.getValue('ifaTotalConsumed'),
+          ),
           calciumTabletsConsumed: _asInt(
-              _data.getValue('calciumTabletsConsumed') ??
-                  _data.getValue('calciumTotalConsumed')),
-          familyPlanningMethod:
-              _data.getValue('familyPlanningMethods')?.toString(),
+            _data.getValue('calciumTabletsConsumed') ??
+                _data.getValue('calciumTotalConsumed'),
+          ),
+          familyPlanningMethod: _data
+              .getValue('familyPlanningMethods')
+              ?.toString(),
         );
         final hasHighRisk = result.isReferralRequired;
         final hasGaps = gaps.hasGaps;
         debugPrint(
-            '[Referral][PNC] highRisk=$hasHighRisk gaps=$hasGaps '
-            'urgent=${result.urgentConditions} '
-            'nonUrgent=${result.nonUrgentConditions} gapsList=${gaps.gaps}');
+          '[Referral][PNC] highRisk=$hasHighRisk gaps=$hasGaps '
+          'urgent=${result.urgentConditions} '
+          'nonUrgent=${result.nonUrgentConditions} gapsList=${gaps.gaps}',
+        );
         if (hasHighRisk || hasGaps) referred = true;
         // Spice labels only — detailed risks travel in motherRisks / pncGaps.
         reasons.addAll(
           PncStatus.referredReasons(
             hasHighRisk: hasHighRisk,
             hasGaps: hasGaps,
-            visitNo: _data.getValue('pncVisitNumber') ??
-                _data.getValue('visitNo'),
+            visitNo:
+                _data.getValue('pncVisitNumber') ?? _data.getValue('visitNo'),
           ),
         );
       }
@@ -4146,7 +4383,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
     // Childhood visit: SK-selected childReferral (Spice anyIllness → referral).
     if (_activeFormTypes.contains('pncChild')) {
-      final childRef = _data.getValue('childReferral')?.toString().toLowerCase();
+      final childRef = _data
+          .getValue('childReferral')
+          ?.toString()
+          .toLowerCase();
       if (childRef == 'yes') {
         referred = true;
         reasons.add('Child illness referral');
@@ -4161,7 +4401,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// into a single DB write. See [_saveDraftTimer].
   void _saveDraft() {
     _saveDraftTimer?.cancel();
-    _saveDraftTimer = Timer(const Duration(milliseconds: 400), _persistDraftNow);
+    _saveDraftTimer = Timer(
+      const Duration(milliseconds: 400),
+      _persistDraftNow,
+    );
   }
 
   void _persistDraftNow() {

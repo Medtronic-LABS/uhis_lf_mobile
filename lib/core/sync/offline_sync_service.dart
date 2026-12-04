@@ -29,7 +29,6 @@ import '../db/member_dao.dart';
 import '../db/patient_dao.dart';
 import '../db/patient_programmes_dao.dart';
 import '../db/pregnancy_episode_dao.dart';
-import '../db/pregnancy_snapshot_dao.dart';
 import '../db/referral_dao.dart';
 import '../db/roster_revision.dart';
 import '../db/sync_meta_dao.dart';
@@ -67,7 +66,6 @@ class OfflineSyncService extends ChangeNotifier {
     required SyncMetaDao syncMeta,
     HouseholdDao? households,
     MemberDao? members,
-    PregnancySnapshotDao? pregnancySnapshot,
     PregnancyEpisodeDao? pregnancyEpisode,
     TreatmentPresenceDao? treatmentPresence,
     EncounterDao? encounterDao,
@@ -97,7 +95,6 @@ class OfflineSyncService extends ChangeNotifier {
         _syncMeta = syncMeta,
         _households = households,
         _members = members,
-        _pregnancySnapshot = pregnancySnapshot,
         _pregnancyEpisode = pregnancyEpisode,
         _treatmentPresence = treatmentPresence,
         _encounterDao = encounterDao,
@@ -132,7 +129,6 @@ class OfflineSyncService extends ChangeNotifier {
   final ImmunisationDao _immunisations;
   final AssessmentDao _assessments;
   final SyncMetaDao _syncMeta;
-  final PregnancySnapshotDao? _pregnancySnapshot;
   final PregnancyEpisodeDao? _pregnancyEpisode;
   final TreatmentPresenceDao? _treatmentPresence;
   final EncounterDao? _encounterDao;
@@ -1653,9 +1649,11 @@ class OfflineSyncService extends ChangeNotifier {
       if (items.isEmpty) return 0;
 
       if (replaceMahOnFullSync) {
-        await _assessmentHistoryWriter?.clearAllForFullSync();
+        // The old rows are removed where the new ones are written, further
+        // down, in one transaction: clearing here left the table empty (and
+        // open to a rebuild from the stale cache) until then.
         debugPrint(
-          '[OfflineSyncService] full sync — replaced MAH with '
+          '[OfflineSyncService] full sync — replacing MAH with '
           '${items.length} assessment-history row(s)',
         );
       }
@@ -1932,7 +1930,10 @@ class OfflineSyncService extends ChangeNotifier {
         await _assessments.upsertMany(assessmentRows);
       }
 
-      await _assessmentHistoryWriter?.upsertFromHistoryItems(items);
+      await _assessmentHistoryWriter?.upsertFromHistoryItems(
+        items,
+        replaceAll: replaceMahOnFullSync,
+      );
       if (replaceMahOnFullSync) {
         // Pending visits live in local_assessments, not server history — restore
         // them into MAH before post-sync/dashboard so KPIs are not briefly empty.
