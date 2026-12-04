@@ -145,6 +145,17 @@ void main() {
     expect(notifier!.data.getValue('weight'), 55.0);
   });
 
+  test('LMP is applied when the card EDD is a year or more from today', () {
+    // The empty EDD box prints a 00/00/2024 placeholder read as a real date.
+    notifier = build(const ['pwProfile', 'anc']);
+    final lmp = _isoDaysAgo(179);
+    notifier!.applyScannedAncVisit(
+      _visit(lmp: lmp, edd: _isoDaysAgo(1200), weight: 55),
+    );
+    expect(notifier!.data.getValue('lmp'), lmp);
+    expect(notifier!.lastScanLmpSkip, isNull);
+  });
+
   test('LMP 5-6 months before the scan is applied (late first ANC)', () {
     notifier = null; // the previous test's tearDown already disposed it
     for (final days in [150, 180, 210, 294]) {
