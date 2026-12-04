@@ -38,7 +38,7 @@ class AnnotatedFormSection {
 ///
 /// ## Conditional visibility rules
 ///
-  /// - `birthPreparedness`: `anc` active (no GA threshold).
+/// - `birthPreparedness`: `anc` active (no GA threshold).
 ///   [gestationalWeeks] (from PatientContext at launch) takes precedence over
 ///   the in-form `gestationalAge` field the SK may not have filled yet.
 /// - `pregnancyOutcome`: shown on delivery visits; ordered before PNC sections.
@@ -121,11 +121,7 @@ abstract final class UnifiedSectionRules {
 
   /// Biometrics shared by id across programmes — claimed only within a
   /// formType so NCD keeps Height/Weight/BMI even when ANC also has Weight.
-  static const Set<String> _biometricFieldIds = {
-    'height',
-    'weight',
-    'bmi',
-  };
+  static const Set<String> _biometricFieldIds = {'height', 'weight', 'bmi'};
 
   /// Returns a human-readable description of which semantic groups had members
   /// present in [activeFieldIds].  Used by the debug log at form-open time.
@@ -159,8 +155,9 @@ abstract final class UnifiedSectionRules {
   }
 
   static bool _isCombinedVitalsVisit(List<String> activeFormTypes) {
-    final count =
-        activeFormTypes.where(_vitalsSharingFormTypes.contains).length;
+    final count = activeFormTypes
+        .where(_vitalsSharingFormTypes.contains)
+        .length;
     return count >= 2;
   }
 
@@ -270,10 +267,15 @@ abstract final class UnifiedSectionRules {
       }
     }
 
-    final hasAncOrPnc = activeFormTypes.contains('anc') ||
+    final hasAncOrPnc =
+        activeFormTypes.contains('anc') ||
         activeFormTypes.contains('pncMother');
     if (hasNcd && hasAncOrPnc) {
-      addField('glucoseType', preferFormType: 'ncd', preferSectionId: 'glucoseLog');
+      addField(
+        'glucoseType',
+        preferFormType: 'ncd',
+        preferSectionId: 'glucoseLog',
+      );
     }
 
     if (refs.isEmpty) return null;
@@ -299,7 +301,10 @@ abstract final class UnifiedSectionRules {
 
   /// Within one formType: claim BG field + aliases so BloodGlucoseEntry and
   /// bare `glucose` never both render in the same programme section.
-  static void _claimBloodGlucoseLocal(String fieldId, Set<String> localClaimed) {
+  static void _claimBloodGlucoseLocal(
+    String fieldId,
+    Set<String> localClaimed,
+  ) {
     if (!_bloodGlucoseEntryFieldIds.contains(fieldId)) {
       localClaimed.add(fieldId);
       return;
@@ -381,7 +386,8 @@ abstract final class UnifiedSectionRules {
         final remaining = <FieldRef>[];
         for (final r in section.fieldRefs) {
           if (localClaimed.contains(r.id)) continue;
-          final perFormType = !combinedVitals &&
+          final perFormType =
+              !combinedVitals &&
               (_bloodGlucoseFieldIds.contains(r.id) ||
                   _biometricFieldIds.contains(r.id));
           if (!perFormType && claimedFieldIds.contains(r.id)) {
@@ -399,17 +405,19 @@ abstract final class UnifiedSectionRules {
         }
         if (remaining.isEmpty) continue;
 
-        sink.add(AnnotatedFormSection(
-          section: remaining.length == section.fieldRefs.length
-              ? section
-              : FormSection(
-                  sectionId: section.sectionId,
-                  title: section.title,
-                  formType: section.formType,
-                  fieldRefs: remaining,
-                ),
-          group: sectionGroup,
-        ));
+        sink.add(
+          AnnotatedFormSection(
+            section: remaining.length == section.fieldRefs.length
+                ? section
+                : FormSection(
+                    sectionId: section.sectionId,
+                    title: section.title,
+                    formType: section.formType,
+                    fieldRefs: remaining,
+                  ),
+            group: sectionGroup,
+          ),
+        );
       }
     }
 
@@ -450,7 +458,9 @@ abstract final class UnifiedSectionRules {
   }
 
   static void debugLogSections(
-      List<AnnotatedFormSection> result, int uniqueFieldCount) {
+    List<AnnotatedFormSection> result,
+    int uniqueFieldCount,
+  ) {
     // Collect all field IDs that are present across ALL sections (before
     // dedup) so mergedGroupDescriptions can flag cross-program duplicates.
     final allFieldIds = <String>{};
@@ -461,11 +471,15 @@ abstract final class UnifiedSectionRules {
     }
     final merged = mergedGroupDescriptions(allFieldIds);
     // ignore: avoid_print
-    print('[Form] ── Section breakdown '
-        '(${result.length} sections · $uniqueFieldCount unique fields) ──');
+    print(
+      '[Form] ── Section breakdown '
+      '(${result.length} sections · $uniqueFieldCount unique fields) ──',
+    );
     if (merged.isNotEmpty) {
       // ignore: avoid_print
-      print('[Form]   📎 Common fields merged (captured once): ${merged.join(', ')}');
+      print(
+        '[Form]   📎 Common fields merged (captured once): ${merged.join(', ')}',
+      );
     }
 
     String? lastHeader;
@@ -492,19 +506,19 @@ abstract final class UnifiedSectionRules {
 
   /// Returns a human-readable programme name from a formType key.
   static String _programmeLabel(String formType) => switch (formType) {
-        'commonVitals' => 'Vitals',
-        'anc' => 'ANC',
-        'pncMother' => 'PNC (Mother)',
-        'pncChild' => 'PNC (Child)',
-        'pncNeonatal' => 'PNC (Neonate)',
-        'pregnancyOutcome' => 'Pregnancy Outcome',
-        'ncd' => 'NCD',
-        'cataract' => 'Cataract',
-        'eye_care' => 'Eye Care',
-        'family_planning' => 'Family Planning',
-        'pwProfile' => 'PW Profile',
-        _ => formType.toUpperCase(),
-      };
+    'commonVitals' => 'Vitals',
+    'anc' => 'ANC',
+    'pncMother' => 'PNC (Mother)',
+    'pncChild' => 'PNC (Child)',
+    'pncNeonatal' => 'PNC (Neonate)',
+    'pregnancyOutcome' => 'Pregnancy Outcome',
+    'ncd' => 'NCD',
+    'cataract' => 'Cataract',
+    'eye_care' => 'Eye Care',
+    'family_planning' => 'Family Planning',
+    'pwProfile' => 'PW Profile',
+    _ => formType.toUpperCase(),
+  };
 
   static bool _isSectionVisible({
     required FormSection section,
@@ -519,17 +533,18 @@ abstract final class UnifiedSectionRules {
     // Spice BDNCDAssessmentFragment.handleDateOfBirth: hide NCD Eye Care
     // when age < 35. Standalone eye_care form is unaffected.
     if (id == 'eyeCare' && section.formType == 'ncd') {
-      if (ageInMonths != null &&
-          ageInMonths < ncdEyeCareMinAgeYears * 12) {
+      if (ageInMonths != null && ageInMonths < ncdEyeCareMinAgeYears * 12) {
         return false;
       }
     }
 
     if (section.formType == 'pregnancyOutcome') {
       // ignore: avoid_print
-      print('[SectionVisibility] pregnancyOutcome section=$id '
-          'activeFormTypes=$activeFormTypes '
-          'containsPregnancyOutcome=${activeFormTypes.contains('pregnancyOutcome')}');
+      print(
+        '[SectionVisibility] pregnancyOutcome section=$id '
+        'activeFormTypes=$activeFormTypes '
+        'containsPregnancyOutcome=${activeFormTypes.contains('pregnancyOutcome')}',
+      );
     }
 
     // pregnancyDetailsAndHistory: only for first-time pregnancy registration.
@@ -561,7 +576,9 @@ abstract final class UnifiedSectionRules {
         id != 'ancServicesBirthPreparedness') {
       final outcome = currentData.getValue('deliveryOutcomeType')?.toString();
       // ignore: avoid_print
-      print('[SectionVisibility] pregnancyOutcome sub-section=$id outcome=$outcome');
+      print(
+        '[SectionVisibility] pregnancyOutcome sub-section=$id outcome=$outcome',
+      );
       if (outcome == null || outcome.isEmpty) return false;
       switch (id) {
         case 'maternalDeath':
@@ -579,8 +596,10 @@ abstract final class UnifiedSectionRules {
         case 'newbornDetails':
           // Spice builds baby cards from liveBirthNumbers whenever delivery
           // outcomes are visible (live birth, or maternal death during/after).
-          final live =
-              FieldVisibilityRules._countValue(currentData, 'liveBirthNumbers');
+          final live = FieldVisibilityRules._countValue(
+            currentData,
+            'liveBirthNumbers',
+          );
           if (live < 1) return false;
           if (outcome == 'liveBirth') return true;
           if (outcome == 'maternalDeath') {
@@ -613,12 +632,14 @@ abstract final class UnifiedSectionRules {
     // mother PNC / delivery visit. Standalone Childhood Visit (Child Health
     // card → formType pncChild only) has no isChildAlive field — always show.
     if (id == 'pncChild' || id == 'pncNeonatal') {
-      final withMotherContext = activeFormTypes.contains('pncMother') ||
+      final withMotherContext =
+          activeFormTypes.contains('pncMother') ||
           activeFormTypes.contains('pregnancyOutcome');
       if (id == 'pncChild' && !withMotherContext) {
         return true;
       }
-      final alive = currentData.getValue('isChildAlive') ??
+      final alive =
+          currentData.getValue('isChildAlive') ??
           currentData.getValue('babyAlive');
       return alive == 'yes' ||
           alive == true ||
@@ -754,8 +775,7 @@ abstract final class FieldVisibilityRules {
     // Age-gated fields are base-visible in the library so other consumers are
     // unaffected; this formType gate hides them outside the matching band.
     if (formType == 'pncChild') {
-      final childhoodGate =
-          ChildhoodVisit.fieldVisible(field.id, ageInMonths);
+      final childhoodGate = ChildhoodVisit.fieldVisible(field.id, ageInMonths);
       if (childhoodGate != null) return childhoodGate;
     }
 
@@ -823,8 +843,7 @@ abstract final class FieldVisibilityRules {
       // targeting rule is a "become visible" gate and at least one driver is
       // set, stay hidden. (Standalone NCD leaves ncdServiceProvided unset, so
       // those fields still fall through to their base `visible`.)
-      final anyDriverSet =
-          rules.any((r) => data.getValue(r.driverId) != null);
+      final anyDriverSet = rules.any((r) => data.getValue(r.driverId) != null);
       if (anyDriverSet && rules.every((r) => r.visibility == 'visible')) {
         return false;
       }
@@ -934,6 +953,11 @@ abstract final class FieldVisibilityRules {
   /// extraction service's `_LMP_EDD_TOLERANCE_DAYS`: an EDD re-dated from a
   /// dating scan (common on a late first ANC) still agrees with the LMP.
   static const int scanEddToleranceDays = 21;
+
+  /// A scanned card's EDD more than this many days from today cannot belong to
+  /// a card scanned now: it is the printed `00/00/2024` placeholder of an empty
+  /// EDD box or a misread year. It is ignored, so it cannot veto a good LMP.
+  static const int scanEddPlausibleDays = 365;
 
   /// Android `pregnancy_woman_profile.json` LMP `minDays` — earliest selectable
   /// LMP is today minus this many days (~42 weeks).
@@ -1189,9 +1213,7 @@ abstract final class FieldVisibilityRules {
           (o) =>
               selectedIds.contains(o.id) ||
               selectedIds.contains(o.name) ||
-              selectedIds.any(
-                (s) => s.toLowerCase() == o.id.toLowerCase(),
-              ),
+              selectedIds.any((s) => s.toLowerCase() == o.id.toLowerCase()),
         )
         .where((o) => o.id.toLowerCase() != 'none')
         .toList();
