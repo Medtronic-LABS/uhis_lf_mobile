@@ -43,15 +43,20 @@ class AncVisitExtractionRepository {
   /// Throws [AncVisitExtractionException] on any failure (network, timeout,
   /// non-2xx, or an unexpected response shape) — callers should catch this
   /// and fall back to manual entry.
+  ///
+  /// [visitUuid] is the visit's telemetry `visitUuid` (LEAP-155), sent so the
+  /// AI service can join the scan to GA and telemetry.
   Future<AncVisitExtractionResult> extractAncVisit(
     File cardImage,
-    int visitNumber,
-  ) async {
+    int visitNumber, {
+    String? visitUuid,
+  }) async {
     try {
       final raw = await _transport.extract(
         programme: 'anc',
         cardImage: cardImage,
         visitNumber: visitNumber,
+        visitUuid: visitUuid,
       );
       return AncVisitExtractionResult.fromJson(raw);
     } on CardExtractionTransportException catch (e) {

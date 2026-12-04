@@ -762,10 +762,12 @@ class _UhisNextAppState extends State<UhisNextApp>
             create: (_) => AssistantRepository(_spiceNextAiClient)),
         // AI Scribe API service
         Provider<ScribeApiService>(
-            create: (_) => ScribeApiService(widget.api)),
+            create: (_) => ScribeApiService(widget.api,
+                visitUuidFor: _telemetryService.visitUuidFor)),
         // Real-Time ASR (Beta) — live streaming transcription + extraction
         Provider<RealtimeAsrService>(
-            create: (_) => RealtimeAsrService(widget.api)),
+            create: (_) => RealtimeAsrService(widget.api,
+                visitUuidFor: _telemetryService.visitUuidFor)),
         // Persisted scribe engine preference (Gemini vs Live ASR)
         ChangeNotifierProvider<ScribeEngineNotifier>(
           create: (_) =>

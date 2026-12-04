@@ -102,6 +102,34 @@ void main() {
       expect(GaVisit.idFor('enc-1'), second.visitId);
     });
 
+    test('visit_id is the telemetry visitUuid passed in (LEAP-155)', () {
+      final v = GaVisit.start('enc-1', visitId: 'uuid-1', clock: clock)
+        ..enterStep(1);
+      now = 2000;
+      v.complete();
+
+      expect(v.visitId, 'uuid-1');
+      expect(GaVisit.idFor('enc-1'), isNull);
+      for (final e in sink.events) {
+        expect(e.$2[AnalyticsParam.visitId], 'uuid-1', reason: e.$1);
+      }
+    });
+
+    test('reopening the flow keeps the same visitUuid as visit_id', () {
+      final first = GaVisit.start('enc-1', visitId: 'uuid-1', clock: clock)
+        ..enterStep(1);
+      final second = GaVisit.start('enc-1', visitId: 'uuid-1', clock: clock);
+
+      final abandoned = sink.named(AnalyticsEvent.visitAbandoned).single;
+      expect(abandoned[AnalyticsParam.visitId], 'uuid-1');
+      expect(second.visitId, first.visitId);
+    });
+
+    test('a blank visitId falls back to a random id', () {
+      final v = GaVisit.start('enc-1', visitId: '  ', clock: clock);
+      expect(v.visitId, hasLength(16));
+    });
+
     test('step scribe duration rides on its step event', () {
       final v = GaVisit.start('enc-1', clock: clock)..enterStep(1);
       v.markScribeSpan(1, startedAtMs: 1500, endedAtMs: 4500);

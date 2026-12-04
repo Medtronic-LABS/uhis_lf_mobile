@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../core/analytics/visit_analytics.dart';
 import '../../../core/constants/app_strings.dart';
 import '../immunisation/card_capture_quality_gate.dart';
 import '../immunisation/card_extraction_transport.dart' show CardBoundingBox;
@@ -211,7 +212,13 @@ class _NcdCardScanScreenState extends State<NcdCardScanScreen>
     NcdVisitExtractionResult result;
     try {
       result =
-          await widget.repository.extractNcdVisit(image, widget.visitNumber);
+          await widget.repository.extractNcdVisit(
+        image,
+        widget.visitNumber,
+        // LEAP-155: the open visit's telemetry visitUuid (GA's visit_id is
+        // the same value). The scan screen carries no encounter id.
+        visitUuid: GaVisit.currentId,
+      );
     } on NcdVisitExtractionException catch (e) {
       debugPrint('NcdCardScanScreen: extraction failed: $e');
       await _showFailure(image, e.failure);

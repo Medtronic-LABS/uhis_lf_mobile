@@ -22,7 +22,13 @@ class RealtimeAsrConnectionInfo {
 /// headers; browsers do not allow a WS client to set arbitrary headers, so
 /// this is not usable on Flutter web — see RealtimeAsrController).
 class RealtimeAsrService {
-  RealtimeAsrService(this.api);
+  /// [visitUuidFor] maps a visit's encounter id to its telemetry
+  /// `visitUuid` (LEAP-155), sent on connect so the AI service can join the
+  /// session to GA and telemetry.
+  RealtimeAsrService(this.api, {String? Function(String encounterId)? visitUuidFor})
+      : _visitUuidFor = visitUuidFor;
+
+  final String? Function(String encounterId)? _visitUuidFor;
 
   final ApiClient api;
 
@@ -70,6 +76,8 @@ class RealtimeAsrService {
           'symptomVocab': symptomVocab.join(','),
         if (encounterId != null && encounterId.isNotEmpty)
           'encounterId': encounterId,
+        if (encounterId != null && encounterId.isNotEmpty)
+          'visitUuid': ?_visitUuidFor?.call(encounterId),
         // Fallback for WS clients that can't set headers (kept for parity
         // with the server's authenticate_websocket, not used on native).
         if (api.tenantId != null) 'tenantId': api.tenantId!,

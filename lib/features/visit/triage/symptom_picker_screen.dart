@@ -17,6 +17,7 @@ import '../../../core/clinical/service_eligibility.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/i18n/app_locale.dart';
+import '../../../core/telemetry/telemetry_service.dart';
 import '../../../core/preferences/ai_feature_toggles_notifier.dart';
 import '../../../core/db/assessment_dao.dart';
 import '../../../core/db/encounter_dao.dart';
@@ -471,6 +472,9 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
       final vitalsRepo = context.read<VitalsRepository>();
       final followUpRepo = context.read<FollowUpRepository>();
       final briefingRepo = context.read<VisitBriefingRepository>();
+      // LEAP-155: joins the briefing to GA and telemetry per visit.
+      final visitUuid =
+          context.read<TelemetryService>().visitUuidFor(widget.encounterId);
 
       final visitsByVisit = await vitalsRepo.recentByVisit(
         patientCtx.patientId,
@@ -555,7 +559,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
           'isBangla=${AppLocale.isBangla} locale=${AppLocale.current}');
       debugPrint('[DebugTrace] briefing request patientId=${request['patientId']} '
           'body=${jsonEncode(request)}');
-      final data = await briefingRepo.generate(request);
+      final data = await briefingRepo.generate(request, visitUuid: visitUuid);
       if (mounted) {
         setState(() {
           _briefingData = data;

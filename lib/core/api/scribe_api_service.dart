@@ -258,7 +258,11 @@ class ScribeJobResult {
 /// container itself does not. [_scribePath] strips that prefix so requests
 /// hit the service directly.
 class ScribeApiService extends ApiRepository {
-  ScribeApiService(super.api) {
+  /// [visitUuidFor] maps a visit's encounter id to its telemetry
+  /// `visitUuid` (LEAP-155), sent with each visit's scribe calls so the AI
+  /// service can join them to GA and telemetry.
+  ScribeApiService(super.api, {String? Function(String encounterId)? visitUuidFor})
+      : _visitUuidFor = visitUuidFor {
     _dio = Dio(BaseOptions(
       baseUrl: _effectiveBaseUrl(),
       connectTimeout: const Duration(seconds: 60),
@@ -282,6 +286,19 @@ class ScribeApiService extends ApiRepository {
   }
 
   late final Dio _dio;
+
+  final String? Function(String encounterId)? _visitUuidFor;
+
+  /// The telemetry `visitUuid` for [encounterId], or null when there is none.
+  @visibleForTesting
+  String? visitUuidOf(String? encounterId) => _visitUuid(encounterId);
+
+  String? _visitUuid(String? encounterId) {
+    final id = encounterId?.trim();
+    if (id == null || id.isEmpty) return null;
+    final uuid = _visitUuidFor?.call(id)?.trim();
+    return uuid == null || uuid.isEmpty ? null : uuid;
+  }
 
   static String _effectiveBaseUrl() {
     final ai = AppConfig.aiServiceBaseUrl;
@@ -443,6 +460,7 @@ class ScribeApiService extends ApiRepository {
       'transcriptionModel': AppConfig.scribeTranscriptionModel,
       'patientId': ?patientId,
       'encounterId': ?encounterId,
+      'visitUuid': ?_visitUuid(encounterId),
       if (programmes.isNotEmpty) 'programmes': programmes,
       'removeNoise': true,
       'removeSilence': true,
@@ -687,6 +705,7 @@ class ScribeApiService extends ApiRepository {
         data: {
           'session_id': sessionId,
           if (encounterId != null) 'encounter_id': encounterId,
+          'visit_uuid': ?_visitUuid(encounterId),
           'language': language,
           if (assessmentType != null) 'assessment_type': assessmentType,
           'client_chunks_raw': clientChunksRaw,

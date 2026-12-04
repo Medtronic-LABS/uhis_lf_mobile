@@ -45,13 +45,15 @@ class NcdVisitExtractionRepository {
   /// and fall back to manual entry.
   Future<NcdVisitExtractionResult> extractNcdVisit(
     File cardImage,
-    int visitNumber,
-  ) async {
+    int visitNumber, {
+    String? visitUuid,
+  }) async {
     try {
       final raw = await _transport.extract(
         programme: 'ncd',
         cardImage: cardImage,
         visitNumber: visitNumber,
+        visitUuid: visitUuid,
       );
       return NcdVisitExtractionResult.fromJson(raw);
     } on CardExtractionTransportException catch (e) {

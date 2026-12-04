@@ -333,7 +333,17 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   AppLifecycleListener? _gaLifecycle;
 
   void _startGaVisit() {
-    final visit = _gaVisit = GaVisit.start(widget.visitId);
+    // LEAP-155: GA's visit_id is the telemetry visitUuid, the id the AI calls
+    // carry as visitUuid, so reports can join the two per visit.
+    String? visitUuid;
+    try {
+      visitUuid =
+          context.read<TelemetryService>().ensureVisitUuid(widget.visitId);
+    } on ProviderNotFoundException {
+      // No telemetry above this screen: GA still tracks the visit under a
+      // random id, which simply joins to nothing.
+    }
+    final visit = _gaVisit = GaVisit.start(widget.visitId, visitId: visitUuid);
     _gaLifecycle = AppLifecycleListener(
       onHide: () => visit.pause(GaVisitPause.background),
       onShow: () => visit.resume(GaVisitPause.background),
