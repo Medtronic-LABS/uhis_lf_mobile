@@ -15,6 +15,23 @@ class PackException implements Exception {
   String toString() => 'PackException: $message';
 }
 
+/// A pack whose own recorded test results show it cannot read: refused at import and never loaded. [heldOut] is the share of its held-out cells
+/// it read exactly right.
+class PackTooWeakException extends PackException {
+  final String packName;
+  final int version;
+  final double heldOut;
+  PackTooWeakException(this.packName, this.version, this.heldOut)
+      : super('$packName v$version read only ${(heldOut * 100).toStringAsFixed(1)}% of its held-out cells (needs at least ${(CardPack.minUsableExact * 100).round()}%)');
+}
+
+/// A pack whose reader gives no real answer on a probe cell: its weights were never trained. Raised when a reader is built from it.
+class PackUntrainedException extends PackException {
+  final String packName;
+  final int version;
+  PackUntrainedException(this.packName, this.version) : super('$packName v$version has an untrained reader (it answers every cell with near-equal scores)');
+}
+
 // ---- SHA-256 (pure Dart; verifies the pack's file hashes) ----------------------------------------------------------
 const List<int> _k = [
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
@@ -178,7 +195,9 @@ class CardPack {
 
   /// Share of the pack's held-out cells it read exactly right (all fields pooled), or null when the pack records no held-out numbers.
   /// A pack that reads next to nothing (a trial pack trained on a handful of labels) is not worth preferring over one that does.
-  double? get heldOutExact {
+  double? get heldOutExact => heldOutExactOf(manifest);
+
+  static double? heldOutExactOf(Map<String, dynamic> manifest) {
     final pf = ((manifest['metrics'] as Map?)?['heldout'] as Map?)?['per_field'] as Map?;
     if (pf == null || pf.isEmpty) return null;
     var n = 0, k = 0;
@@ -188,6 +207,9 @@ class CardPack {
     }
     return n == 0 ? null : k / n;
   }
+
+  /// True when the pack records no held-out numbers at all, so nothing says how well it reads (a trial pack).
+  bool get untested => heldOutExact == null;
 
   /// Below this pooled held-out exact match a pack is treated as unable to read.
   static const minUsableExact = 0.05;
@@ -357,6 +379,7 @@ PackScan scanPacks(Iterable<(String, Uint8List)> files) {
   for (final (name, bytes) in files) {
     try {
       final p = CardPack.fromBytes(bytes);
+      if (!p.canRead) throw PackTooWeakException(p.name, p.version, p.heldOutExact!); // never shadows a pack that can read
       final cur = best[p.id];
       if (cur == null || p.version > cur.version) best[p.id] = p;
     } on PackException catch (e) {

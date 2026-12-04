@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_strings.dart';
 import '../card_pack.dart';
 import '../pack_store.dart';
 
@@ -42,16 +43,18 @@ class _CardPacksScreenState extends State<CardPacksScreen> {
     final f = await widget.pick();
     if (f == null || !mounted) return;
     if (!f.name.toLowerCase().endsWith('.cardpack')) {
-      _say('${f.name} is not a .cardpack file');
+      _say(CardPackStrings.notCardPackFile(f.name));
       return;
     }
     try {
       final r = await PackStore.importBytes(f.bytes, into: widget.dir);
       if (!mounted) return;
-      _say('Added ${r.pack.name} v${r.pack.version}');
+      _say(r.untested ? CardPackStrings.addedUntested(r.pack.name, r.pack.version) : CardPackStrings.added(r.pack.name, r.pack.version));
       setState(() {
         _scan = _load();
       });
+    } on PackTooWeakException catch (e) {
+      if (mounted) _say(CardPackStrings.tooWeak(e.packName, e.version, (e.heldOut * 100).round()));
     } on PackException catch (e) {
       if (mounted) _say(e.message);
     }
@@ -59,34 +62,37 @@ class _CardPacksScreenState extends State<CardPacksScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Card packs')),
+        appBar: AppBar(title: Text(SettingsStrings.cardPacks)),
         floatingActionButton: FloatingActionButton.extended(
           key: const ValueKey('add-card-pack'),
           onPressed: _add,
           icon: const Icon(Icons.add),
-          label: const Text('Add card pack'),
+          label: Text(CardPackStrings.addPack),
         ),
         body: FutureBuilder<PackScan>(
           future: _scan,
           builder: (context, snap) {
             if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-            if (snap.hasError) return Center(child: Text('Could not read the packs folder: ${snap.error}'));
+            if (snap.hasError) {
+              debugPrint('Card packs: could not read the packs folder: ${snap.error}');
+              return Center(child: Text(CardPackStrings.readFailed));
+            }
             final scan = snap.data!;
             if (scan.packs.isEmpty && scan.rejected.isEmpty) {
-              return const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('No card pack installed. Add a .cardpack file.')));
+              return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(CardPackStrings.noPack)));
             }
             return ListView(children: [
               for (final p in scan.packs.values)
                 ListTile(
                   leading: const Icon(Icons.credit_card),
                   title: Text(p.name),
-                  subtitle: Text('${p.id} · v${p.version} · ${p.fieldKeys.length} fields'),
+                  subtitle: Text(CardPackStrings.packSubtitle(p.id, p.version, p.fieldKeys.length)),
                 ),
               for (final e in scan.rejected.entries)
                 ListTile(
                   leading: const Icon(Icons.error_outline, color: Colors.red),
                   title: Text(e.key),
-                  subtitle: Text('Not used: ${e.value}'),
+                  subtitle: Text(CardPackStrings.notUsed(e.value)),
                 ),
             ]);
           },
