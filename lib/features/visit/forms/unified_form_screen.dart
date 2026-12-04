@@ -1963,10 +1963,26 @@ class _NcdScanFab extends StatelessWidget {
 /// card scan, and not yet reviewed by the SK. The badge disappears as soon
 /// as the SK edits the field (source flips to [FieldSource.aiModified] /
 /// [FieldSource.scanModified] in [UnifiedFormNotifier.updateField]).
-class _AiFilledBadgeWrap extends StatelessWidget {
-  const _AiFilledBadgeWrap({required this.child, this.isScan = false});
+///
+/// Every field is wrapped, badge or not, and [child] stays the Stack's first
+/// child. Adding or removing the wrapper on the first keystroke would change
+/// the tree shape, so Flutter would rebuild the field from scratch: its focus
+/// node is thrown away and focus falls back to the field edited before it,
+/// which made the cursor and the page jump back there.
+@visibleForTesting
+class AiFilledBadgeWrap extends StatelessWidget {
+  const AiFilledBadgeWrap({
+    super.key,
+    required this.child,
+    this.showBadge = true,
+    this.isScan = false,
+  });
 
   final Widget child;
+
+  /// False keeps the wrapper (and so the field's state and focus) but draws
+  /// no badge.
+  final bool showBadge;
 
   /// True shows the camera-scan variant (distinct icon/color/label) instead
   /// of the AI Scribe variant — lets the SK tell the two fill provenances
@@ -1984,33 +2000,34 @@ class _AiFilledBadgeWrap extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         child,
-        Positioned(
-          top: -6,
-          right: 8,
-          child: Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 10, color: Colors.white),
-                const SizedBox(width: 3),
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
+        if (showBadge)
+          Positioned(
+            top: -6,
+            right: 8,
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 10, color: Colors.white),
+                  const SizedBox(width: 3),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -2404,11 +2421,15 @@ class _SectionCard extends StatelessWidget {
         child = _fieldRow(context, def, ref, questionNumber: questionNumber);
       }
 
-      if (badgeIds.any(aiPending)) {
-        child = _AiFilledBadgeWrap(child: child);
-      } else if (badgeIds.any(scanPending)) {
-        child = _AiFilledBadgeWrap(isScan: true, child: child);
-      }
+      // Always wrapped, so clearing the badge on the first edit doesn't
+      // rebuild the field and steal its focus (see [AiFilledBadgeWrap]).
+      final showAiBadge = badgeIds.any(aiPending);
+      final showScanBadge = !showAiBadge && badgeIds.any(scanPending);
+      child = AiFilledBadgeWrap(
+        showBadge: showAiBadge || showScanBadge,
+        isScan: showScanBadge,
+        child: child,
+      );
 
       // Zero-height anchor so a failed submit can scroll straight to this
       // exact field (or, for composite rows, to the shared card) instead of
