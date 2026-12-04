@@ -36,9 +36,19 @@ class EpiDateExtractionRepository {
   /// Throws [EpiDateExtractionException] on any failure (network, timeout,
   /// non-2xx, or an unexpected response shape) — callers should catch this
   /// and fall back to the offline ML Kit/Tesseract scan.
-  Future<EpiDateExtractionResult> extractEpiDates(File cardImage) async {
+  ///
+  /// [visitUuid] is the visit's telemetry `visitUuid` (LEAP-155), sent so the
+  /// AI service can join the scan to GA and telemetry.
+  Future<EpiDateExtractionResult> extractEpiDates(
+    File cardImage, {
+    String? visitUuid,
+  }) async {
     try {
-      final raw = await _transport.extract(programme: 'epi', cardImage: cardImage);
+      final raw = await _transport.extract(
+        programme: 'epi',
+        cardImage: cardImage,
+        visitUuid: visitUuid,
+      );
       return EpiDateExtractionResult.fromJson(raw);
     } on CardExtractionTransportException catch (e) {
       throw EpiDateExtractionException(e.message, failure: e.failure);

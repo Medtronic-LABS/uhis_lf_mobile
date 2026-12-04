@@ -226,18 +226,24 @@ abstract final class EpiCardScanner {
   /// show the right engine badge before OCR starts; this method re-derives
   /// the same decision so it is also safe to call directly in tests/other
   /// callers without duplicating the connectivity check.
+  ///
+  /// [visitUuid] is passed to the online call only (LEAP-155).
   static Future<EpiScanResult> scanImageAuto(
     File image,
     List<String> targetCodes,
-    EpiDateExtractionRepository dateExtractionRepo,
-  ) async {
+    EpiDateExtractionRepository dateExtractionRepo, {
+    String? visitUuid,
+  }) async {
     final connectivity = await Connectivity().checkConnectivity();
     final isOnline = connectivity.any((r) => r != ConnectivityResult.none);
     CardScanFailure? onlineFailure;
     if (isOnline) {
       try {
         final prepared = await prepareForVisionUpload(image);
-        final result = await dateExtractionRepo.extractEpiDates(prepared);
+        final result = await dateExtractionRepo.extractEpiDates(
+          prepared,
+          visitUuid: visitUuid,
+        );
         return EpiScanResult(
           matchedCodes: result.matchedCodes,
           dateByCode: result.dateByCode,

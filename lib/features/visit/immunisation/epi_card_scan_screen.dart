@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../core/analytics/visit_analytics.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/i18n/app_date_format.dart';
 import '../../../core/telemetry/epi_card_telemetry.dart';
@@ -322,6 +323,9 @@ class _EpiCardScanScreenState extends State<EpiCardScanScreen>
         image,
         widget.targetCodes,
         widget.dateExtractionRepo,
+        // LEAP-155: the open visit's telemetry visitUuid (GA's visit_id is
+        // the same value); null when the timeline is opened outside a visit.
+        visitUuid: GaVisit.currentId,
       );
     } on Object catch (e) {
       // Any OCR failure degrades to an empty result → the timeline shows the
