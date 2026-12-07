@@ -130,6 +130,14 @@ class CardExtractionTransport {
       );
       // Optional: an older service omits it, which reads as "recognised".
       if (raw['cardRecognised'] == false) {
+        // `wrongCard` (LEAP-243): the photo is another programme's card, not
+        // a photo without a card. An older service omits it.
+        if (raw['wrongCard'] == true) {
+          throw const CardExtractionTransportException(
+            'Card extraction: photo is another programme\'s card',
+            failure: CardScanFailure.wrongCard,
+          );
+        }
         throw const CardExtractionTransportException(
           'Card extraction: photo is not the expected card',
           failure: CardScanFailure.cardNotIdentified,
