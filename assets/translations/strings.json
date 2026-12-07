@@ -14787,6 +14787,10 @@
     "en": "No card found in the photo — fit the whole card in view and retake it.",
     "bn": "ছবিতে কোনো কার্ড পাওয়া যায়নি — পুরো কার্ডটি ফ্রেমে রেখে আবার ছবি তুলুন।"
   },
+  "CardScan.wrongCard": {
+    "en": "This doesn't look like the right card — retake the photo of the card for this visit.",
+    "bn": "এটি সঠিক কার্ড বলে মনে হচ্ছে না। এই ভিজিটের জন্য নির্ধারিত কার্ডটির ছবি আবার তুলুন।"
+  },
   "CardScan.visitDataMissing": {
     "en": "This card has no data for visit {n} — enter the values manually.",
     "bn": "এই কার্ডে ভিজিট {n}-এর কোনো তথ্য নেই — মানগুলো নিজে লিখুন।"

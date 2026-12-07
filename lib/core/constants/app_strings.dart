@@ -7507,6 +7507,10 @@ abstract final class CardScanFailureStrings {
         'CardScan.cardNotIdentified',
         "No card found in the photo — fit the whole card in view and retake it.",
       ),
+      CardScanFailure.wrongCard => getTranslatedString(
+        'CardScan.wrongCard',
+        "This doesn't look like the right card — retake the photo of the card for this visit.",
+      ),
       CardScanFailure.visitDataMissing => getTranslatedString(
         'CardScan.visitDataMissing',
         "This card has no data for visit {n} — enter the values manually.",

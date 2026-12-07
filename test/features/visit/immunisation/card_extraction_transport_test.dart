@@ -109,6 +109,25 @@ void main() {
     );
   });
 
+  test('another programme\'s card (wrongCard: true) → wrongCard failure',
+      () async {
+    final (client, _) = scriptedFrappeClient([
+      (_) async => jsonResponseBody({
+        'message': {
+          'programme': 'ncd',
+          'cardRecognised': false,
+          'wrongCard': true,
+        },
+      }),
+    ]);
+
+    await expectLater(
+      CardExtractionTransport(client).extract(programme: 'ncd', cardImage: card),
+      throwsA(isA<CardExtractionTransportException>()
+          .having((e) => e.failure, 'failure', CardScanFailure.wrongCard)),
+    );
+  });
+
   test('a response without cardRecognised is read as recognised', () async {
     final (client, _) = scriptedFrappeClient([
       (_) async => jsonResponseBody({

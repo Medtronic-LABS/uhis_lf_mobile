@@ -12,6 +12,10 @@ enum CardScanFailure {
   /// No card could be located in the frame.
   cardNotIdentified,
 
+  /// The photo shows a different programme's card (e.g. an ANC card scanned
+  /// in an NCD visit).
+  wrongCard,
+
   /// Card was found but holds no data for the requested visit.
   visitDataMissing,
 
@@ -40,6 +44,7 @@ Future<CardScanFailure> refineScanFailure(
     CardScanFailure.unreadable,
     CardScanFailure.visitDataMissing,
     CardScanFailure.cardNotIdentified,
+    CardScanFailure.wrongCard,
   };
   if (!refinable.contains(failure)) return failure;
   final quality = await EpiCardScanner.assessCaptureQuality(image);
