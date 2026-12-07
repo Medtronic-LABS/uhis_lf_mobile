@@ -31,6 +31,7 @@ import 'core/auth/biometric_service.dart';
 import 'core/constants/app_strings.dart';
 import 'features/visit/forms/form_config.dart';
 import 'core/db/ai_response_cache_dao.dart';
+import 'core/db/guideline_pack_dao.dart';
 import 'core/db/app_database.dart';
 import 'core/db/assessment_dao.dart';
 import 'core/db/encounter_dao.dart';
@@ -100,6 +101,16 @@ import 'features/visit/household_repository.dart';
 import 'features/visit/observation_repository.dart';
 import 'features/visit/briefing/visit_briefing_repository.dart';
 import 'features/visit/naba/guideline_visual_repository.dart';
+import 'features/visit/naba/guidelines/guideline_pack_remote_source.dart';
+import 'features/visit/naba/guidelines/guideline_pack_repository.dart';
+import 'features/visit/naba/guidelines/guideline_pack_sync_service.dart';
+import 'features/visit/naba/guidelines/guideline_pack_sync_state.dart';
+import 'features/visit/naba/naba_plan_source.dart';
+import 'features/visit/naba/naba_repository.dart';
+import 'features/visit/naba/offline/anc_offline_naba_composer.dart';
+import 'features/visit/naba/offline/anc_pointer_selector.dart';
+import 'features/visit/naba/offline/danger_sign_labels.dart';
+import 'features/visit/naba/offline/offline_naba_service.dart';
 import 'core/api/frappe_client.dart';
 import 'features/visit/immunisation/epi_date_extraction_repository.dart';
 import 'features/visit/anc/anc_visit_extraction_repository.dart';
@@ -206,6 +217,12 @@ class _UhisNextAppState extends State<UhisNextApp>
   late final LocalAssessmentDao _localAssessmentDao =
       LocalAssessmentDao(widget.appDb);
   late final SyncMetaDao _syncMetaDao = SyncMetaDao(widget.appDb);
+  // One client for every Frappe spice_next_ai AI feature (Assistant, Visit
+  // Briefing, card scan, NABA visuals) on this app's own session.
+  late final FrappeClient _spiceNextAiClient = buildFrappeAiClient(
+    widget.api,
+    baseUrl: AppConfig.spiceNextAiApiBaseUrl,
+  );
   late final HouseholdDao _householdDao = HouseholdDao(widget.appDb);
   late final MemberDao _memberDao = MemberDao(widget.appDb);
   late final ServiceMemberDao _serviceMemberDao =
@@ -284,6 +301,8 @@ class _UhisNextAppState extends State<UhisNextApp>
     members: _memberDao,
     appDb: widget.appDb,
     pregnancyProjection: _pregnancyMahProjection,
+    currentUserFhirId: widget.authRepo.userFhirId,
+    syncMeta: _syncMetaDao,
   );
   late final SkSpiceDashboardRepository _skSpiceDashboardRepo =
       SkSpiceDashboardRepository(
@@ -361,7 +380,6 @@ class _UhisNextAppState extends State<UhisNextApp>
     syncMeta: _syncMetaDao,
     households: _householdDao,
     members: _memberDao,
-    pregnancySnapshot: _pregnancySnapshotDao,
     pregnancyEpisode: _pregnancyEpisodeDao,
     treatmentPresence: _treatmentPresenceDao,
     encounterDao: _encounterDao,
@@ -462,6 +480,7 @@ class _UhisNextAppState extends State<UhisNextApp>
     visitContent: _visitContentUploader,
     assistantContent: _assistantContentUploader,
     skDashboardMah: _skSpiceDashboardRepo,
+    guidelinePacks: _guidelinePackSync,
   );
   late final SyncForegroundController _syncForeground = SyncForegroundController(
     progress: _sync.progressStream,
@@ -471,6 +490,15 @@ class _UhisNextAppState extends State<UhisNextApp>
   );
   late final AssessmentDraftDao _draftDao = AssessmentDraftDao(widget.appDb);
   late final AiResponseCacheDao _aiCacheDao = AiResponseCacheDao(widget.appDb);
+  late final GuidelinePackDao _guidelinePackDao = GuidelinePackDao(widget.appDb);
+  late final GuidelinePackSyncState _guidelinePackState =
+      GuidelinePackSyncState(_syncMetaDao);
+  late final GuidelinePackSyncService _guidelinePackSync =
+      GuidelinePackSyncService(
+    remote: FrappeGuidelinePackRemoteSource(_spiceNextAiClient),
+    dao: _guidelinePackDao,
+    state: _guidelinePackState,
+  );
   late final UserHierarchyService _userHierarchy = UserHierarchyService(
     widget.api,
     widget.authRepo,
@@ -737,31 +765,51 @@ class _UhisNextAppState extends State<UhisNextApp>
         // AI Visit Briefing service
         Provider<VisitBriefingRepository>(
             create: (_) =>
-                VisitBriefingRepository(widget.api, cache: _aiCacheDao)),
+                VisitBriefingRepository(_spiceNextAiClient, cache: _aiCacheDao)),
         // NABA guideline pictures (Step 3) — Frappe spice_next_ai, cached on disk
         Provider<GuidelineVisualRepository>(
-            create: (_) => GuidelineVisualRepository(buildFrappeAiClient(
-                  widget.api,
-                  baseUrl: AppConfig.spiceNextAiApiBaseUrl,
-                ))),
+            create: (_) => GuidelineVisualRepository(_spiceNextAiClient)),
+        // Offline NABA guideline packs: download/refresh and local read
+        Provider<GuidelinePackSyncService>.value(value: _guidelinePackSync),
+        Provider<GuidelinePackRepository>(
+            create: (_) => LocalGuidelinePackRepository(_guidelinePackDao)),
+        // Step 3 care plan: the AI service, or the offline guideline plan
+        // composed from the stored packs when it is unreachable.
+        Provider<NabaPlanSource>(create: (ctx) {
+          final naba = NabaRepository(_spiceNextAiClient);
+          final offline = OfflineNabaService(
+            ctx.read<GuidelinePackRepository>(),
+            const [AncPointerSelector()],
+            AncOfflineNabaComposer(
+              dangerSignLabels: FormConfigDangerSignLabels(FormConfig.instance),
+            ),
+          );
+          return NabaPlanSource(
+            online: naba.generate,
+            offline: offline.generate,
+            serverOfflineEnabled: _guidelinePackState.offlineEnabled,
+          );
+        }),
         // AI Card Extraction — Gemini-vision date read for scanned EPI cards
         Provider<EpiDateExtractionRepository>(
-            create: (_) => EpiDateExtractionRepository(widget.api)),
+            create: (_) => EpiDateExtractionRepository(_spiceNextAiClient)),
         // AI Card Extraction — Gemini-vision vitals read for scanned ANC cards
         Provider<AncVisitExtractionRepository>(
-            create: (_) => AncVisitExtractionRepository(widget.api)),
+            create: (_) => AncVisitExtractionRepository(_spiceNextAiClient)),
         // AI Card Extraction — Gemini-vision vitals read for scanned NCD cards
         Provider<NcdVisitExtractionRepository>(
-            create: (_) => NcdVisitExtractionRepository(widget.api)),
+            create: (_) => NcdVisitExtractionRepository(_spiceNextAiClient)),
         // AI Assistant — conversational Q&A (Tab 3)
         Provider<AssistantRepository>(
-            create: (_) => AssistantRepository(widget.api)),
+            create: (_) => AssistantRepository(_spiceNextAiClient)),
         // AI Scribe API service
         Provider<ScribeApiService>(
-            create: (_) => ScribeApiService(widget.api)),
+            create: (_) => ScribeApiService(widget.api,
+                visitUuidFor: _telemetryService.visitUuidFor)),
         // Real-Time ASR (Beta) — live streaming transcription + extraction
         Provider<RealtimeAsrService>(
-            create: (_) => RealtimeAsrService(widget.api)),
+            create: (_) => RealtimeAsrService(widget.api,
+                visitUuidFor: _telemetryService.visitUuidFor)),
         // Persisted scribe engine preference (Gemini vs Live ASR)
         ChangeNotifierProvider<ScribeEngineNotifier>(
           create: (_) =>

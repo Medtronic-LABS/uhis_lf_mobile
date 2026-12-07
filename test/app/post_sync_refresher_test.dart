@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:uhis_next/app/post_sync_refresher.dart';
 import 'package:uhis_next/core/sync/sync_progress.dart';
+import 'package:uhis_next/features/visit/naba/guidelines/guideline_pack_sync_service.dart';
 import 'package:uhis_next/features/dashboard/mission_dashboard_repository.dart';
 import 'package:uhis_next/features/referral/referral_repository.dart';
 import 'package:uhis_next/features/worklist/worklist_repository.dart';
@@ -60,6 +61,21 @@ class _FakeMission implements MissionDashboardRepository {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+class _FakePackSync implements GuidelinePackSyncService {
+  int calls = 0;
+  bool throws = false;
+
+  @override
+  Future<GuidelinePackSyncResult> refresh({bool force = false}) async {
+    calls++;
+    if (throws) throw StateError('should be contained by the caller');
+    return const GuidelinePackSyncResult();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
 void main() {
   late StreamController<SyncProgress> progress;
   late List<String> log;
@@ -97,6 +113,44 @@ void main() {
     expect(worklist.calls, 1);
     expect(referrals.calls, 1);
     expect(mission.calls, 1);
+  });
+
+  test('guideline packs refresh on a completed sync even when nothing changed',
+      () async {
+    final packs = _FakePackSync();
+    PostSyncRefresher(
+      progress: progress.stream,
+      worklist: worklist,
+      referrals: referrals,
+      mission: mission,
+      guidelinePacks: packs,
+    ).attach();
+
+    progress.add(SyncProgress.completed(hasChanges: false));
+    await pumpEventQueue();
+
+    expect(packs.calls, 1);
+    expect(worklist.calls, 0, reason: 'the recompute gate is unchanged');
+  });
+
+  test('a failing guideline pack refresh cannot break the flush', () async {
+    final packs = _FakePackSync()..throws = true;
+    final refresher = PostSyncRefresher(
+      progress: progress.stream,
+      worklist: worklist,
+      referrals: referrals,
+      mission: mission,
+      guidelinePacks: packs,
+    )..attach();
+
+    progress.add(SyncProgress.completed());
+    await pumpEventQueue();
+
+    expect(packs.calls, 1);
+    expect(worklist.calls, 1);
+    refresher.flushUploadQueues();
+    await pumpEventQueue();
+    expect(packs.calls, 2);
   });
 
   test('recompute runs before the dashboard refresh', () async {

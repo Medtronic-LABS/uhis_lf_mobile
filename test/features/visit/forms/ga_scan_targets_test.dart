@@ -10,6 +10,7 @@ void main() {
       'weight', 'systolic', 'diastolic', 'pulse', 'temperature',
       'hemoglobin', 'glucose', 'fundalHeight', 'edema', 'urinaryAlbumin',
       'urinaryBilirubin', 'ultrasound', 'ttTdCompleted',
+      'lmp', // card-header LMP
     });
     // NCD blood pressure is nested in bpLogDetails; it counts as its leaves.
     expect(t['ncd'],

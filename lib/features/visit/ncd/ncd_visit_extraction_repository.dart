@@ -1,15 +1,18 @@
 import 'dart:io';
 
-import '../../../core/api/api_client.dart';
+import '../../../core/api/frappe_client.dart';
 import '../immunisation/card_extraction_transport.dart';
+import '../immunisation/card_scan_failure.dart';
 import 'ncd_visit_extraction_models.dart';
 
 /// Typed failure for an NCD card visit-extraction call — never leak a raw
 /// transport exception up to the UI layer.
 class NcdVisitExtractionException implements Exception {
-  const NcdVisitExtractionException(this.message);
+  const NcdVisitExtractionException(this.message, {required this.failure});
 
+  /// Diagnostic text for logs only — the UI maps [failure] to localized copy.
   final String message;
+  final CardScanFailure failure;
 
   @override
   String toString() => message;
@@ -28,8 +31,8 @@ class NcdVisitExtractionException implements Exception {
 /// [AncVisitExtractionRepository]/[EpiDateExtractionRepository] — this class
 /// owns only the NCD-specific request shape and response typing.
 class NcdVisitExtractionRepository {
-  NcdVisitExtractionRepository(ApiClient client)
-      : _transport = CardExtractionTransport(client);
+  NcdVisitExtractionRepository(FrappeClient client)
+    : _transport = CardExtractionTransport(client);
 
   final CardExtractionTransport _transport;
 
@@ -42,17 +45,19 @@ class NcdVisitExtractionRepository {
   /// and fall back to manual entry.
   Future<NcdVisitExtractionResult> extractNcdVisit(
     File cardImage,
-    int visitNumber,
-  ) async {
+    int visitNumber, {
+    String? visitUuid,
+  }) async {
     try {
       final raw = await _transport.extract(
         programme: 'ncd',
         cardImage: cardImage,
         visitNumber: visitNumber,
+        visitUuid: visitUuid,
       );
       return NcdVisitExtractionResult.fromJson(raw);
     } on CardExtractionTransportException catch (e) {
-      throw NcdVisitExtractionException(e.message);
+      throw NcdVisitExtractionException(e.message, failure: e.failure);
     }
   }
 }
