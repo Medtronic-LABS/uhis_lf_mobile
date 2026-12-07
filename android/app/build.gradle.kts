@@ -128,6 +128,16 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
+
+    // Ship every language in the Play install. The language is chosen inside
+    // the app, not by the phone's system language, but Play only installs the
+    // language packs matching the system language. On a phone set to English
+    // the Bangla strings (e.g. the micro-coaching SDK's labels) were missing.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
 }
 
 kotlin {
