@@ -28,6 +28,8 @@ import '../dashboard/dashboard_repository.dart';
 import '../dashboard/mission_dashboard_repository.dart';
 import '../visit/widgets/mission_queue_card.dart' show PatientBadgeRow, programmeBadgeColors;
 import 'member_assessment_lookup.dart';
+import 'member_route_id.dart';
+import 'roster_signature.dart';
 import 'enrollment/enrollment_dob.dart';
 import 'enrollment/enrollment_entry_sheet.dart';
 import 'enrollment/link_member_route_extra.dart';
@@ -187,6 +189,10 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
   Object? _householdLoadError;
   int _householdLoadGeneration = 0;
 
+  /// [rosterSignature] taken when the roster was last (re)loaded. Coming back
+  /// from a patient only reloads when it has changed.
+  String? _loadedRosterSignature;
+
   /// False while the skeleton roster is shown — service badges stay hidden
   /// until [_enrichHouseholdItems] finishes (no "New visit" flash).
   bool _householdMemberBadgesReady = false;
@@ -279,6 +285,38 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
   /// created while it was covered.
   @override
   void didPopNext() {
+    if (mounted) unawaited(_reloadIfRosterChanged());
+  }
+
+  Future<void> _rememberRosterSignature(AppDatabase appDb) async {
+    try {
+      _loadedRosterSignature = await rosterSignature(appDb.db);
+    } catch (e) {
+      _loadedRosterSignature = null;
+      debugPrint('[_HouseholdListScreenState] roster signature failed: $e');
+    }
+  }
+
+  /// Reloads the roster only when the data behind it changed while a route
+  /// was covering this screen (a visit saved, a member edited or added).
+  /// Merely viewing a patient changes nothing, and rebuilding ~4,200 members
+  /// each time held the database and slowed the next patient open.
+  Future<void> _reloadIfRosterChanged() async {
+    final before = _loadedRosterSignature;
+    if (before == null) {
+      _loadData();
+      return;
+    }
+    try {
+      final now = await rosterSignature(context.read<AppDatabase>().db);
+      if (!mounted) return;
+      if (now == before) {
+        debugPrint('[_HouseholdListScreenState] roster unchanged — skip reload');
+        return;
+      }
+    } catch (e) {
+      debugPrint('[_HouseholdListScreenState] roster signature failed: $e');
+    }
     if (mounted) _loadData();
   }
 
@@ -335,6 +373,7 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
   void dispose() {
     debugPrint('[_HouseholdListScreenState] dispose');
     _searchTrackTimer?.cancel();
+    _searchMetaTimer?.cancel();
     rosterRevision.removeListener(_onRosterChanged);
     patientsRouteObserver.unsubscribe(this);
     _searchController.dispose();
@@ -348,6 +387,10 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
     final householdDao = context.read<HouseholdDao>();
     final memberDao = context.read<MemberDao>();
     final repo = context.read<DashboardRepository>();
+
+    // Fingerprint taken before the roster queries; sqflite runs calls in
+    // order, so it never describes newer data than the roster shown.
+    unawaited(_rememberRosterSignature(context.read<AppDatabase>()));
 
     // Load distinct sub-villages for the village-tab row — matches the Home
     // dashboard's own village-chip granularity (the worklist's
@@ -372,7 +415,22 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
     _loadServiceFilterMeta();
   }
 
-  Future<void> _loadServiceFilterMeta() async {
+  /// Search typing re-ran the dropdown counts — one aggregate over every
+  /// member — on each keystroke, and a patient tapped right after typing a
+  /// name waited behind them. Wait for a pause in typing, and skip the counts
+  /// when their inputs did not change (in "All members" mode the search does
+  /// not affect them at all).
+  Timer? _searchMetaTimer;
+  String? _countsInputKey;
+
+  void _scheduleSearchMetaReload() {
+    _searchMetaTimer?.cancel();
+    _searchMetaTimer = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) _loadServiceFilterMeta(skipUnchangedCounts: true);
+    });
+  }
+
+  Future<void> _loadServiceFilterMeta({bool skipUnchangedCounts = false}) async {
     if (!mounted) return;
     final dao = context.read<ServiceMemberDao>();
     try {
@@ -380,6 +438,14 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
           ? ''
           : _searchController.text.trim();
       final villageId = _selectedInlineVillageId;
+      final inputKey = '$searchForDropdown\u0000${villageId ?? ''}';
+      if (skipUnchangedCounts && inputKey == _countsInputKey) {
+        if (_serviceFilter != ServiceStaticFilter.allMembers) {
+          _reloadServiceMembers();
+        }
+        return;
+      }
+      _countsInputKey = inputKey;
       if (villageId == null) {
         final counts = await dao.countForFilters(
           filters: _allowedServiceFilters,
@@ -414,6 +480,7 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
         _reloadServiceMembers();
       }
     } catch (e, st) {
+      _countsInputKey = null;
       debugPrint('[HouseholdList] service filter meta failed: $e\n$st');
     }
   }
@@ -922,7 +989,7 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
                     controller: _searchController,
                     onChanged: (v) {
                       setState(() => _searchQuery = v.trim().toLowerCase());
-                      _loadServiceFilterMeta();
+                      _scheduleSearchMetaReload();
                       _scheduleSearchTracking(_searchQuery);
                     },
                     style: const TextStyle(
@@ -963,7 +1030,7 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
                     onTap: () {
                       _searchController.clear();
                       setState(() => _searchQuery = '');
-                      _loadServiceFilterMeta();
+                      _scheduleSearchMetaReload();
                       _scheduleSearchTracking('');
                     },
                     child: Icon(
@@ -1152,11 +1219,12 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
       debugPrint('[HouseholdList] Skipping nav — household has empty ID');
       return;
     }
+    debugPrint('⏱ [HouseholdDetail] tap → push id=$id '
+        'members=${item.members.length}');
+    // No reload here: coming back fires [didPopNext], which reloads when a
+    // member was added on the detail screen. Reloading here as well ran a
+    // second full roster read on every return.
     await context.push('/patients/household/$id', extra: item.toDetailData());
-    // A member may have been added from the detail screen. This list only
-    // queries on init, so without this the card's member count (and the header
-    // totals) would keep showing the roster as it was when the screen opened.
-    if (mounted) _loadData();
   }
 
   /// Opens the NID scanner then the add-member form for [item]'s household.
@@ -1263,9 +1331,7 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
   void _navigateToMemberDetail(BuildContext context, _MemberInfo member,
       {required String row}) {
     debugPrint('[_HouseholdListScreenState] _navigateToMemberDetail patientId=${member.patientId} id=${member.id} name=${member.name}');
-    final id = (member.patientId != null && member.patientId!.isNotEmpty)
-        ? member.patientId!
-        : member.id;
+    final id = memberRouteId(localId: member.id, patientId: member.patientId);
     // Guard: id must be a non-empty, non-keyword string before navigating.
     if (id == null || id.isEmpty || id == 'household' || id == 'households') {
       debugPrint(
