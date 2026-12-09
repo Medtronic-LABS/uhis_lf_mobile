@@ -17,11 +17,11 @@ class Endpoints {
   /// Returns user hierarchy: villages, subVillages, workflowIds, facilities.
   static const String staticUserData = '/spice-service/static-data/user-data';
 
-  /// Minimum-version check on leapfrog-ai-service (via nginx gateway).
-  static const String mobileAppVersionGateway = '/ai-scribe/mobile/app-version';
-
-  /// Same check when [AppConfig.aiServiceBaseUrl] hits the service directly.
-  static const String mobileAppVersionDirect = '/mobile/app-version';
+  /// App version policy + feature controls on the Frappe `spice_next_core`
+  /// app (LEAP-258), relative to [AppConfig.spiceNextCoreApiBaseUrl]. Admins
+  /// set the min / latest version code and name in Spice Settings.
+  static const String spiceNextCoreControls =
+      '/api/method/spice_next_core.api.controls.get_controls';
 
   /// Patient search by identifier / free text. Used to look up an existing
   /// registration from a scanned NID before enrolling a duplicate.
