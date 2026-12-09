@@ -50,3 +50,18 @@ Future<CardScanFailure> refineScanFailure(
   final quality = await EpiCardScanner.assessCaptureQuality(image);
   return quality.isBlurry ? CardScanFailure.blurry : failure;
 }
+
+/// GA `failure_reason` for a failed card scan (`card_scan_result`). Fixed
+/// codes only, never the server's text or anything read off the card.
+extension CardScanFailureAnalytics on CardScanFailure {
+  String get analyticsValue => switch (this) {
+        CardScanFailure.blurry => 'blurry',
+        CardScanFailure.cardNotIdentified => 'card_not_identified',
+        CardScanFailure.wrongCard => 'wrong_card',
+        CardScanFailure.visitDataMissing => 'visit_data_missing',
+        CardScanFailure.unreadable => 'unreadable',
+        CardScanFailure.visitNotResolved => 'visit_not_resolved',
+        CardScanFailure.offline => 'offline',
+        CardScanFailure.serviceUnavailable => 'service_unavailable',
+      };
+}

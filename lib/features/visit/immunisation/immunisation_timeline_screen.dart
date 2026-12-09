@@ -926,7 +926,8 @@ class _ImmunisationTimelineScreenState
     Analytics.event(AnalyticsEvent.cardScanResult, {
       AnalyticsParam.visitId: gaVisit?.visitId,
       AnalyticsParam.card: 'epi',
-      AnalyticsParam.result: closeResult == null
+      // No scan result = closed with the X before a photo was read.
+      AnalyticsParam.result: result == null
           ? AnalyticsValue.cancelled
           : appliedToApp
               ? AnalyticsValue.success
@@ -938,6 +939,9 @@ class _ImmunisationTimelineScreenState
       AnalyticsParam.photosRead: closeResult?.successfulAttemptCount,
       AnalyticsParam.vaccinesDue: gaDue?.length,
       AnalyticsParam.vaccinesFound: gaFound?.length,
+      AnalyticsParam.failureReason: result != null && !appliedToApp
+          ? (result.failure ?? CardScanFailure.unreadable).analyticsValue
+          : null,
     });
     final outcome = closeResult == null
         ? EpiCardScanSessionOutcomeWire.cancelled

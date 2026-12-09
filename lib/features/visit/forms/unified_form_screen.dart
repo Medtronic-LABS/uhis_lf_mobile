@@ -1770,6 +1770,7 @@ void _trackCardScanResult(
   int openedAtMs,
   String result, {
   int? fieldsFilled,
+  CardScanFailure? failure,
 }) {
   final visit = GaVisit.of(encounterId);
   if (result == AnalyticsValue.success) visit?.markScanUsed();
@@ -1779,6 +1780,7 @@ void _trackCardScanResult(
     AnalyticsParam.result: result,
     AnalyticsParam.scanMs: DateTime.now().millisecondsSinceEpoch - openedAtMs,
     AnalyticsParam.fieldsFilled: fieldsFilled,
+    AnalyticsParam.failureReason: failure?.analyticsValue,
   });
 }
 
@@ -1800,6 +1802,9 @@ class _AncScanFab extends StatelessWidget {
     final visitNumber = await notifier.resolveCurrentAncVisitNumber();
     if (!context.mounted) return;
     if (visitNumber < 1) {
+      _trackCardScanResult('anc', notifier.encounterId,
+          DateTime.now().millisecondsSinceEpoch, AnalyticsValue.failed,
+          failure: CardScanFailure.visitNotResolved);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(CardScanFailureStrings.forFailure(
@@ -1811,22 +1816,36 @@ class _AncScanFab extends StatelessWidget {
     }
     final repo = context.read<AncVisitExtractionRepository>();
     final scanOpenedAt = DateTime.now().millisecondsSinceEpoch;
+    // A failed scan closes the screen with null like a cancel; this tells
+    // them apart in GA.
+    CardScanFailure? scanFailure;
     final result = await Navigator.of(context).push<AncVisitExtractionResult?>(
       MaterialPageRoute(
         settings: const RouteSettings(name: AnalyticsScreen.cardScanAnc),
         builder: (_) =>
-            AncCardScanScreen(visitNumber: visitNumber, repository: repo),
+            AncCardScanScreen(
+          visitNumber: visitNumber,
+          repository: repo,
+          onFailure: (f) => scanFailure = f,
+        ),
       ),
     );
     if (result == null) {
-      _trackCardScanResult('anc', notifier.encounterId, scanOpenedAt,
-          AnalyticsValue.cancelled);
+      _trackCardScanResult(
+          'anc',
+          notifier.encounterId,
+          scanOpenedAt,
+          scanFailure == null
+              ? AnalyticsValue.cancelled
+              : AnalyticsValue.failed,
+          failure: scanFailure);
     }
     if (result == null || !context.mounted) return;
     final visit = result.visit;
     if (visit == null || !visit.anyFieldFound) {
       _trackCardScanResult('anc', notifier.encounterId, scanOpenedAt,
-          AnalyticsValue.failed);
+          AnalyticsValue.failed,
+          failure: CardScanFailure.visitDataMissing);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(CardScanFailureStrings.forFailure(
@@ -1890,6 +1909,9 @@ class _NcdScanFab extends StatelessWidget {
     final visitNumber = await notifier.resolveCurrentNcdVisitNumber();
     if (!context.mounted) return;
     if (visitNumber < 1) {
+      _trackCardScanResult('ncd', notifier.encounterId,
+          DateTime.now().millisecondsSinceEpoch, AnalyticsValue.failed,
+          failure: CardScanFailure.visitNotResolved);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(CardScanFailureStrings.forFailure(
@@ -1901,22 +1923,36 @@ class _NcdScanFab extends StatelessWidget {
     }
     final repo = context.read<NcdVisitExtractionRepository>();
     final scanOpenedAt = DateTime.now().millisecondsSinceEpoch;
+    // A failed scan closes the screen with null like a cancel; this tells
+    // them apart in GA.
+    CardScanFailure? scanFailure;
     final result = await Navigator.of(context).push<NcdVisitExtractionResult?>(
       MaterialPageRoute(
         settings: const RouteSettings(name: AnalyticsScreen.cardScanNcd),
         builder: (_) =>
-            NcdCardScanScreen(visitNumber: visitNumber, repository: repo),
+            NcdCardScanScreen(
+          visitNumber: visitNumber,
+          repository: repo,
+          onFailure: (f) => scanFailure = f,
+        ),
       ),
     );
     if (result == null) {
-      _trackCardScanResult('ncd', notifier.encounterId, scanOpenedAt,
-          AnalyticsValue.cancelled);
+      _trackCardScanResult(
+          'ncd',
+          notifier.encounterId,
+          scanOpenedAt,
+          scanFailure == null
+              ? AnalyticsValue.cancelled
+              : AnalyticsValue.failed,
+          failure: scanFailure);
     }
     if (result == null || !context.mounted) return;
     final visit = result.visit;
     if (visit == null || !visit.anyFieldFound) {
       _trackCardScanResult('ncd', notifier.encounterId, scanOpenedAt,
-          AnalyticsValue.failed);
+          AnalyticsValue.failed,
+          failure: CardScanFailure.visitDataMissing);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(CardScanFailureStrings.forFailure(

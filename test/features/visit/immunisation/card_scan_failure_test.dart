@@ -9,6 +9,24 @@ import 'package:uhis_next/features/visit/immunisation/epi_card_scanner.dart';
 void main() {
   epiScanResultTests();
 
+  group('CardScanFailure.analyticsValue', () {
+    test('every cause has a distinct snake_case GA code', () {
+      final codes =
+          CardScanFailure.values.map((f) => f.analyticsValue).toList();
+      expect(codes.toSet().length, CardScanFailure.values.length);
+      for (final c in codes) {
+        expect(c, matches(RegExp(r'^[a-z]+(_[a-z]+)*$')));
+        expect(c.length, lessThanOrEqualTo(100));
+      }
+    });
+
+    test('wrong card and not identified stay apart', () {
+      expect(CardScanFailure.wrongCard.analyticsValue, 'wrong_card');
+      expect(CardScanFailure.cardNotIdentified.analyticsValue,
+          'card_not_identified');
+    });
+  });
+
   group('CardScanFailureStrings.forFailure', () {
     test('every failure has a distinct, non-empty message', () {
       final messages = {
