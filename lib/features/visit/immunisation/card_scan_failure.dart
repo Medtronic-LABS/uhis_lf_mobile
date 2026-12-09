@@ -65,3 +65,13 @@ extension CardScanFailureAnalytics on CardScanFailure {
         CardScanFailure.serviceUnavailable => 'service_unavailable',
       };
 }
+
+/// GA `failure_reason` for an EPI scan that read nothing, shared by
+/// `epi_scan_attempt` and `card_scan_result` so both events use one list of
+/// codes. Null for a successful read; a failed read with no recorded cause
+/// counts as `unreadable`.
+String? epiScanFailureReason({
+  required bool success,
+  CardScanFailure? failure,
+}) =>
+    success ? null : (failure ?? CardScanFailure.unreadable).analyticsValue;

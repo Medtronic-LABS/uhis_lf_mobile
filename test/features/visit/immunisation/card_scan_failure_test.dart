@@ -27,6 +27,31 @@ void main() {
     });
   });
 
+  group('epiScanFailureReason', () {
+    test('a successful read has no reason', () {
+      expect(
+        epiScanFailureReason(success: true, failure: CardScanFailure.blurry),
+        isNull,
+      );
+    });
+
+    test('a failed read reports its cause', () {
+      expect(
+        epiScanFailureReason(success: false, failure: CardScanFailure.blurry),
+        'blurry',
+      );
+      expect(
+        epiScanFailureReason(
+            success: false, failure: CardScanFailure.wrongCard),
+        'wrong_card',
+      );
+    });
+
+    test('a failed read with no cause is unreadable', () {
+      expect(epiScanFailureReason(success: false), 'unreadable');
+    });
+  });
+
   group('CardScanFailureStrings.forFailure', () {
     test('every failure has a distinct, non-empty message', () {
       final messages = {

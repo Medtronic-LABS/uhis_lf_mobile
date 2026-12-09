@@ -880,6 +880,7 @@ class _ImmunisationTimelineScreenState
             required String engine,
             required int matchedVaccineCount,
             String? captureQuality,
+            CardScanFailure? failure,
           }) {
             // GA epi_scan_attempt (LEAP-152): one per photo, no image data.
             Analytics.event(AnalyticsEvent.epiScanAttempt, {
@@ -887,7 +888,10 @@ class _ImmunisationTimelineScreenState
               AnalyticsParam.attemptIndex: attemptIndex,
               AnalyticsParam.result:
                   success ? AnalyticsValue.success : AnalyticsValue.failed,
-              AnalyticsParam.failureReason: success ? null : failureReason,
+              // Same codes as card_scan_result; telemetry below keeps its
+              // own wire value.
+              AnalyticsParam.failureReason:
+                  epiScanFailureReason(success: success, failure: failure),
               AnalyticsParam.engine: engine,
               AnalyticsParam.captureQuality: captureQuality,
               AnalyticsParam.matchedVaccines: matchedVaccineCount,
@@ -939,9 +943,10 @@ class _ImmunisationTimelineScreenState
       AnalyticsParam.photosRead: closeResult?.successfulAttemptCount,
       AnalyticsParam.vaccinesDue: gaDue?.length,
       AnalyticsParam.vaccinesFound: gaFound?.length,
-      AnalyticsParam.failureReason: result != null && !appliedToApp
-          ? (result.failure ?? CardScanFailure.unreadable).analyticsValue
-          : null,
+      AnalyticsParam.failureReason: result == null
+          ? null
+          : epiScanFailureReason(
+              success: appliedToApp, failure: result.failure),
     });
     final outcome = closeResult == null
         ? EpiCardScanSessionOutcomeWire.cancelled
