@@ -262,7 +262,7 @@ class AuthRepository {
         );
       case AppVersionCheckFailed():
         // No policy reachable and none cached (LEAP-144): fail open. Blocking
-        // here would lock every SK out whenever the AI service is down; the
+        // here would lock every SK out whenever the backend is down; the
         // home gate re-checks once it is reachable, and any policy seen
         // before keeps being enforced from cache.
         debugPrint('[Auth] app-version check unavailable — continuing login');

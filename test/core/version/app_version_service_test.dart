@@ -1,6 +1,11 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uhis_next/core/api/api_client.dart';
 import 'package:uhis_next/core/api/endpoints.dart';
+import 'package:uhis_next/core/api/frappe_client.dart';
 import 'package:uhis_next/core/version/app_version_service.dart';
 
 class _MemoryStore implements AppVersionPolicyStore {
@@ -11,6 +16,26 @@ class _MemoryStore implements AppVersionPolicyStore {
 
   @override
   Future<void> write(AppVersionPolicy p) async => policy = p;
+}
+
+/// Answers every request with [body] and records the last request.
+class _FakeAdapter implements HttpClientAdapter {
+  _FakeAdapter(this.body, {this.status = 200});
+  final Object body;
+  final int status;
+  RequestOptions? last;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    last = options;
+    return ResponseBody.fromString(jsonEncode(body), status, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 AppVersionPolicy _policy({
@@ -49,13 +74,112 @@ void main() {
         },
       );
 
-  test('checkUrl uses gateway or direct mobile path', () {
-    final url = AppVersionService.checkUrl();
+  test('checkUrl points at Frappe get_controls', () {
     expect(
-      url.endsWith(Endpoints.mobileAppVersionGateway) ||
-          url.endsWith(Endpoints.mobileAppVersionDirect),
-      isTrue,
+      AppVersionService.checkUrl(),
+      endsWith('/api/method/spice_next_core.api.controls.get_controls'),
     );
+  });
+
+  group('AppVersionPolicy.fromControls (LEAP-258)', () {
+    test('reads codes and names from the get_controls body', () {
+      final p = AppVersionPolicy.fromControls({
+        'minAppVersionCode': 18,
+        'minAppVersion': '1.1.3',
+        'latestAppVersionCode': 21,
+        'latestAppVersion': '1.1.5',
+        'language': 'bn',
+        'AIFeature': true,
+      })!;
+      expect(p.minAppVersionCode, 18);
+      expect(p.minAppVersionLabel, '1.1.3');
+      expect(p.latestAppVersionCode, 21);
+      expect(p.latestAppVersionLabel, '1.1.5');
+      expect(p.versionCheckExempt, isFalse);
+    });
+
+    test('codes not set by the admin (0) never block or prompt', () {
+      final p = AppVersionPolicy.fromControls({
+        'minAppVersionCode': 0,
+        'minAppVersion': '',
+        'latestAppVersionCode': 0,
+        'latestAppVersion': '',
+      })!;
+      expect(p.evaluate(1), isA<AppVersionUpToDate>());
+    });
+
+    test('backend without the codes → null, so the cache is kept', () {
+      expect(
+        AppVersionPolicy.fromControls(
+            {'minAppVersion': '1.4.0', 'latestAppVersion': '1.6.2'}),
+        isNull,
+      );
+      expect(AppVersionPolicy.fromControls('nope'), isNull);
+    });
+
+    test('survives the on-device cache round trip', () {
+      final p = AppVersionPolicy.fromControls({
+        'minAppVersionCode': 18,
+        'minAppVersion': '1.1.3',
+        'latestAppVersionCode': 21,
+        'latestAppVersion': '1.1.5',
+      })!;
+      final back = AppVersionPolicy.fromJson(p.toJson())!;
+      expect(back.minAppVersionCode, 18);
+      expect(back.latestAppVersionLabel, '1.1.5');
+    });
+  });
+
+  group('AppVersionService fetch from Frappe', () {
+    FrappeClient client(_FakeAdapter adapter) {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/admin-api'))
+        ..httpClientAdapter = adapter;
+      return FrappeClient(
+        baseUrl: 'https://example.test/admin-api',
+        authTokenProvider: () async => 'tok',
+        tenantIdProvider: () async => '7',
+        dio: dio,
+      );
+    }
+
+    test('POSTs get_controls with the session token and applies the policy',
+        () async {
+      final adapter = _FakeAdapter({
+        'message': {
+          'minAppVersionCode': 18,
+          'minAppVersion': '1.1.3',
+          'latestAppVersionCode': 21,
+          'latestAppVersion': '1.1.5',
+        },
+      });
+      final store = _MemoryStore();
+      final s = AppVersionService(
+        api,
+        store: store,
+        controlsClient: client(adapter),
+        installedVersionCode: () => 17,
+      );
+
+      final r = await s.check();
+      expect(r, isA<AppVersionUpdateRequired>());
+      expect((r as AppVersionUpdateRequired).minVersionLabel, '1.1.3');
+      expect(store.policy?.minAppVersionCode, 18);
+      expect(adapter.last?.method, 'POST');
+      expect(adapter.last?.path, Endpoints.spiceNextCoreControls);
+      expect(adapter.last?.headers['X-Auth-Token'], 'Bearer tok');
+      expect(adapter.last?.headers['tenantId'], '7');
+    });
+
+    test('server error falls back to the cached policy', () async {
+      final store = _MemoryStore()..policy = _policy();
+      final s = AppVersionService(
+        api,
+        store: store,
+        controlsClient: client(_FakeAdapter({'exc': 'boom'}, status: 500)),
+        installedVersionCode: () => 6,
+      );
+      expect(await s.check(), isA<AppVersionUpdateRequired>());
+    });
   });
 
   group('AppVersionPolicy.evaluate', () {
