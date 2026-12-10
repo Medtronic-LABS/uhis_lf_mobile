@@ -40,6 +40,10 @@ typedef EpiCardScanAttemptHook = void Function({
   required String engine,
   required int matchedVaccineCount,
   String? captureQuality,
+
+  /// Why the photo read nothing (null on success). GA reports this code;
+  /// [failureReason] is the in-house telemetry wire value.
+  CardScanFailure? failure,
 });
 
 /// Full-screen "scan" surface for the EPI card — a live rear-camera viewfinder
@@ -161,6 +165,7 @@ class _EpiCardScanScreenState extends State<EpiCardScanScreen>
       engine: _engineWire(result.engine),
       matchedVaccineCount: result.matchedCodes.length,
       captureQuality: captureQuality,
+      failure: success ? null : result.failure,
     );
   }
 

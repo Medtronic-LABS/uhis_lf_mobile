@@ -30,12 +30,18 @@ class AncCardScanScreen extends StatefulWidget {
     super.key,
     required this.visitNumber,
     required this.repository,
+    this.onFailure,
   });
 
   /// Which visit column to target (1-indexed, left-to-right on the card).
   final int visitNumber;
 
   final AncVisitExtractionRepository repository;
+
+  /// Called with the cause each time a scan fails and the error is shown.
+  /// The screen then closes with null, same as a cancel, so the caller
+  /// needs this to tell a failed scan from a cancelled one in analytics.
+  final ValueChanged<CardScanFailure>? onFailure;
 
   @override
   State<AncCardScanScreen> createState() => _AncCardScanScreenState();
@@ -226,8 +232,12 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
   }
 
   Future<void> _showFailure(File image, CardScanFailure failure) async {
+    // Report now so the scan still counts as failed if the SK backs out
+    // during the blur check below; the refined cause replaces it after.
+    widget.onFailure?.call(failure);
     final cause = await refineScanFailure(image, failure);
     if (!mounted) return;
+    widget.onFailure?.call(cause);
     setState(() {
       _error = CardScanFailureStrings.forFailure(
         cause,

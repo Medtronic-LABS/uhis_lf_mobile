@@ -318,6 +318,24 @@ class HouseholdDetailScreen extends StatefulWidget {
 }
 
 class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
+  /// Time since the screen opened — every `⏱ [HouseholdDetail]` log carries
+  /// it, so a slow open shows which step the time went to.
+  final Stopwatch _openWatch = Stopwatch()..start();
+
+  void _logTiming(String step, [int? stepMs]) {
+    debugPrint('⏱ [HouseholdDetail] $step'
+        '${stepMs != null ? ' ${stepMs}ms' : ''} (t=${_openWatch.elapsedMilliseconds}ms)');
+  }
+
+  Future<T> _timed<T>(String step, Future<T> future) async {
+    final watch = Stopwatch()..start();
+    try {
+      return await future;
+    } finally {
+      _logTiming(step, watch.elapsedMilliseconds);
+    }
+  }
+
   late HouseholdDetailData _household;
   bool _loadingMembers = false;
   String? _loadError;
@@ -392,6 +410,9 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
     // is only a first-paint placeholder: it is built once per list instance,
     // so a member added after that query (or by a sync) would otherwise stay
     // invisible here for as long as that instance survives.
+    _logTiming('initState members=${widget.household.members.length}');
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _logTiming('first frame'));
     if (_household.id != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -416,7 +437,7 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
     if (!mounted) return;
     try {
       final missionRepo = context.read<MissionDashboardRepository>();
-      final queue = await missionRepo.loadQueue();
+      final queue = await _timed('queue (mission loadQueue)', missionRepo.loadQueue());
       if (!mounted) return;
       // Upcoming-tier members (due >7 days out, or no due date) get no
       // status badge — they still appear in the roster, just untagged.
@@ -549,14 +570,17 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
           LocalAssessmentDao(context.read<AppDatabase>());
       final hierarchy = context.read<UserHierarchyService>();
       final repo = context.read<DashboardRepository>();
-      await hierarchy.prefetch();
+      await _timed('hierarchy prefetch', hierarchy.prefetch());
 
       // `householdId` is the local household PK for every in-app entry point,
       // but the Patient Context strip can hand us a server id — resolve both.
-      var localMembers = await memberDao.getByHouseholdId(householdId);
+      var localMembers = await _timed(
+          'members by household id', memberDao.getByHouseholdId(householdId));
       if (localMembers.isEmpty) {
-        localMembers = await memberDao.getByHouseholdFhirId(householdId);
+        localMembers = await _timed('members by household fhir id',
+            memberDao.getByHouseholdFhirId(householdId));
       }
+      _logTiming('local members=${localMembers.length}');
 
       if (localMembers.isEmpty && preserveExistingOnEmpty) {
         if (!mounted) return;
@@ -604,6 +628,7 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
           );
           _loadingMembers = false;
         });
+        _logTiming('members shown (local)');
         return;
       }
 
@@ -611,7 +636,8 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
       // enrichment as the local-cache path — otherwise a household with no
       // local cache yet (first sync) would silently show an unbadged,
       // service-history-less roster with no indication anything is missing.
-      final householdData = await repo.getHouseholdById(householdId);
+      final householdData = await _timed(
+          'API getHouseholdById', repo.getHouseholdById(householdId));
 
       if (householdData != null && mounted) {
         final updated = HouseholdDetailData.fromJson(householdData);
@@ -706,16 +732,21 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
         .whereType<String>()
         .toList();
 
-    final results = await Future.wait([
-      assessmentDao.forMany(lookupKeys),
-      patientDao.lastVisitAtForPatients(tableKeys),
-      programmesDao.programmesForMany(tableKeys),
-      assessmentDao.visitCountsByPatients(lookupKeys, ancVisitKinds),
-      assessmentDao.visitCountsByPatients(lookupKeys, pncVisitKinds),
-      localAssessmentDao.visitCountsByPatients(lookupKeys, ancVisitKinds),
-      localAssessmentDao.visitCountsByPatients(lookupKeys, pncLocalVisitKinds),
-      localAssessmentDao.latestLocalServiceForMany(lookupKeys),
-    ]);
+    final results = await _timed('enrich total', Future.wait([
+      _timed('enrich assessments', assessmentDao.forMany(lookupKeys)),
+      _timed('enrich lastVisit', patientDao.lastVisitAtForPatients(tableKeys)),
+      _timed('enrich programmes', programmesDao.programmesForMany(tableKeys)),
+      _timed('enrich ancSynced',
+          assessmentDao.visitCountsByPatients(lookupKeys, ancVisitKinds)),
+      _timed('enrich pncSynced',
+          assessmentDao.visitCountsByPatients(lookupKeys, pncVisitKinds)),
+      _timed('enrich ancLocal',
+          localAssessmentDao.visitCountsByPatients(lookupKeys, ancVisitKinds)),
+      _timed('enrich pncLocal', localAssessmentDao.visitCountsByPatients(
+          lookupKeys, pncLocalVisitKinds)),
+      _timed('enrich localService',
+          localAssessmentDao.latestLocalServiceForMany(lookupKeys)),
+    ]));
     final assessments = results[0] as Map<String, List<AssessmentRow>>;
     final lastVisits = results[1] as Map<String, int>;
     final programmesByPatient = results[2] as Map<String, Set<Programme>>;

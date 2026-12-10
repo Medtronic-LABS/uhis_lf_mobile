@@ -880,6 +880,7 @@ class _ImmunisationTimelineScreenState
             required String engine,
             required int matchedVaccineCount,
             String? captureQuality,
+            CardScanFailure? failure,
           }) {
             // GA epi_scan_attempt (LEAP-152): one per photo, no image data.
             Analytics.event(AnalyticsEvent.epiScanAttempt, {
@@ -887,7 +888,10 @@ class _ImmunisationTimelineScreenState
               AnalyticsParam.attemptIndex: attemptIndex,
               AnalyticsParam.result:
                   success ? AnalyticsValue.success : AnalyticsValue.failed,
-              AnalyticsParam.failureReason: success ? null : failureReason,
+              // Same codes as card_scan_result; telemetry below keeps its
+              // own wire value.
+              AnalyticsParam.failureReason:
+                  epiScanFailureReason(success: success, failure: failure),
               AnalyticsParam.engine: engine,
               AnalyticsParam.captureQuality: captureQuality,
               AnalyticsParam.matchedVaccines: matchedVaccineCount,
@@ -926,7 +930,12 @@ class _ImmunisationTimelineScreenState
     Analytics.event(AnalyticsEvent.cardScanResult, {
       AnalyticsParam.visitId: gaVisit?.visitId,
       AnalyticsParam.card: 'epi',
-      AnalyticsParam.result: closeResult == null
+      // No scan result = closed with the X before a photo was read (the
+      // screen pops after every read, so a read always carries a result).
+      // In-house telemetry below still keys on closeResult and records that
+      // X-close as failed; it is left as is so its existing numbers don't
+      // shift.
+      AnalyticsParam.result: result == null
           ? AnalyticsValue.cancelled
           : appliedToApp
               ? AnalyticsValue.success
@@ -938,6 +947,14 @@ class _ImmunisationTimelineScreenState
       AnalyticsParam.photosRead: closeResult?.successfulAttemptCount,
       AnalyticsParam.vaccinesDue: gaDue?.length,
       AnalyticsParam.vaccinesFound: gaFound?.length,
+      // A result that was not applied matched nothing, and the scan screen
+      // always sets its (blur-refined) failure in that case.
+      AnalyticsParam.failureReason: result == null
+          ? null
+          : epiScanFailureReason(
+              success: appliedToApp,
+              failure: result.failure,
+            ),
     });
     final outcome = closeResult == null
         ? EpiCardScanSessionOutcomeWire.cancelled
