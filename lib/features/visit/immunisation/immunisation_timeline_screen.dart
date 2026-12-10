@@ -930,7 +930,11 @@ class _ImmunisationTimelineScreenState
     Analytics.event(AnalyticsEvent.cardScanResult, {
       AnalyticsParam.visitId: gaVisit?.visitId,
       AnalyticsParam.card: 'epi',
-      // No scan result = closed with the X before a photo was read.
+      // No scan result = closed with the X before a photo was read (the
+      // screen pops after every read, so a read always carries a result).
+      // In-house telemetry below still keys on closeResult and records that
+      // X-close as failed; it is left as is so its existing numbers don't
+      // shift.
       AnalyticsParam.result: result == null
           ? AnalyticsValue.cancelled
           : appliedToApp
@@ -943,10 +947,14 @@ class _ImmunisationTimelineScreenState
       AnalyticsParam.photosRead: closeResult?.successfulAttemptCount,
       AnalyticsParam.vaccinesDue: gaDue?.length,
       AnalyticsParam.vaccinesFound: gaFound?.length,
+      // A result that was not applied matched nothing, and the scan screen
+      // always sets its (blur-refined) failure in that case.
       AnalyticsParam.failureReason: result == null
           ? null
           : epiScanFailureReason(
-              success: appliedToApp, failure: result.failure),
+              success: appliedToApp,
+              failure: result.failure,
+            ),
     });
     final outcome = closeResult == null
         ? EpiCardScanSessionOutcomeWire.cancelled

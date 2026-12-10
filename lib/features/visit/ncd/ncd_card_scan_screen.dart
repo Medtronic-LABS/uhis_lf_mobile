@@ -196,6 +196,9 @@ class _NcdCardScanScreenState extends State<NcdCardScanScreen>
   }
 
   Future<void> _showFailure(File image, CardScanFailure failure) async {
+    // Report now so the scan still counts as failed if the SK backs out
+    // during the blur check below; the refined cause replaces it after.
+    widget.onFailure?.call(failure);
     final cause = await refineScanFailure(image, failure);
     if (!mounted) return;
     widget.onFailure?.call(cause);

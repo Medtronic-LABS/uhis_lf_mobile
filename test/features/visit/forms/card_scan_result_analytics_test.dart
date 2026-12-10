@@ -33,8 +33,13 @@ void main() {
   tearDown(() => Analytics.sink = null);
 
   test('scan never opened: failure_reason sent, scan_ms left out', () {
-    trackCardScanResult('anc', 'enc-1', null, AnalyticsValue.failed,
-        failure: CardScanFailure.visitNotResolved);
+    trackCardScanResult(
+      'anc',
+      'enc-1',
+      null,
+      AnalyticsValue.failed,
+      failure: CardScanFailure.visitNotResolved,
+    );
 
     final (name, params) = sink.events.single;
     expect(name, AnalyticsEvent.cardScanResult);
@@ -46,8 +51,13 @@ void main() {
 
   test('failed scan: failure_reason and scan_ms both sent', () {
     final openedAt = DateTime.now().millisecondsSinceEpoch - 2000;
-    trackCardScanResult('ncd', 'enc-1', openedAt, AnalyticsValue.failed,
-        failure: CardScanFailure.wrongCard);
+    trackCardScanResult(
+      'ncd',
+      'enc-1',
+      openedAt,
+      AnalyticsValue.failed,
+      failure: CardScanFailure.wrongCard,
+    );
 
     final params = sink.events.single.$2;
     expect(params[AnalyticsParam.failureReason], 'wrong_card');
@@ -55,12 +65,43 @@ void main() {
   });
 
   test('cancelled scan: no failure_reason', () {
-    trackCardScanResult('ncd', 'enc-1',
-        DateTime.now().millisecondsSinceEpoch, AnalyticsValue.cancelled);
+    trackCardScanResult(
+      'ncd',
+      'enc-1',
+      DateTime.now().millisecondsSinceEpoch,
+      AnalyticsValue.cancelled,
+    );
 
     final params = sink.events.single.$2;
     expect(params[AnalyticsParam.result], AnalyticsValue.cancelled);
     expect(params.containsKey(AnalyticsParam.failureReason), isFalse);
     expect(params.containsKey(AnalyticsParam.scanMs), isTrue);
+  });
+  group('trackCardScanClosed (screen closed with no result)', () {
+    test('a reported failure is sent as failed with its reason', () {
+      trackCardScanClosed(
+        'anc',
+        'enc-1',
+        DateTime.now().millisecondsSinceEpoch,
+        CardScanFailure.blurry,
+      );
+
+      final params = sink.events.single.$2;
+      expect(params[AnalyticsParam.result], AnalyticsValue.failed);
+      expect(params[AnalyticsParam.failureReason], 'blurry');
+    });
+
+    test('no reported failure is sent as cancelled', () {
+      trackCardScanClosed(
+        'ncd',
+        'enc-1',
+        DateTime.now().millisecondsSinceEpoch,
+        null,
+      );
+
+      final params = sink.events.single.$2;
+      expect(params[AnalyticsParam.result], AnalyticsValue.cancelled);
+      expect(params.containsKey(AnalyticsParam.failureReason), isFalse);
+    });
   });
 }

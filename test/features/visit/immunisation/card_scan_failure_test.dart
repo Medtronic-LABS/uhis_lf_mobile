@@ -11,8 +11,9 @@ void main() {
 
   group('CardScanFailure.analyticsValue', () {
     test('every cause has a distinct snake_case GA code', () {
-      final codes =
-          CardScanFailure.values.map((f) => f.analyticsValue).toList();
+      final codes = CardScanFailure.values
+          .map((f) => f.analyticsValue)
+          .toList();
       expect(codes.toSet().length, CardScanFailure.values.length);
       for (final c in codes) {
         expect(c, matches(RegExp(r'^[a-z]+(_[a-z]+)*$')));
@@ -22,8 +23,10 @@ void main() {
 
     test('wrong card and not identified stay apart', () {
       expect(CardScanFailure.wrongCard.analyticsValue, 'wrong_card');
-      expect(CardScanFailure.cardNotIdentified.analyticsValue,
-          'card_not_identified');
+      expect(
+        CardScanFailure.cardNotIdentified.analyticsValue,
+        'card_not_identified',
+      );
     });
   });
 
@@ -42,7 +45,9 @@ void main() {
       );
       expect(
         epiScanFailureReason(
-            success: false, failure: CardScanFailure.wrongCard),
+          success: false,
+          failure: CardScanFailure.wrongCard,
+        ),
         'wrong_card',
       );
     });
@@ -76,11 +81,14 @@ void main() {
   group('CardExtractionTransport failure mapping', () {
     CardScanFailure map(FrappeErrorKind kind, {int? status}) =>
         CardExtractionTransport.failureFor(
-            FrappeException(kind, 'x', statusCode: status));
+          FrappeException(kind, 'x', statusCode: status),
+        );
 
     test('417 (photo cannot be read) is unreadable', () {
-      expect(map(FrappeErrorKind.unavailable, status: 417),
-          CardScanFailure.unreadable);
+      expect(
+        map(FrappeErrorKind.unavailable, status: 417),
+        CardScanFailure.unreadable,
+      );
     });
 
     test('no response (offline, DNS, timeout) is offline', () {
@@ -88,10 +96,14 @@ void main() {
     });
 
     test('other server errors are serviceUnavailable', () {
-      expect(map(FrappeErrorKind.unavailable, status: 500),
-          CardScanFailure.serviceUnavailable);
-      expect(map(FrappeErrorKind.badResponse),
-          CardScanFailure.serviceUnavailable);
+      expect(
+        map(FrappeErrorKind.unavailable, status: 500),
+        CardScanFailure.serviceUnavailable,
+      );
+      expect(
+        map(FrappeErrorKind.badResponse),
+        CardScanFailure.serviceUnavailable,
+      );
     });
   });
 }
