@@ -220,25 +220,47 @@ class Endpoints {
       '/ai-scribe/scribe/realtime/transcribe';
 
   // ── AI Visit Briefing: pre-visit guidance cards ───────────────────────────
+  /// Frappe `spice_next_ai` — same request/response as the legacy ai-scribe
+  /// route, wrapped in `{"message": ...}`. Base URL:
+  /// [AppConfig.spiceNextAiApiBaseUrl].
   static const String visitBriefingGenerate =
-      '/ai-scribe/briefing/generate';
+      '/api/method/spice_next_ai.api.briefing.generate';
   static const String visitBriefingSummary =
-      '/ai-scribe/briefing/summary';
+      '/api/method/spice_next_ai.api.briefing.summary';
 
   // ── AI Programme Recommendation: Step-2 programme picker ─────────────────
   static const String programmeRecommendation =
       '/ai-scribe/programme-recommendation/recommend';
 
   // ── AI Next Best Action: post-assessment care plan proposal ──────────────
-  static const String nabaGenerate = '/ai-scribe/naba/generate';
+  /// Frappe `spice_next_ai` NABA — same request/response as the legacy
+  /// ai-scribe route plus `citations` and `visuals`; the body arrives wrapped
+  /// in Frappe's `{"message": ...}`. Base URL: [AppConfig.spiceNextAiApiBaseUrl].
+  static const String nabaGenerateFrappe =
+      '/api/method/spice_next_ai.api.naba.generate';
+
+  /// Programme guideline packs for offline NABA (GET, `knownHashes` query).
+  /// Base URL: [AppConfig.spiceNextAiApiBaseUrl].
+  static const String nabaGuidelinePacksFrappe =
+      '/api/method/spice_next_ai.api.naba.get_guideline_packs';
+
+  /// Prefix every guideline image path from a NABA `visuals` block must start
+  /// with. The server supplies the full `imagePath`; anything else is refused
+  /// so a response can never point the app's authenticated client elsewhere.
+  static const String nabaVisualImagePrefix =
+      '/api/method/spice_next_ai.api.naba.visual_image';
 
   // ── AI Assistant: conversational Q&A ────────────────────────────────────
-  static const String assistantAsk = '/ai-scribe/assistant/ask';
+  /// Frappe `spice_next_ai` — same request/response as the legacy ai-scribe
+  /// route. Base URL: [AppConfig.spiceNextAiApiBaseUrl].
+  static const String assistantAsk =
+      '/api/method/spice_next_ai.api.assistant.ask';
 
   // ── AI Card Extraction: Gemini-vision read of scanned programme cards ────
-  // (EPI vaccination booklet today; ANC/NCD cards reserved for later).
+  /// Frappe `spice_next_ai` — same multipart `card_image` upload as the
+  /// legacy ai-scribe route. Base URL: [AppConfig.spiceNextAiApiBaseUrl].
   static const String cardExtractionExtract =
-      '/ai-scribe/card-extraction/extract';
+      '/api/method/spice_next_ai.api.card_scan.extract';
 
   // ── Telemetry: AI Scribe adoption / accuracy reporting ───────────────────
   /// Batch-ingest of `telemetry_events` rows queued on device. Idempotent on

@@ -4,14 +4,14 @@
 /// truth). These are pure functions — no Flutter dependencies.
 library;
 
+import 'anc_conditions.dart';
 import 'assessment_thresholds.dart';
 import '../../features/visit/models/anc_assessment.dart';
 import '../risk/ncd_status.dart';
 
 /// Wire / summary condition for ANC AI BP-trend auto-referral.
 /// English on the wire; UI localizes via [ReferralStrings] / timeline narrative.
-const String kAncRisingBpTrendCondition =
-    'Rising blood pressure trend across visits';
+const String kAncRisingBpTrendCondition = AncConditions.risingBpTrend;
 
 // ─── Result types ─────────────────────────────────────────────────────────────
 
@@ -324,7 +324,7 @@ class AncReferralEvaluator {
 
     // ── Emergency conditions ──────────────────────────────────────────────────
 
-    if (hasDangerSigns) emergency.add('Danger signs present');
+    if (hasDangerSigns) emergency.add(AncConditions.dangerSigns);
 
     // Pre-eclampsia: BP ≥ 140/90 AND (albumin present OR edema present)
     final highBp = (sys != null && sys >= bpHighSystolic) ||
@@ -332,36 +332,38 @@ class AncReferralEvaluator {
     final albuminPresent = _isPresent(urineAlbumin);
     final edemaPresent = _isPresent(edema);
     if (highBp && (albuminPresent || edemaPresent)) {
-      emergency.add('Suspected pre-eclampsia');
+      emergency.add(AncConditions.suspectedPreEclampsia);
     }
 
     // High fever ≥ 102°F — stored as °C; 102°F ≈ 38.9°C
     if (temperatureCelsius != null && temperatureCelsius >= 38.9) {
-      emergency.add('High fever (≥102°F)');
+      emergency.add(AncConditions.highFever);
     }
 
     // Fundal height deviation ± 2 cm from gestational weeks
     if (fh != null && ga != null && (fh - ga).abs() > fundalHeightToleranceCm) {
-      emergency.add('Abnormal fundal height');
+      emergency.add(AncConditions.abnormalFundalHeight);
     }
 
     // Abnormal pulse: outside 60–90 bpm
     if (pulseBpm != null &&
         (pulseBpm > pulseHigh.toInt() || pulseBpm < pulseLow.toInt())) {
-      emergency.add('Abnormal pulse');
+      emergency.add(AncConditions.abnormalPulse);
     }
 
     // Severe anaemia: Hb < 8 g/dL
     if (hb != null && hb < hbSevereAnaemia) {
-      emergency.add('Severe anaemia (Hb <8 g/dL)');
+      emergency.add(AncConditions.severeAnaemia);
     }
 
     // Urinary bilirubin present
-    if (_isPresent(urineBilirubin)) emergency.add('Urinary bilirubin present');
+    if (_isPresent(urineBilirubin)) {
+      emergency.add(AncConditions.urinaryBilirubin);
+    }
 
     // Chronic illness NOT on treatment
     if (hasChronicIllness == true && chronicIllnessOnTreatment == false) {
-      emergency.add('Chronic illness untreated');
+      emergency.add(AncConditions.chronicIllnessUntreated);
     }
 
     // Abnormal weight gain: negative or > 2× expected (0.5 kg/week)
@@ -370,7 +372,7 @@ class AncReferralEvaluator {
       final delta = weight - previousWeightKg;
       final expectedGain = (daysSinceLastVisit / 7.0) * 0.5;
       if (delta < 0 || delta > expectedGain * 2) {
-        emergency.add('Abnormal weight gain');
+        emergency.add(AncConditions.abnormalWeightGain);
       }
     }
 
@@ -380,28 +382,28 @@ class AncReferralEvaluator {
     if (patientAgeYears != null &&
         (patientAgeYears < pregnancyAgeMin ||
             patientAgeYears > pregnancyAgeMax)) {
-      nonEmergency.add('High-risk age (<18 or >35 years)');
+      nonEmergency.add(AncConditions.highRiskAge);
     }
 
     // High parity: > 3 births
     if (parityCount != null && parityCount > parityHighRisk) {
-      nonEmergency.add('High parity (>3 births)');
+      nonEmergency.add(AncConditions.highParity);
     }
 
     // Short birth spacing: < 2 years
     if (yearsFromLastBirth != null &&
         yearsFromLastBirth < birthSpacingThresholdYears) {
-      nonEmergency.add('Birth spacing <2 years');
+      nonEmergency.add(AncConditions.shortBirthSpacing);
     }
 
     // Moderate anaemia: 8–10 g/dL
     if (hb != null && hb >= hbSevereAnaemia && hb < hbModerateAnaemia) {
-      nonEmergency.add('Moderate anaemia (Hb 8–10 g/dL)');
+      nonEmergency.add(AncConditions.moderateAnaemia);
     }
 
     // Mild anaemia: 10–11 g/dL
     if (hb != null && hb >= hbModerateAnaemia && hb < hbMildAnaemia) {
-      nonEmergency.add('Mild anaemia (Hb 10–11 g/dL)');
+      nonEmergency.add(AncConditions.mildAnaemia);
     }
 
     // Suspected diabetes: urine sugar OR FBS ≥ 5.1 OR RBS ≥ 8.5 mmol/L
@@ -409,40 +411,44 @@ class AncReferralEvaluator {
     final fbsDiabetes = fbs != null && fbs >= ancFbsDiabetesMmol;
     final rbsDiabetes = rbs != null && rbs >= ancRbsDiabetesMmol;
     if (urineSugarPresent || fbsDiabetes || rbsDiabetes) {
-      nonEmergency.add('Suspected diabetes');
+      nonEmergency.add(AncConditions.suspectedDiabetes);
     }
 
     // Mild fever: 100–101.9°F — 37.8–38.8°C
     if (temperatureCelsius != null &&
         temperatureCelsius >= 37.8 &&
         temperatureCelsius < 38.9) {
-      nonEmergency.add('Mild fever (100–101.9°F)');
+      nonEmergency.add(AncConditions.mildFever);
     }
 
     // Low height or weight
     if (height != null && height < heightLowCm) {
-      nonEmergency.add('Low height (<145 cm)');
+      nonEmergency.add(AncConditions.lowHeight);
     }
     if (weight != null && weight < weightLowKg) {
-      nonEmergency.add('Low weight (<45 kg)');
+      nonEmergency.add(AncConditions.lowWeight);
     }
 
     // High BP without pre-eclampsia criteria (non-emergency)
-    if (highBp && !emergency.contains('Suspected pre-eclampsia')) {
-      nonEmergency.add('High blood pressure');
+    if (highBp && !emergency.contains(AncConditions.suspectedPreEclampsia)) {
+      nonEmergency.add(AncConditions.highBloodPressure);
     }
 
     // AI vitals trend: systolic/diastolic climbing ≥5 across last 2 priors +
     // today — refer even when today's reading is still below 140/90.
     if (risingBpTrend) {
-      nonEmergency.add(kAncRisingBpTrendCondition);
+      nonEmergency.add(AncConditions.risingBpTrend);
     }
 
     // H/O obstetric complications
-    if (historyOfConvulsions == true) nonEmergency.add('H/O Convulsions');
-    if (historyOfPph == true) nonEmergency.add('H/O Postpartum haemorrhage');
-    if (historyOfSevereAnaemia == true) nonEmergency.add('H/O Severe anaemia');
-    if (historyOfGdm == true) nonEmergency.add('H/O Gestational diabetes');
+    if (historyOfConvulsions == true) {
+      nonEmergency.add(AncConditions.historyConvulsions);
+    }
+    if (historyOfPph == true) nonEmergency.add(AncConditions.historyPph);
+    if (historyOfSevereAnaemia == true) {
+      nonEmergency.add(AncConditions.historySevereAnaemia);
+    }
+    if (historyOfGdm == true) nonEmergency.add(AncConditions.historyGdm);
 
     return AncReferralResult(
       emergencyConditions: emergency,
@@ -476,7 +482,7 @@ class AncReferralEvaluator {
     if (ga > ancGestationalAgeWeek20) {
       final completed = ttTdCompleted?.toLowerCase();
       if (completed == null || completed.isEmpty || completed == 'no') {
-        gaps.add('TT vaccination incomplete (>20 weeks)');
+        gaps.add(AncConditions.gapTtIncomplete);
       }
     }
 
@@ -484,43 +490,43 @@ class AncReferralEvaluator {
     if (ultrasound != null &&
         ultrasound.toLowerCase() == 'notdone' &&
         ga > ancGestationalAgeWeek36) {
-      gaps.add('USG not done (>36 weeks)');
+      gaps.add(AncConditions.gapUsgNotDone);
     }
 
     // 3. No ANC from medical doctor > 36 weeks.
     if (ancFromMedicalDoctor != null &&
         ancFromMedicalDoctor.toLowerCase() == 'no' &&
         ga > ancGestationalAgeWeek36) {
-      gaps.add('ANC with doctor not done (>36 weeks)');
+      gaps.add(AncConditions.gapNoDoctorAnc);
     }
 
     // 4. Fewer than 3 ANC visits completed by 36 weeks.
     if (ancVisitCount != null &&
         ancVisitCount < ancMinVisitsRequired &&
         ga >= ancGestationalAgeWeek36) {
-      gaps.add('Less than 3 ANCs completed by 36 weeks');
+      gaps.add(AncConditions.gapFewAncVisits);
     }
 
     // 5. Inadequate IFA tablet consumption (< 30).
     if (ifaTotalConsumed != null &&
         ifaTotalConsumed < ancTabletConsumptionMin) {
-      gaps.add('Inadequate IFA consumption (<$ancTabletConsumptionMin tablets)');
+      gaps.add(AncConditions.gapInadequateIfa);
     }
 
     // 6. Inadequate Calcium tablet consumption (< 30).
     if (calciumTotalConsumed != null &&
         calciumTotalConsumed < ancTabletConsumptionMin) {
-      gaps.add('Inadequate Calcium consumption (<$ancTabletConsumptionMin tablets)');
+      gaps.add(AncConditions.gapInadequateCalcium);
     }
 
     // 7. Delivery facility not yet identified.
     if (facilityIdentifiedForDelivery?.toLowerCase() == 'notidentified') {
-      gaps.add('Delivery facility not identified');
+      gaps.add(AncConditions.gapDeliveryFacilityNotIdentified);
     }
 
     // 8. Planned home delivery.
     if (facilityIdentifiedForDelivery?.toLowerCase() == 'homedelivery') {
-      gaps.add('Planned home delivery');
+      gaps.add(AncConditions.gapPlannedHomeDelivery);
     }
 
     return AncGapsResult(gaps: gaps);

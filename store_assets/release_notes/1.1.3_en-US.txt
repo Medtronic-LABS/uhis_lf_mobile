@@ -1,0 +1,5 @@
+What's new in 1.1.3:
+• Card scan: clear messages when a scan fails, such as a blurry photo, the wrong card, no data for this visit, or no internet
+• Card scan: a warning about a blurry photo before the card is read
+• ANC card scan now fills the LMP date in the pregnancy profile
+• Dashboard: a visit is no longer counted twice after sync

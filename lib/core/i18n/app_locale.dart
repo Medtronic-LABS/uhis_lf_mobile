@@ -14,4 +14,27 @@ abstract final class AppLocale {
   static AppLanguage current = AppLanguage.bangla;
 
   static bool get isBangla => current == AppLanguage.bangla;
+
+  /// Runs [body] with [language] as the current language, then restores it.
+  ///
+  /// Synchronous only: [body] must not `await`, or other code would see the
+  /// override. Lets content that is always one language (the Bangla WhatsApp
+  /// message) reuse the normal string getters and digit localisation.
+  static T runAs<T>(AppLanguage language, T Function() body) {
+    final previous = current;
+    current = language;
+    try {
+      return body();
+    } finally {
+      current = previous;
+    }
+  }
+
+  /// `bn` / `en` for the current language.
+  static String get code => current.code;
+}
+
+extension AppLanguageCode on AppLanguage {
+  /// `bn` / `en`, the wire and storage code for this language.
+  String get code => this == AppLanguage.bangla ? 'bn' : 'en';
 }

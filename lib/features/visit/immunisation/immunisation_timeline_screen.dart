@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/analytics/analytics.dart';
+import '../../../core/analytics/analytics_events.dart';
+import '../../../core/analytics/visit_analytics.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/telemetry/epi_card_telemetry.dart';
 import '../../../core/telemetry/telemetry_service.dart';
@@ -17,6 +20,7 @@ import '../../patient/member_detail_repository.dart';
 import '../assessment_repository.dart';
 import '../forms/childhood_visit.dart';
 import '../triage/child_assessment_section.dart';
+import 'card_scan_failure.dart';
 import 'child_immunization_dto.dart';
 import 'epi_card_scan_screen.dart';
 import 'epi_card_scanner.dart';
@@ -860,9 +864,11 @@ class _ImmunisationTimelineScreenState
     final telemetry = context.read<TelemetryService>();
     final visitUuid = _telemetryVisitUuid(telemetry);
     final scanSessionId = telemetry.newScanSessionId();
+    final gaScanOpenedAt = DateTime.now().millisecondsSinceEpoch; // GA
 
     final closeResult = await Navigator.of(context).push<EpiCardScanCloseResult>(
       MaterialPageRoute(
+        settings: const RouteSettings(name: AnalyticsScreen.cardScanEpi),
         builder: (_) => EpiCardScanScreen(
           targetCodes: allCodes,
           codeLabels: codeLabels,
@@ -874,7 +880,22 @@ class _ImmunisationTimelineScreenState
             required String engine,
             required int matchedVaccineCount,
             String? captureQuality,
+            CardScanFailure? failure,
           }) {
+            // GA epi_scan_attempt (LEAP-152): one per photo, no image data.
+            Analytics.event(AnalyticsEvent.epiScanAttempt, {
+              AnalyticsParam.visitId: GaVisit.idFor(widget.encounterId),
+              AnalyticsParam.attemptIndex: attemptIndex,
+              AnalyticsParam.result:
+                  success ? AnalyticsValue.success : AnalyticsValue.failed,
+              // Same codes as card_scan_result; telemetry below keeps its
+              // own wire value.
+              AnalyticsParam.failureReason:
+                  epiScanFailureReason(success: success, failure: failure),
+              AnalyticsParam.engine: engine,
+              AnalyticsParam.captureQuality: captureQuality,
+              AnalyticsParam.matchedVaccines: matchedVaccineCount,
+            });
             unawaited(
               telemetry.recordEpiCardScanAttempt(
                 scanSessionId: scanSessionId,
@@ -895,6 +916,46 @@ class _ImmunisationTimelineScreenState
 
     final result = closeResult?.scanResult;
     final appliedToApp = result != null && result.anyMatched;
+    // GA card_scan_result (LEAP-152) — vaccine count only, no dates.
+    final gaVisit = GaVisit.of(widget.encounterId);
+    if (appliedToApp) gaVisit?.markScanUsed();
+    // Due vaccines at scan time and how many of them the scan found.
+    final gaDue = appliedToApp ? epiPendingVaccineKeys(milestones) : null;
+    final gaFound = gaDue == null || result == null
+        ? null
+        : epiDetectedPendingKeys(
+            pendingKeys: gaDue,
+            matchedCodes: result.matchedCodes,
+          );
+    Analytics.event(AnalyticsEvent.cardScanResult, {
+      AnalyticsParam.visitId: gaVisit?.visitId,
+      AnalyticsParam.card: 'epi',
+      // No scan result = closed with the X before a photo was read (the
+      // screen pops after every read, so a read always carries a result).
+      // In-house telemetry below still keys on closeResult and records that
+      // X-close as failed; it is left as is so its existing numbers don't
+      // shift.
+      AnalyticsParam.result: result == null
+          ? AnalyticsValue.cancelled
+          : appliedToApp
+              ? AnalyticsValue.success
+              : AnalyticsValue.failed,
+      AnalyticsParam.scanMs:
+          DateTime.now().millisecondsSinceEpoch - gaScanOpenedAt,
+      AnalyticsParam.fieldsFilled: result?.matchedCodes.length,
+      AnalyticsParam.attempts: closeResult?.attemptCount,
+      AnalyticsParam.photosRead: closeResult?.successfulAttemptCount,
+      AnalyticsParam.vaccinesDue: gaDue?.length,
+      AnalyticsParam.vaccinesFound: gaFound?.length,
+      // A result that was not applied matched nothing, and the scan screen
+      // always sets its (blur-refined) failure in that case.
+      AnalyticsParam.failureReason: result == null
+          ? null
+          : epiScanFailureReason(
+              success: appliedToApp,
+              failure: result.failure,
+            ),
+    });
     final outcome = closeResult == null
         ? EpiCardScanSessionOutcomeWire.cancelled
         : appliedToApp
@@ -915,7 +976,9 @@ class _ImmunisationTimelineScreenState
     if (result == null) return;
     if (!result.anyMatched) {
       setState(() {
-        _scanError = EpiStrings.scanFailed;
+        _scanError = CardScanFailureStrings.forFailure(
+          result.failure ?? CardScanFailure.unreadable,
+        );
         _scanResult = null;
         _lastScanSessionId = scanSessionId;
         _scanMatchedCodesAtApply = const {};
@@ -1751,6 +1814,20 @@ class _UpdateStatusSheetState extends State<_UpdateStatusSheet> {
           sameCalendarDayAsPrefill: sameDayAsPrefill,
           dateChangedFromPrefill: _dateChangedFromPrefill,
         );
+      }
+      // GA ai_field_outcome for EPI (LEAP-152), only when a scan was applied
+      // in this timeline session — otherwise "missed" would be meaningless.
+      if (widget.scanMatchedCodes.isNotEmpty) {
+        final outcome = epiOutcome(epiVaccinationChangeTypeWire(changeType));
+        Analytics.event(AnalyticsEvent.aiFieldOutcome, {
+          AnalyticsParam.visitId: GaVisit.idFor(widget.encounterId),
+          AnalyticsParam.feature: AiFeature.epiCard,
+          AnalyticsParam.field: v.code,
+          AnalyticsParam.outcome: outcome,
+          AnalyticsParam.filledBy:
+              outcome == AiOutcome.missed ? AnalyticsValue.manual : null,
+          AnalyticsParam.programmes: 'epi',
+        });
       }
       await telemetry.recordEpiVaccinationUpdate(
         vaccineKey: v.code,

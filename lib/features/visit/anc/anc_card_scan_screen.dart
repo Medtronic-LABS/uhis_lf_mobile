@@ -5,11 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../core/analytics/visit_analytics.dart';
 import '../../../core/constants/app_strings.dart';
+import '../immunisation/card_capture_quality_gate.dart';
 import '../immunisation/card_extraction_transport.dart' show CardBoundingBox;
 import '../immunisation/card_highlight_overlay.dart';
+import '../immunisation/card_scan_failure.dart';
 import 'anc_visit_extraction_models.dart';
 import 'anc_visit_extraction_repository.dart';
+import '../../../core/device/permission_gate.dart';
 
 /// Full-screen "scan" surface for the ANC "মা ও নবজাতক স্বাস্থ্য তথ্যকার্ড"
 /// card — a live rear-camera viewfinder with a capture button and an
@@ -26,12 +30,18 @@ class AncCardScanScreen extends StatefulWidget {
     super.key,
     required this.visitNumber,
     required this.repository,
+    this.onFailure,
   });
 
   /// Which visit column to target (1-indexed, left-to-right on the card).
   final int visitNumber;
 
   final AncVisitExtractionRepository repository;
+
+  /// Called with the cause each time a scan fails and the error is shown.
+  /// The screen then closes with null, same as a cancel, so the caller
+  /// needs this to tell a failed scan from a cancelled one in analytics.
+  final ValueChanged<CardScanFailure>? onFailure;
 
   @override
   State<AncCardScanScreen> createState() => _AncCardScanScreenState();
@@ -62,7 +72,7 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
   }
 
   Future<void> _initCamera() async {
-    final status = await Permission.camera.request();
+    final status = await requestPermissionTracked(Permission.camera, source: 'card_scan');
     if (!mounted) return;
     if (!status.isGranted) {
       setState(() => _cameraUnavailable = true);
@@ -109,11 +119,31 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
     try {
       final frame = await controller.takePicture();
       if (!mounted) return;
-      await _runExtraction(File(frame.path));
+      await _checkAndExtract(File(frame.path));
     } on CameraException catch (e) {
       debugPrint('AncCardScanScreen: takePicture failed: $e');
-      if (mounted) setState(() => _busy = false);
+      _showCaptureFailed();
     }
+  }
+
+  /// The camera could not take the photo: say so and give the controls back
+  /// so the SK can retry or upload an image instead.
+  void _showCaptureFailed() {
+    if (!mounted) return;
+    setState(() => _busy = false);
+    showCaptureFailedMessage(context);
+  }
+
+  /// Warns about a blurry or glary photo before an extraction call is spent on
+  /// it. "Retake photo" gives the controls back; "Use anyway" reads it.
+  Future<void> _checkAndExtract(File image) async {
+    final quality = await confirmCaptureQualityOrRetake(context, image);
+    if (!mounted) return;
+    if (quality == null) {
+      setState(() => _busy = false);
+      return;
+    }
+    await _runExtraction(image);
   }
 
   Future<void> _pickFromGallery() async {
@@ -128,7 +158,7 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
       setState(() => _busy = false);
       return;
     }
-    await _runExtraction(File(picked.path));
+    await _checkAndExtract(File(picked.path));
   }
 
   /// Builds the ordered (label, formatted value) list for every field the
@@ -191,7 +221,29 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
         AncScanStrings.usgLabel,
         visit.usgDone != null ? (visit.usgDone! ? '✓' : '✗') : null,
       ),
+      // Card-header LMP: shown so the SK sees the date that will be applied
+      // to the PW Profile before confirming the scan.
+      if (visit.lmpDate != null)
+        _FoundEntry(
+          AncScanStrings.lmpLabel,
+          visit.lmpDate!.toIso8601String().substring(0, 10),
+        ),
     ];
+  }
+
+  Future<void> _showFailure(File image, CardScanFailure failure) async {
+    // Report now so the scan still counts as failed if the SK backs out
+    // during the blur check below; the refined cause replaces it after.
+    widget.onFailure?.call(failure);
+    final cause = await refineScanFailure(image, failure);
+    if (!mounted) return;
+    widget.onFailure?.call(cause);
+    setState(() {
+      _error = CardScanFailureStrings.forFailure(
+        cause,
+        visitNumber: widget.visitNumber,
+      );
+    });
   }
 
   Future<void> _runExtraction(File image) async {
@@ -205,18 +257,22 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
 
     AncVisitExtractionResult result;
     try {
-      result =
-          await widget.repository.extractAncVisit(image, widget.visitNumber);
+      result = await widget.repository.extractAncVisit(
+        image,
+        widget.visitNumber,
+        // LEAP-155: the open visit's telemetry visitUuid (GA's visit_id is
+        // the same value). The scan screen carries no encounter id.
+        visitUuid: GaVisit.currentId,
+      );
     } on AncVisitExtractionException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.message);
+      debugPrint('AncCardScanScreen: extraction failed: $e');
+      await _showFailure(image, e.failure);
       return;
     }
 
     final visit = result.visit;
     if (visit == null || !visit.anyFieldFound) {
-      if (!mounted) return;
-      setState(() => _error = EpiStrings.scanFailed);
+      await _showFailure(image, CardScanFailure.visitDataMissing);
       return;
     }
 

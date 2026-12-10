@@ -30,7 +30,6 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/locale_provider.dart';
-import '../../core/api/api_client.dart';
 import '../../core/api/scribe_api_service.dart';
 import '../../core/auth/user_hierarchy_service.dart';
 import '../../core/db/app_database.dart';
@@ -63,7 +62,15 @@ import '../../core/risk/ncd_status.dart';
 import '../../core/theme/app_theme.dart';
 import 'naba/naba_models.dart';
 import 'naba/prior_visit_mapper.dart';
+import 'naba/rule_based/rule_based_naba_builder.dart';
+import 'naba/rule_based/rule_based_naba_input.dart';
 import 'naba/naba_repository.dart';
+import 'naba/guideline_visual_selector.dart';
+import 'naba/naba_analytics.dart';
+import 'naba/naba_effective.dart';
+import 'naba/naba_plan_source.dart';
+import 'naba/offline/offline_banner_suffix.dart';
+import 'naba/widgets/guideline_visual_strip.dart';
 import 'pathway/pathway_engine.dart';
 import '../dashboard/mission_dashboard_repository.dart';
 import '../patient/followup_call_service.dart';
@@ -80,6 +87,9 @@ import 'immunisation/immunisation_timeline_screen.dart';
 import 'triage/symptom_picker_screen.dart';
 import 'visit_flow_header.dart';
 import 'visit_form_screen.dart';
+import '../../core/analytics/analytics.dart';
+import '../../core/analytics/analytics_events.dart';
+import '../../core/analytics/visit_analytics.dart';
 
 /// Single-route 3-step visit flow wrapper.
 class VisitFlowScreen extends StatefulWidget {
@@ -99,6 +109,8 @@ class VisitFlowScreen extends StatefulWidget {
     this.postpartumWeeks,
     this.origin,
     this.debugInitialStep,
+    this.debugConfirmedProgrammes,
+    this.debugNabaReferralAssessments,
   });
 
   final String visitId;
@@ -120,6 +132,16 @@ class VisitFlowScreen extends StatefulWidget {
   /// 1 and 2 (which require the full Provider chain of DAOs).
   @visibleForTesting
   final int? debugInitialStep;
+
+  /// Test-only hook: the programmes Steps 1-2 would have confirmed, so a
+  /// widget test that starts at Step 3 builds its NABA request for them.
+  @visibleForTesting
+  final Set<Programme>? debugConfirmedProgrammes;
+
+  /// Test-only hook: the per-assessment NABA inputs Step 2 would have built
+  /// (for example a PW profile's LMP), for a test that starts at Step 3.
+  @visibleForTesting
+  final List<NabaReferralAssessment>? debugNabaReferralAssessments;
 
   @override
   State<VisitFlowScreen> createState() => _VisitFlowState();
@@ -188,7 +210,7 @@ class _VisitFlowState extends State<VisitFlowScreen> {
 
   /// After immunization on a combined Child Health + Vaccination visit, show
   /// the childhood visit form next (immunization timeline itself is unchanged).
-  bool _childhoodFormAfterVaccination = false;
+  final bool _childhoodFormAfterVaccination = false;
 
   /// Local `patients.id` for [widget.patientId]. Household routes often pass
   /// `members.patient_id` (server id); pregnancy snapshot + programmes are
@@ -252,6 +274,7 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   void initState() {
     super.initState();
     debugPrint('[_VisitFlowState] initState');
+    _startGaVisit();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Mint the per-visit telemetry correlator once so visit-content (Step 3),
       // value-audit and visit_completed all share the same visitUuid.
@@ -313,8 +336,55 @@ class _VisitFlowState extends State<VisitFlowScreen> {
 
   @override
   void dispose() {
+    _gaLifecycle?.dispose();
+    // Any way out other than Step 3 Done (leave dialog, back, navigating
+    // away) ends the GA visit as abandoned; a no-op after Done.
+    _gaVisit?.abandon();
     _step1Scribe?.dispose();
     super.dispose();
+  }
+
+  // ── GA visit (LEAP-152) — separate from the in-house telemetry ──────────
+  GaVisit? _gaVisit;
+  AppLifecycleListener? _gaLifecycle;
+
+  void _startGaVisit() {
+    // LEAP-155: GA's visit_id is the telemetry visitUuid, the id the AI calls
+    // carry as visitUuid, so reports can join the two per visit.
+    String? visitUuid;
+    try {
+      visitUuid =
+          context.read<TelemetryService>().ensureVisitUuid(widget.visitId);
+    } on ProviderNotFoundException {
+      // No telemetry above this screen: GA still tracks the visit under a
+      // random id, which simply joins to nothing.
+    }
+    final visit = _gaVisit = GaVisit.start(widget.visitId, visitId: visitUuid);
+    _gaLifecycle = AppLifecycleListener(
+      onHide: () => visit.pause(GaVisitPause.background),
+      onShow: () => visit.resume(GaVisitPause.background),
+    );
+    unawaited(() async {
+      var online = false;
+      try {
+        final results = await Connectivity().checkConnectivity();
+        online = results.any((r) => r != ConnectivityResult.none);
+      } on Object catch (e) {
+        debugPrint('[Analytics] visit_started: connectivity check failed: $e');
+      }
+      visit.announceStart(online: online);
+    }());
+  }
+
+  /// Keeps the GA visit's step in line with [_step]; called from build, a
+  /// no-op when the step has not changed.
+  void _syncGaVisitStep() {
+    final visit = _gaVisit;
+    if (visit == null) return;
+    if (_confirmedProgrammes.isNotEmpty) {
+      visit.setProgrammes(_confirmedProgrammes.map((p) => p.name));
+    }
+    visit.enterStep(_step + 1);
   }
 
   Future<void> _loadPatientNameFromDb() async {
@@ -413,7 +483,8 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   String? _otherSymptoms;
 
   /// Programmes the SK confirmed in Step 2 — drives Step 3 form composition.
-  Set<Programme> _confirmedProgrammes = const <Programme>{};
+  late Set<Programme> _confirmedProgrammes =
+      widget.debugConfirmedProgrammes ?? const <Programme>{};
 
   /// Programmes the patient is already enrolled in, resolved once from Step
   /// 1's `PatientContext` (see `SymptomPickerScreen.onEnrolledProgrammesResolved`)
@@ -438,20 +509,18 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   Set<Programme> _step1LiveProgrammes = {};
 
   /// Set when Step 3 completes — handed to Step 4 for the recommendation card.
-  Programme _primaryProgramme = Programme.unknown;
+  late Programme _primaryProgramme =
+      widget.debugConfirmedProgrammes?.firstOrNull ?? Programme.unknown;
   bool _referralRecommended = false;
   List<String> _referredReasons = const [];
   List<String> _pwRiskFactors = const [];
-  List<NabaReferralAssessment> _nabaReferralAssessments = const [];
+  late List<NabaReferralAssessment> _nabaReferralAssessments =
+      widget.debugNabaReferralAssessments ?? const [];
   String? _referralFacility;
 
   /// Vaccine-aware summary from Step 2's vaccination timeline, when this
   /// visit included one — feeds Step 3's EPI-specific recommendation content.
   EpiVisitSummary? _epiVisitSummary;
-
-  /// True once triage (Step 1) has been submitted. Blocks back-navigation to
-  /// Step 1 from Step 2+ — re-entering triage would create a duplicate assessment.
-  bool _triageSubmitted = false;
 
   /// AI Scribe controller for step 0 (symptom picker). Owned here so the
   /// controller — and any in-progress or completed transcript — survives
@@ -605,7 +674,49 @@ class _VisitFlowState extends State<VisitFlowScreen> {
     if (ok == true) context.go('/home');
   }
 
+  /// GA screen_view for the current visit step (LEAP-152). Safe to call on
+  /// every build — [Analytics.screen] ignores back-to-back repeats.
+  void _trackStepScreen() {
+    final String name;
+    switch (_step) {
+      case 0:
+        name = AnalyticsScreen.visitStep1;
+      case 1:
+        if (_isChildVisit) {
+          name = AnalyticsScreen.visitStep2Form('child');
+        } else if (_confirmedProgrammes.isEmpty) {
+          name = AnalyticsScreen.visitStep2Programmes;
+        } else {
+          final programmes = _confirmedProgrammes.map((p) => p.name).toList()
+            ..sort();
+          name = AnalyticsScreen.visitStep2Form(programmes.join('_'));
+        }
+      default:
+        name = AnalyticsScreen.visitStep3;
+    }
+    Analytics.screen(name);
+  }
+
+  /// Last step state the GA step tracking ran for (step + programmes).
+  String? _gaTrackedStepKey;
+
+  /// Runs the GA step tracking after this frame, and only when the step or
+  /// its programmes changed, so no analytics side effect happens inside
+  /// build().
+  void _scheduleGaStepTracking() {
+    final key = '$_step|$_isChildVisit|'
+        '${(_confirmedProgrammes.map((p) => p.name).toList()..sort()).join(',')}';
+    if (key == _gaTrackedStepKey) return;
+    _gaTrackedStepKey = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _trackStepScreen();
+      _syncGaVisitStep();
+    });
+  }
+
   Widget _buildStepBody() {
+    _scheduleGaStepTracking();
     switch (_step) {
       case 0:
         if (_step1Scribe == null) {
@@ -667,7 +778,6 @@ class _VisitFlowState extends State<VisitFlowScreen> {
             }
             setState(() {
               _step = 1;
-              _triageSubmitted = true;
               _step2AncSuppressed = false;
             });
           },
@@ -1625,9 +1735,114 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     super.dispose();
   }
 
+  /// GA `ai_summary_generated` around the recommendation fetch (LEAP-152).
   Future<NabaResponse> _fetchNaba() async {
-    debugPrint('[_Step3AiRecoState] _fetchNaba');
-    final apiClient = context.read<ApiClient>(); // read before any await
+    final visitId = GaVisit.idFor(widget.visitId);
+    final started = DateTime.now().millisecondsSinceEpoch;
+    try {
+      final plan = await _resolveNabaPlan();
+      final naba = _completedNaba(plan);
+      Analytics.event(AnalyticsEvent.aiSummaryGenerated, {
+        AnalyticsParam.visitId: visitId,
+        AnalyticsParam.result: nabaSummaryResult(
+          naba,
+          offlineError: plan.offlineError,
+        ),
+        AnalyticsParam.generationMs:
+            DateTime.now().millisecondsSinceEpoch - started,
+        AnalyticsParam.packAgeDays: ?offlinePackAgeDays(naba, DateTime.now()),
+      });
+      return naba;
+    } on Object catch (e) {
+      Analytics.event(AnalyticsEvent.aiSummaryGenerated, {
+        AnalyticsParam.visitId: visitId,
+        AnalyticsParam.result: AnalyticsValue.failed,
+        AnalyticsParam.failureReason: Analytics.failureReason(e),
+        AnalyticsParam.generationMs:
+            DateTime.now().millisecondsSinceEpoch - started,
+      });
+      rethrow;
+    }
+  }
+
+  /// The visit's gestational weeks as the NABA request resolves them: the
+  /// screen's own value, then the ANC assessment, the PW profile's LMP, and the
+  /// snapshot LMP. The template and the offline plan use the same value.
+  int? _nabaGestationalWeeks([List<NabaReferralAssessment>? assessments]) =>
+      resolveNabaGestationalWeeks(
+        visitGestationalWeeks: widget.gestationalWeeks,
+        lmpMs: widget.lmpMs,
+        assessments: assessments ?? widget.nabaReferralAssessments,
+      );
+
+  /// The request sent to the AI service, and the one the offline plan is
+  /// composed from, so both sources see exactly the same visit.
+  NabaRequest _buildNabaRequest(
+    String visitUuid,
+    List<NabaPriorVisit> priorVisits,
+  ) {
+    final programmes = <String>[
+      for (final p in widget.confirmedProgrammes)
+        if (p != Programme.unknown) p.wireTag,
+    ];
+    // Vaccination-only used to leave confirmedProgrammes empty; also cover
+    // any path where primary/summary says EPI but the set was not re-seeded.
+    if ((widget.primaryProgramme == Programme.epi ||
+            widget.epiVisitSummary != null) &&
+        !programmes.contains(Programme.epi.wireTag)) {
+      programmes.add(Programme.epi.wireTag);
+    }
+
+    // Ensure CHILD_IMMUNIZATION assessment is present when we have an EPI
+    // summary (e.g. Step 3 rebuilt without re-running vaccination advance).
+    var assessments = widget.nabaReferralAssessments;
+    final epi = widget.epiVisitSummary;
+    if (epi != null &&
+        !assessments.any((a) => a.assessmentType == 'CHILD_IMMUNIZATION')) {
+      assessments = [
+        ...assessments,
+        NabaReferralAssessment(
+          assessmentType: 'CHILD_IMMUNIZATION',
+          referralInputs: epi.toNabaReferralInputs(),
+        ),
+      ];
+    }
+
+    final gestationalWeeks = _nabaGestationalWeeks(assessments);
+    final isPregnant = resolveNabaIsPregnant(programmes);
+
+    return NabaRequest(
+      requestId: widget.visitId,
+      patientId: widget.patientId,
+      visitUuid: visitUuid,
+      // Same contract as briefing (symptom_picker_screen) and the assistant:
+      // drives the backend's output-language instruction.
+      appLanguage: AppLocale.isBangla ? 'bn' : 'en',
+      visitType: 'routine',
+      ageYears: widget.patientAge,
+      sex: widget.patientGender,
+      activeProgrammes: programmes,
+      gestationalWeeks: gestationalWeeks,
+      isPregnant: isPregnant ? true : null,
+      manuallySelectedSymptoms: widget.confirmedSymptoms.toList(),
+      currentVitals: _loadedVitals,
+      labResults: _loadedLabs,
+      // Oldest-first: the backend slices the TAIL of this list, so a
+      // newest-first list would deliver the three oldest visits instead.
+      priorVisits: priorVisits,
+      assessments: assessments,
+      // Same clinical copy the Step 3 referral card shows offline / as fallback.
+      isReferred: widget.referralRecommended,
+      referredReasons: widget.referredReasons,
+      referralReason: widget.referralRecommended
+          ? _offlineReferralReasonText()
+          : null,
+    );
+  }
+
+  Future<NabaPlan> _resolveNabaPlan() async {
+    debugPrint('[_Step3AiRecoState] _resolveNabaPlan');
+    final planSource = context.read<NabaPlanSource>(); // read before any await
     final toggles =
         context.read<AiFeatureTogglesNotifier>().toggles; // ditto
     final visitUuid =
@@ -1635,101 +1850,27 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     final assessmentRepo = context.read<AssessmentRepository>(); // ditto
     await _loadVitalsAndLabs();
     final priorVisits = await _loadPriorVisits(assessmentRepo);
-    if (!toggles.step3SummaryEnabled &&
+    final req = _buildNabaRequest(visitUuid, priorVisits);
+    // Every Step 3 AI surface off: no network call (saves the SK's data).
+    final allToggleOff = !toggles.step3SummaryEnabled &&
         !toggles.step3ReferralAlertEnabled &&
-        !toggles.step3WhatsAppEnabled) {
-      // Every Step 3 AI surface is off — skip the network call entirely
-      // (saves the SK's data) rather than fetch and discard the result.
-      return _ruleBasedNaba();
-    }
-    try {
-      final repo = NabaRepository(apiClient);
-      final programmes = <String>[
-        for (final p in widget.confirmedProgrammes)
-          if (p != Programme.unknown) p.wireTag,
-      ];
-      // Vaccination-only used to leave confirmedProgrammes empty; also cover
-      // any path where primary/summary says EPI but the set was not re-seeded.
-      if ((widget.primaryProgramme == Programme.epi ||
-              widget.epiVisitSummary != null) &&
-          !programmes.contains(Programme.epi.wireTag)) {
-        programmes.add(Programme.epi.wireTag);
-      }
+        !toggles.step3WhatsAppEnabled;
+    return planSource.resolve(
+      req,
+      allToggleOff: allToggleOff,
+      ruleBased: _ruleBasedBuilder,
+    );
+  }
 
-      // Ensure CHILD_IMMUNIZATION assessment is present when we have an EPI
-      // summary (e.g. Step 3 rebuilt without re-running vaccination advance).
-      var assessments = widget.nabaReferralAssessments;
-      final epi = widget.epiVisitSummary;
-      if (epi != null &&
-          !assessments.any((a) => a.assessmentType == 'CHILD_IMMUNIZATION')) {
-        assessments = [
-          ...assessments,
-          NabaReferralAssessment(
-            assessmentType: 'CHILD_IMMUNIZATION',
-            referralInputs: epi.toNabaReferralInputs(),
-          ),
-        ];
-      }
-
-      final gestationalWeeks = resolveNabaGestationalWeeks(
-        visitGestationalWeeks: widget.gestationalWeeks,
-        lmpMs: widget.lmpMs,
-        assessments: assessments,
-      );
-      final isPregnant = resolveNabaIsPregnant(programmes);
-
-      final req = NabaRequest(
-        requestId: widget.visitId,
-        patientId: widget.patientId,
-        visitUuid: visitUuid,
-        // Same contract as briefing (symptom_picker_screen) and the assistant:
-        // drives the backend's output-language instruction.
-        appLanguage: AppLocale.isBangla ? 'bn' : 'en',
-        visitType: 'routine',
-        ageYears: widget.patientAge,
-        sex: widget.patientGender,
-        activeProgrammes: programmes,
-        gestationalWeeks: gestationalWeeks,
-        isPregnant: isPregnant ? true : null,
-        manuallySelectedSymptoms: widget.confirmedSymptoms.toList(),
-        currentVitals: _loadedVitals,
-        labResults: _loadedLabs,
-        // Oldest-first: the backend slices the TAIL of this list, so a
-        // newest-first list would deliver the three oldest visits instead.
-        priorVisits: priorVisits,
-        assessments: assessments,
-        // Same clinical copy the Step 3 referral card shows offline / as fallback.
-        isReferred: widget.referralRecommended,
-        referredReasons: widget.referredReasons,
-        referralReason: widget.referralRecommended
-            ? _offlineReferralReasonText()
-            : null,
-      );
-      final ai = await repo.generate(req);
-      // Backfill empty fields from rule-based fallback so the UI always
-      // has counselling and follow-up content even when AI data is sparse.
-      if (ai.counselling.isEmpty || ai.followUp.isEmpty) {
-        final fallback = _ruleBasedNaba();
-        return NabaResponse(
-          requestId: ai.requestId,
-          modelVersion: ai.modelVersion,
-          generatedAt: ai.generatedAt,
-          rationale: ai.rationale,
-          visitSummary: ai.visitSummary,
-          clinicalFindings: ai.clinicalFindings,
-          nextActions: ai.nextActions.isNotEmpty ? ai.nextActions : fallback.nextActions,
-          dangerSigns: ai.dangerSigns.isNotEmpty ? ai.dangerSigns : fallback.dangerSigns,
-          followUp: ai.followUp.isNotEmpty ? ai.followUp : fallback.followUp,
-          counselling: ai.counselling.isNotEmpty ? ai.counselling : fallback.counselling,
-          familyCounselling: ai.familyCounselling,
-          medicationAdvice: ai.medicationAdvice,
-          whatsappSummary: ai.whatsappSummary ?? fallback.whatsappSummary,
-          doctorHandover: ai.doctorHandover,
-          referralRecommendation: ai.referralRecommendation,
-          contextTruncated: ai.contextTruncated,
-        );
-      }
-      if (ai.whatsappSummary != null) return ai;
+  /// The plan's response, backfilled where an online answer is sparse.
+  NabaResponse _completedNaba(NabaPlan plan) {
+    final ai = plan.response;
+    // The offline and template plans arrive complete: nothing to backfill.
+    if (plan.origin != NabaPlanOrigin.online) return ai;
+    // Backfill empty fields from rule-based fallback so the UI always
+    // has counselling and follow-up content even when AI data is sparse.
+    if (ai.counselling.isEmpty || ai.followUp.isEmpty) {
+      final fallback = _ruleBasedNaba();
       return NabaResponse(
         requestId: ai.requestId,
         modelVersion: ai.modelVersion,
@@ -1737,21 +1878,47 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         rationale: ai.rationale,
         visitSummary: ai.visitSummary,
         clinicalFindings: ai.clinicalFindings,
-        nextActions: ai.nextActions,
-        dangerSigns: ai.dangerSigns,
-        followUp: ai.followUp,
-        counselling: ai.counselling,
+        nextActions: ai.nextActions.isNotEmpty ? ai.nextActions : fallback.nextActions,
+        dangerSigns: ai.dangerSigns.isNotEmpty ? ai.dangerSigns : fallback.dangerSigns,
+        followUp: ai.followUp.isNotEmpty ? ai.followUp : fallback.followUp,
+        counselling: ai.counselling.isNotEmpty ? ai.counselling : fallback.counselling,
         familyCounselling: ai.familyCounselling,
         medicationAdvice: ai.medicationAdvice,
-        whatsappSummary: _ruleBasedWhatsAppMessage(),
+        whatsappSummary: ai.whatsappSummary ?? fallback.whatsappSummary,
         doctorHandover: ai.doctorHandover,
         referralRecommendation: ai.referralRecommendation,
         contextTruncated: ai.contextTruncated,
+        citations: ai.citations,
+        visuals: ai.visuals,
+        guidelinePacks: ai.guidelinePacks,
+        trimesterChecklist: ai.trimesterChecklist,
+        provisional: ai.provisional,
       );
-    } catch (e) {
-      debugPrint('[NABA] AI failed — rule-based fallback: $e');
-      return _ruleBasedNaba();
     }
+    if (ai.whatsappSummary != null) return ai;
+    return NabaResponse(
+      requestId: ai.requestId,
+      modelVersion: ai.modelVersion,
+      generatedAt: ai.generatedAt,
+      rationale: ai.rationale,
+      visitSummary: ai.visitSummary,
+      clinicalFindings: ai.clinicalFindings,
+      nextActions: ai.nextActions,
+      dangerSigns: ai.dangerSigns,
+      followUp: ai.followUp,
+      counselling: ai.counselling,
+      familyCounselling: ai.familyCounselling,
+      medicationAdvice: ai.medicationAdvice,
+      whatsappSummary: _ruleBasedWhatsAppMessage(),
+      doctorHandover: ai.doctorHandover,
+      referralRecommendation: ai.referralRecommendation,
+      contextTruncated: ai.contextTruncated,
+      citations: ai.citations,
+      visuals: ai.visuals,
+      guidelinePacks: ai.guidelinePacks,
+      trimesterChecklist: ai.trimesterChecklist,
+      provisional: ai.provisional,
+    );
   }
 
   /// The patient's earlier encounters, oldest-first, at most three.
@@ -2004,394 +2171,24 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     _loadedLabs = labs;
   }
 
-  String _ancVitalsSummary() {
-    final v = _loadedVitals;
-    if (v == null) {
-      return VisitFlowStrings.ancVitalsNoData;
-    }
-    final bpPart = (v.bloodPressureSystolic != null && v.bloodPressureDiastolic != null)
-        ? VisitFlowStrings.bpPartFor(v.bloodPressureSystolic!, v.bloodPressureDiastolic!)
-        : VisitFlowStrings.bpAssessedFallback;
-    final wtPart = v.weight != null ? VisitFlowStrings.weightPartFor(v.weight!.toStringAsFixed(1)) : '';
-    final hb = _loadedLabs.firstWhere(
-      (l) => l.name == 'Hemoglobin',
-      orElse: () => const NabaLabResult(name: '', value: '', unit: ''),
-    );
-    final hbPart = hb.name.isNotEmpty
-        ? VisitFlowStrings.hbPartFor(hb.value, hb.abnormal)
-        : '';
-    final bpHigh = v.bloodPressureSystolic != null && v.bloodPressureSystolic! >= 140;
-    final status = bpHigh ? VisitFlowStrings.ancStatusHigh : VisitFlowStrings.ancStatusNormal;
-    return '$bpPart$wtPart$hbPart. $status';
-  }
+  RuleBasedNabaBuilder _ruleBasedBuilder() => RuleBasedNabaBuilder(
+        RuleBasedNabaInput(
+          visitId: widget.visitId,
+          confirmedProgrammes: widget.confirmedProgrammes,
+          primaryProgramme: widget.primaryProgramme,
+          submittedAssessmentTypes: _submittedAssessmentTypes,
+          gestationalWeeks: _nabaGestationalWeeks(),
+          vitals: _loadedVitals,
+          labs: _loadedLabs,
+          epiVisitSummary: widget.epiVisitSummary,
+          referralRecommended: widget.referralRecommended,
+          referralReason: _offlineReferralReasonText(),
+        ),
+      );
 
-  String _ncdVitalsSummary() {
-    final v = _loadedVitals;
-    if (v == null) {
-      return VisitFlowStrings.ncdVitalsNoData;
-    }
-    final bpPart = (v.bloodPressureSystolic != null && v.bloodPressureDiastolic != null)
-        ? VisitFlowStrings.bpAvgPartFor(v.bloodPressureSystolic!, v.bloodPressureDiastolic!)
-        : VisitFlowStrings.bpAssessedFallback;
-    final gl = _loadedLabs.isNotEmpty ? _loadedLabs.first : null;
-    final glPart = gl != null ? VisitFlowStrings.glucosePartFor(gl.value, gl.unit, gl.abnormal) : '';
-    final bpHigh = v.bloodPressureSystolic != null && v.bloodPressureSystolic! >= 140;
-    final status = bpHigh ? VisitFlowStrings.ncdStatusHigh : VisitFlowStrings.ncdStatusNormal;
-    return '$bpPart$glPart. $status';
-  }
+  NabaResponse _ruleBasedNaba() => _ruleBasedBuilder().build();
 
-  NabaResponse _ruleBasedNaba() {
-    final progs = widget.confirmedProgrammes;
-    final assessmentTypes = _submittedAssessmentTypes;
-    final poOnly = VisitSummaryDetails.isPregnancyOutcomeOnlyVisit(
-      assessmentTypes: assessmentTypes,
-    );
-    final poWithPnc = VisitSummaryDetails.includesPncMotherAssessment(
-      assessmentTypes: assessmentTypes,
-    );
-    final hasAnc = progs.contains(Programme.anc) && !poOnly && !poWithPnc;
-    final hasNcd = progs.contains(Programme.ncd);
-    final hasPnc = progs.contains(Programme.pnc) || poWithPnc;
-    final hasImci = progs.contains(Programme.imci);
-    final hasTb = progs.contains(Programme.tb);
-    // confirmedProgrammes is deliberately emptied for a vaccination-only tap
-    // (SymptomPickerScreen._onVaccination's vaccinationOnly:true — see its
-    // comment: "so auto-activated IMCI pathway does not trigger the child
-    // health form"), so Programme.epi never lands in that set for exactly
-    // the visit type this method is meant to recognize. primaryProgramme is
-    // already correctly Programme.epi for that same case (VisitFlowScreen's
-    // _Step2Vaccination.onAdvance), so check both.
-    final hasEpi = progs.contains(Programme.epi) ||
-        widget.primaryProgramme == Programme.epi;
-    final epi = widget.epiVisitSummary;
-
-    final actions = <NabaNextAction>[];
-    final counselling = <String>[];
-    final followUp = <NabaFollowUpItem>[];
-
-    if (hasAnc) {
-      final gw = widget.gestationalWeeks;
-      if (gw != null && gw >= 36) {
-        actions.add(NabaNextAction(
-          priority: 0,
-          action: VisitFlowStrings.ancActionNearTerm,
-          urgency: 'Now',
-          programme: 'ANC',
-        ));
-      }
-      actions.addAll([
-        NabaNextAction(priority: 1, action: VisitFlowStrings.ancAction1, urgency: 'Today', programme: 'ANC'),
-        NabaNextAction(priority: 2, action: VisitFlowStrings.ancAction2, urgency: 'Today', programme: 'ANC'),
-        NabaNextAction(priority: 3, action: VisitFlowStrings.ancAction3, urgency: 'Today', programme: 'ANC'),
-        NabaNextAction(priority: 4, action: VisitFlowStrings.ancAction4, urgency: 'This week', programme: 'ANC'),
-      ]);
-      counselling.addAll([
-        VisitFlowStrings.ancCounselling1,
-        VisitFlowStrings.ancCounselling2,
-        VisitFlowStrings.ancCounselling3,
-        VisitFlowStrings.ancCounselling4,
-        VisitFlowStrings.ancCounselling5,
-      ]);
-      followUp.add(NabaFollowUpItem(
-        activity: VisitFlowStrings.ancFollowUpActivity,
-        timeline: VisitFlowStrings.followUpTimelineFourWeeks,
-        programme: 'ANC',
-      ));
-    }
-
-    if (hasNcd) {
-      actions.addAll([
-        NabaNextAction(priority: 1, action: VisitFlowStrings.ncdAction1, urgency: 'Today', programme: 'NCD'),
-        NabaNextAction(priority: 2, action: VisitFlowStrings.ncdAction2, urgency: 'Today', programme: 'NCD'),
-        NabaNextAction(priority: 3, action: VisitFlowStrings.ncdAction3, urgency: 'Today', programme: 'NCD'),
-        NabaNextAction(priority: 4, action: VisitFlowStrings.ncdAction4, urgency: 'This week', programme: 'NCD'),
-      ]);
-      counselling.addAll([
-        VisitFlowStrings.ncdCounselling1,
-        VisitFlowStrings.ncdCounselling2,
-        VisitFlowStrings.ncdCounselling3,
-        VisitFlowStrings.ncdCounselling4,
-        VisitFlowStrings.ncdCounselling5,
-      ]);
-      followUp.add(NabaFollowUpItem(
-        activity: VisitFlowStrings.ncdFollowUpActivity,
-        timeline: VisitFlowStrings.followUpTimelineTwoWeeks,
-        programme: 'NCD',
-      ));
-    }
-
-    if (hasPnc) {
-      actions.addAll([
-        NabaNextAction(priority: 1, action: VisitFlowStrings.pncAction1, urgency: 'Today', programme: 'PNC'),
-        NabaNextAction(priority: 2, action: VisitFlowStrings.pncAction2, urgency: 'Today', programme: 'PNC'),
-        NabaNextAction(priority: 3, action: VisitFlowStrings.pncAction3, urgency: 'Today', programme: 'PNC'),
-        NabaNextAction(priority: 4, action: VisitFlowStrings.pncAction4, urgency: 'This week', programme: 'PNC'),
-      ]);
-      counselling.addAll([
-        VisitFlowStrings.pncCounselling1,
-        VisitFlowStrings.pncCounselling2,
-        VisitFlowStrings.pncCounselling3,
-        VisitFlowStrings.pncCounselling4,
-      ]);
-      followUp.add(NabaFollowUpItem(
-        activity: VisitFlowStrings.pncFollowUpActivity,
-        timeline: VisitFlowStrings.followUpTimelineSevenDays,
-        programme: 'PNC',
-      ));
-    }
-
-    if (hasImci) {
-      actions.addAll([
-        NabaNextAction(priority: 1, action: VisitFlowStrings.imciAction1, urgency: 'Today', programme: 'IMCI'),
-        NabaNextAction(priority: 2, action: VisitFlowStrings.imciAction2, urgency: 'Today', programme: 'IMCI'),
-        NabaNextAction(priority: 3, action: VisitFlowStrings.imciAction3, urgency: 'Today', programme: 'IMCI'),
-      ]);
-      counselling.addAll([
-        VisitFlowStrings.imciCounselling1,
-        VisitFlowStrings.imciCounselling2,
-        VisitFlowStrings.imciCounselling3,
-        VisitFlowStrings.imciCounselling4,
-      ]);
-      followUp.add(NabaFollowUpItem(
-        activity: VisitFlowStrings.imciFollowUpActivity,
-        timeline: VisitFlowStrings.followUpTimelineTwoDays,
-        programme: 'IMCI',
-      ));
-    }
-
-    if (hasTb) {
-      actions.addAll([
-        NabaNextAction(priority: 1, action: VisitFlowStrings.tbAction1, urgency: 'Today', programme: 'TB'),
-        NabaNextAction(priority: 2, action: VisitFlowStrings.tbAction2, urgency: 'Today', programme: 'TB'),
-      ]);
-      counselling.addAll([
-        VisitFlowStrings.tbCounselling1,
-        VisitFlowStrings.tbCounselling2,
-        VisitFlowStrings.tbCounselling3,
-      ]);
-      followUp.add(NabaFollowUpItem(
-        activity: VisitFlowStrings.tbFollowUpActivity,
-        timeline: VisitFlowStrings.followUpTimelineTwoWeeks,
-        programme: 'TB',
-      ));
-    }
-
-    if (hasEpi && epi != null && epi.overdueCount > 0) {
-      actions.add(NabaNextAction(
-        priority: 1,
-        action: EpiVisitRecoStrings.catchUpAction(
-            EpiVisitRecoStrings.overdueNames(epi)),
-        urgency: 'Now',
-        programme: 'EPI',
-      ));
-      counselling.addAll(EpiVisitRecoStrings.counsellingLines(epi));
-      followUp.add(NabaFollowUpItem(
-        activity: EpiVisitRecoStrings.followUpActivity(
-            EpiVisitRecoStrings.nextMilestone(epi),
-            EpiVisitRecoStrings.nextMilestoneNames(epi)),
-        timeline: EpiVisitRecoStrings.nextMilestone(epi) ??
-            VisitFlowStrings.followUpTimelineRoutine,
-        programme: 'EPI',
-        resolvedDate: epi.nextMilestoneDate,
-      ));
-    } else if (hasEpi) {
-      actions.add(NabaNextAction(
-        priority: 1,
-        action: EpiVisitRecoStrings.allVaccinesUpToDate,
-        urgency: 'Routine',
-        programme: 'EPI',
-      ));
-      followUp.add(NabaFollowUpItem(
-        activity: EpiVisitRecoStrings.followUpActivity(
-            epi == null ? null : EpiVisitRecoStrings.nextMilestone(epi),
-            epi == null
-                ? const []
-                : EpiVisitRecoStrings.nextMilestoneNames(epi)),
-        timeline: (epi == null ? null : EpiVisitRecoStrings.nextMilestone(epi)) ??
-            VisitFlowStrings.followUpTimelineRoutine,
-        programme: 'EPI',
-        resolvedDate: epi?.nextMilestoneDate,
-      ));
-    }
-
-    if (actions.isEmpty) {
-      actions.add(NabaNextAction(
-        priority: 1,
-        action: VisitFlowStrings.noActionsFallback,
-        urgency: 'Today',
-      ));
-      counselling.add(VisitFlowStrings.noActionsCounselling);
-      if (VisitSummaryDetails.shouldAddGenericFollowUpFallback(
-        programmes: progs,
-        primaryProgramme: widget.primaryProgramme,
-        assessmentTypes: assessmentTypes,
-      )) {
-        followUp.add(NabaFollowUpItem(
-          activity: VisitFlowStrings.noActionsFollowUpActivity,
-          timeline: VisitFlowStrings.followUpTimelineFourWeeks,
-        ));
-      }
-    }
-
-    return NabaResponse(
-      requestId: widget.visitId,
-      modelVersion: 'rule-based-fallback',
-      generatedAt: DateTime.now().toIso8601String(),
-      rationale: const NabaRationale(
-        guidelineIds: ['WHO-ANC-2016', 'IMCI-2014', 'BN-NCD-2023'],
-        sourceObservations: ['Programme context', 'Gestational age', 'Confirmed symptoms'],
-        modelVersion: 'rule-based-fallback',
-        confidence: 0.7,
-        humanReviewRequired: true,
-      ),
-      visitSummary: NabaVisitSummary(
-        title: _programmeSummaryTitle(widget.primaryProgramme),
-        summary: hasAnc
-            ? _ancVitalsSummary()
-            : hasNcd
-                ? _ncdVitalsSummary()
-                : hasPnc
-                    ? VisitFlowStrings.summaryBodyPnc
-                    : hasImci
-                        ? VisitFlowStrings.summaryBodyImci
-                        : hasTb
-                            ? VisitFlowStrings.summaryBodyTb
-                            : hasEpi && epi != null
-                                ? EpiVisitRecoStrings.visitSummary(epi)
-                                : VisitFlowStrings.summaryBodyDefault,
-      ),
-      nextActions: actions,
-      counselling: counselling,
-      followUp: followUp,
-      whatsappSummary: _ruleBasedWhatsAppMessage(),
-      referralRecommendation: widget.referralRecommended
-          ? NabaReferralRecommendation(
-              required_: true,
-              destination: VisitFlowStrings.referralDestinationUpazilaHealthComplex,
-              urgency: 'Today',
-              // Offline card copy = Step 2 referredReasons (or EPI overdue
-              // text). Never the generic "clinical assessment" sentence.
-              reason: _offlineReferralReasonText(epi: epi),
-            )
-          : null,
-    );
-  }
-
-  String _ruleBasedWhatsAppMessage() {
-    final progs = widget.confirmedProgrammes;
-    final hasAnc = progs.contains(Programme.anc);
-    final hasNcd = progs.contains(Programme.ncd);
-    final hasPnc = progs.contains(Programme.pnc);
-    final hasImci = progs.contains(Programme.imci);
-    final hasTb = progs.contains(Programme.tb);
-    // See the matching comment in _ruleBasedNaba() — confirmedProgrammes is
-    // empty for a vaccination-only tap, so primaryProgramme is also checked.
-    final hasEpi = progs.contains(Programme.epi) ||
-        widget.primaryProgramme == Programme.epi;
-    final epi = widget.epiVisitSummary;
-
-    final buf = StringBuffer();
-    buf.writeln(VisitFlowStrings.whatsappGreeting);
-
-    if (hasAnc) {
-      final gw = widget.gestationalWeeks;
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappAncHeader);
-      if (gw != null) buf.writeln(VisitFlowStrings.whatsappAncGestationalAge(gw));
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRemindersHeader);
-      buf.writeln(VisitFlowStrings.whatsappAncBullet1);
-      buf.writeln(VisitFlowStrings.whatsappAncBullet2);
-      buf.writeln(VisitFlowStrings.whatsappAncBullet3);
-      buf.writeln(VisitFlowStrings.whatsappAncBullet4);
-      buf.writeln(VisitFlowStrings.whatsappAncBullet5);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappAncNextVisit);
-    }
-
-    if (hasNcd) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappNcdHeader);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRemindersHeader);
-      buf.writeln(VisitFlowStrings.whatsappNcdBullet1);
-      buf.writeln(VisitFlowStrings.whatsappNcdBullet2);
-      buf.writeln(VisitFlowStrings.whatsappNcdBullet3);
-      buf.writeln(VisitFlowStrings.whatsappNcdBullet4);
-      buf.writeln(VisitFlowStrings.whatsappNcdBullet5);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappNcdNextVisit);
-    }
-
-    if (hasPnc) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappPncHeader);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRemindersHeader);
-      buf.writeln(VisitFlowStrings.whatsappPncBullet1);
-      buf.writeln(VisitFlowStrings.whatsappPncBullet2);
-      buf.writeln(VisitFlowStrings.whatsappPncBullet3);
-      buf.writeln(VisitFlowStrings.whatsappPncBullet4);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappPncNextVisit);
-    }
-
-    if (hasImci) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappImciHeader);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRemindersHeader);
-      buf.writeln(VisitFlowStrings.whatsappImciBullet1);
-      buf.writeln(VisitFlowStrings.whatsappImciBullet2);
-      buf.writeln(VisitFlowStrings.whatsappImciBullet3);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappImciNextVisit);
-    }
-
-    if (hasTb) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappTbHeader);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRemindersHeader);
-      buf.writeln(VisitFlowStrings.whatsappTbBullet1);
-      buf.writeln(VisitFlowStrings.whatsappTbBullet2);
-      buf.writeln(VisitFlowStrings.whatsappTbBullet3);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappTbNextCheck);
-    }
-
-    if (hasEpi && epi != null) {
-      buf.writeln();
-      buf.writeln(EpiVisitRecoStrings.whatsappMessage(epi));
-    }
-
-    if (!hasAnc && !hasNcd && !hasPnc && !hasImci && !hasTb && !hasEpi) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRoutineHeader);
-      buf.writeln(VisitFlowStrings.whatsappRoutineBody);
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappRoutineNextVisit);
-    }
-
-    if (widget.referralRecommended) {
-      buf.writeln();
-      buf.writeln(VisitFlowStrings.whatsappReferralWarning);
-    }
-
-    buf.writeln();
-    buf.write(VisitFlowStrings.whatsappClosing);
-    return buf.toString().trim();
-  }
-
-  static String _programmeSummaryTitle(Programme p) => switch (p) {
-        Programme.anc => VisitFlowStrings.summaryTitleAnc,
-        Programme.pnc => VisitFlowStrings.summaryTitlePnc,
-        Programme.ncd => VisitFlowStrings.summaryTitleNcd,
-        Programme.imci => VisitFlowStrings.summaryTitleImci,
-        Programme.tb => VisitFlowStrings.summaryTitleTb,
-        Programme.epi => EpiVisitRecoStrings.visitSummaryTitle,
-        _ => VisitFlowStrings.summaryTitleDefault,
-      };
+  String _ruleBasedWhatsAppMessage() => _ruleBasedBuilder().whatsappMessage();
 
   /// Previously shown as a separate "HIGH RISK — Refer today" card.
   /// Removed: referral reasons are now surfaced in [_ReferralAlertCard] above.
@@ -2581,55 +2378,21 @@ class _Step3AiRecoState extends State<_Step3AiReco>
   /// Blends [fetched] (AI, or already rule-based if the AI call failed or
   /// was skipped) with a purely local [_ruleBasedNaba()] per Step 3 toggle,
   /// so a disabled sub-toggle substitutes local content for that specific
-  /// card even when the AI response already contains a value for it.
-  NabaResponse _effectiveNaba(NabaResponse fetched) {
-    final toggles = context.read<AiFeatureTogglesNotifier>().toggles;
-    if (toggles.step3SummaryEnabled &&
-        toggles.step3ReferralAlertEnabled &&
-        toggles.step3WhatsAppEnabled) {
-      return fetched;
-    }
-    final local = _ruleBasedNaba();
-    return NabaResponse(
-      requestId: fetched.requestId,
-      modelVersion: fetched.modelVersion,
-      generatedAt: fetched.generatedAt,
-      rationale: fetched.rationale,
-      visitSummary:
-          toggles.step3SummaryEnabled ? fetched.visitSummary : local.visitSummary,
-      clinicalFindings: toggles.step3SummaryEnabled
-          ? fetched.clinicalFindings
-          : local.clinicalFindings,
-      nextActions:
-          toggles.step3SummaryEnabled ? fetched.nextActions : local.nextActions,
-      dangerSigns:
-          toggles.step3ReferralAlertEnabled ? fetched.dangerSigns : local.dangerSigns,
-      followUp: toggles.step3SummaryEnabled ? fetched.followUp : local.followUp,
-      counselling:
-          toggles.step3SummaryEnabled ? fetched.counselling : local.counselling,
-      familyCounselling: toggles.step3SummaryEnabled
-          ? fetched.familyCounselling
-          : local.familyCounselling,
-      medicationAdvice: toggles.step3SummaryEnabled
-          ? fetched.medicationAdvice
-          : local.medicationAdvice,
-      whatsappSummary: toggles.step3WhatsAppEnabled
-          ? fetched.whatsappSummary
-          : local.whatsappSummary,
-      doctorHandover:
-          toggles.step3SummaryEnabled ? fetched.doctorHandover : local.doctorHandover,
-      referralRecommendation: toggles.step3ReferralAlertEnabled
-          ? fetched.referralRecommendation
-          : local.referralRecommendation,
-      contextTruncated: fetched.contextTruncated,
-    );
-  }
+  /// card even when the AI response already contains a value for it. The
+  /// offline guideline plan is kept as is (see [effectiveNaba]).
+  NabaResponse _effectiveNaba(NabaResponse fetched) => effectiveNaba(
+        fetched,
+        context.read<AiFeatureTogglesNotifier>().toggles,
+        _ruleBasedNaba,
+      );
 
   Future<void> _onAccepted(NabaResponse naba) async {
-    debugPrint('[_Step3AiRecoState] _onAccepted naba=${naba}');
+    debugPrint('[_Step3AiRecoState] _onAccepted naba=$naba');
     if (_accepted) return;
     setState(() => _accepted = true);
     if (!mounted) return;
+    // GA: Step 3 Done is the tap, before the slow saves below (LEAP-152).
+    GaVisit.of(widget.visitId)?.complete(referred: _isUiReferred);
 
     unawaited(_recordSummaryCompleted(naba));
 
@@ -2996,8 +2759,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
       .map((a) => a.assessmentType)
       .toList(growable: false);
 
-  bool _isNabaOffline(NabaResponse naba) =>
-      naba.modelVersion == 'rule-based-fallback';
+  bool _isNabaOffline(NabaResponse naba) => naba.isOffline;
 
   /// Offline / missing NABA reason → Step 2 [PwRiskFactors] labels.
   String _mobilePwRiskBody() => widget.pwRiskFactors
@@ -3019,6 +2781,19 @@ class _Step3AiRecoState extends State<_Step3AiReco>
 
   bool _showPwSummaryFor(NabaResponse naba) =>
       _isPwVisit && _pwSummaryBody(naba).isNotEmpty;
+
+  /// GA (LEAP-152) `referral_facility_changed`: which programme's picker and
+  /// whether the SK kept the app's pre-selection. The facility is never sent.
+  void _gaFacilityChanged({
+    required Programme programme,
+    required bool isDefault,
+  }) {
+    Analytics.event(AnalyticsEvent.referralFacilityChanged, {
+      AnalyticsParam.visitId: GaVisit.currentId,
+      AnalyticsParam.programme: programme.name,
+      AnalyticsParam.isDefault: isDefault,
+    });
+  }
 
   Programme _rmnchReferralProgramme() {
     if (widget.confirmedProgrammes.contains(Programme.anc)) {
@@ -3079,7 +2854,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     final clinical = widget.referredReasons.isNotEmpty
         ? widget.referredReasons.join('\n')
         : null;
-    final isOffline = naba.modelVersion == 'rule-based-fallback';
+    final isOffline = naba.isOffline;
     if (isOffline) {
       return clinical ??
           naba.referralRecommendation?.reason ??
@@ -3153,22 +2928,43 @@ class _Step3AiRecoState extends State<_Step3AiReco>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-          // ── Offline fallback notice — naba.modelVersion tags whether this
-          // ── is a real AI response or the local rule-based substitute used
-          // ── when the AI call couldn't be reached (see _fetchNaba).
-          if (naba.modelVersion == 'rule-based-fallback') ...[
-            const _OfflineFallbackBanner(),
+          // ── Offline notice — naba.modelVersion tags whether this is a real
+          // ── AI response or a plan built on the device when the AI service
+          // ── couldn't be used: the guideline plan, or the basic template.
+          if (naba.isOffline) ...[
+            _OfflineFallbackBanner(suffix: offlineBannerSuffix(naba)),
             const SizedBox(height: 12),
           ],
           // ── Household member strip ──────────────────────────────────
           if (_householdMembers != null && _householdMembers!.length > 1) ...[
             _HouseholdMemberStrip(
               members: _householdMembers!,
-              onTapMember: (patientId) =>
-                  context.push('/patients/$patientId'),
+              onTapMember: (patientId) {
+                // GA (LEAP-152): another household member opened from Step 3.
+                final members = _householdMembers!;
+                final i = members.indexWhere((m) => m.patientId == patientId);
+                Analytics.event(AnalyticsEvent.patientTapped, {
+                  AnalyticsParam.visitId: GaVisit.currentId,
+                  AnalyticsParam.source: AnalyticsValue.visitStep3,
+                  AnalyticsParam.position: i < 0 ? null : i + 1,
+                  AnalyticsParam.programme:
+                      i < 0 ? null : members[i].primaryProgramme.name,
+                });
+                context.push('/patients/$patientId');
+              },
             ),
             const SizedBox(height: 12),
           ],
+
+          // ── Guideline pictures (NABA `visuals`) — up to 3, captioned;
+          // ── tap opens the picture full-size. Takes no space when none load.
+          GuidelineVisualStrip(
+            visuals: GuidelineVisualSelector.select(
+              naba,
+              bangla: AppLocale.isBangla,
+              seed: widget.visitId,
+            ),
+          ),
 
           // ── 3. AI Counselling Guide (WhatsApp preview) ──────────────
           if (naba.whatsappSummary != null) ...[
@@ -3213,8 +3009,17 @@ class _Step3AiRecoState extends State<_Step3AiReco>
                 disambiguate: disambiguateReferralLabels,
               ),
               selectedId: rmnchFacilityId,
-              onChanged: (id) =>
-                  setState(() => _selectedRmnchFacilityId = id),
+              onChanged: (id) {
+                if (id == rmnchFacilityId) return; // same choice re-picked
+                _gaFacilityChanged(
+                  programme: _rmnchReferralProgramme(),
+                  isDefault: id ==
+                      RmnchReferralFacility.initialSelection(
+                        preferredId: widget.referralFacility,
+                      ),
+                );
+                setState(() => _selectedRmnchFacilityId = id);
+              },
             ),
             const SizedBox(height: 16),
           ],
@@ -3228,7 +3033,16 @@ class _Step3AiRecoState extends State<_Step3AiReco>
               ),
               facilities: ncdSites,
               selectedFhirId: ncdSiteId,
-              onChanged: (id) => setState(() => _selectedNcdSiteId = id),
+              onChanged: (id) {
+                if (id == ncdSiteId) return; // same choice re-picked
+                final def = ncdSites.where((f) => f.isDefault).firstOrNull ??
+                    ncdSites.firstOrNull;
+                _gaFacilityChanged(
+                  programme: Programme.ncd,
+                  isDefault: id == def?.fhirId,
+                );
+                setState(() => _selectedNcdSiteId = id);
+              },
             ),
             const SizedBox(height: 16),
           ],
@@ -3251,7 +3065,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
             patientGender: widget.patientGender,
             patientDob: widget.patientDob,
             visitNumber: widget.visitNumber,
-            gestationalWeeks: widget.gestationalWeeks,
+            gestationalWeeks: _nabaGestationalWeeks(),
             clinicalContextSummary: _clinicalContextSummary,
             whatsappMessage: naba.whatsappSummary,
             confirmedSymptoms: widget.confirmedSymptoms,
@@ -3512,11 +3326,15 @@ class _RmnchReferralFacilityPicker extends StatelessWidget {
   }
 }
 
-/// Shown atop Step 3 when `_fetchNaba()` couldn't reach the AI service and
-/// silently substituted the local rule-based recommendation — makes that
-/// substitution visible instead of letting it pass as a full AI response.
+/// Shown atop Step 3 when the plan was built on the device instead of coming
+/// from the AI service: the offline guideline plan (with its pack version as
+/// [suffix]) or the basic template. Makes that visible instead of letting it
+/// pass as a full AI response.
 class _OfflineFallbackBanner extends StatelessWidget {
-  const _OfflineFallbackBanner();
+  const _OfflineFallbackBanner({this.suffix});
+
+  /// Appended to the banner text (the offline plan's pack version).
+  final String? suffix;
 
   static const _amberBg = Color(0xFFFFFBEB);
   static const _amberBorder = Color(0xFFFDE68A);
@@ -3538,7 +3356,7 @@ class _OfflineFallbackBanner extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              ComposerStrings.offlineFallbackBannerText,
+              '${ComposerStrings.offlineFallbackBannerText}${suffix ?? ''}',
               style: const TextStyle(
                 fontSize: 13,
                 color: _amberText,
@@ -3653,7 +3471,7 @@ class _ReferralAlertCard extends StatelessWidget {
                     color: accent,
                   ),
                 ),
-                if (subtitle != null && subtitle.isNotEmpty) ...[
+                if (subtitle.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
@@ -3782,8 +3600,17 @@ class _AiCounsellingCardState extends State<_AiCounsellingCard> {
     TelemetryService? telemetry,
     String channel, {
     required bool launched,
-  }) =>
-      recordShareTap(
+  }) {
+    // GA (LEAP-152) — channel and whether the app opened; never the text.
+    Analytics.event(AnalyticsEvent.messageShared, {
+      AnalyticsParam.visitId: GaVisit.currentId,
+      AnalyticsParam.source: AnalyticsValue.visitStep3,
+      AnalyticsParam.channel: channel == TelemetryShareChannel.sms
+          ? AnalyticsValue.sms
+          : AnalyticsValue.whatsapp,
+      AnalyticsParam.launched: launched,
+    });
+    recordShareTap(
         telemetry,
         channel: channel,
         surface: TelemetryShareSurface.visitFlow,
@@ -3791,9 +3618,14 @@ class _AiCounsellingCardState extends State<_AiCounsellingCard> {
         launched: launched,
         visitUuid: widget.visitUuid,
       );
+  }
 
   Future<void> _onVote(String vote) async {
     if (_savingVote) return;
+    Analytics.event(AnalyticsEvent.helpfulVote, {
+      AnalyticsParam.visitId: GaVisit.currentId,
+      AnalyticsParam.vote: vote,
+    });
     setState(() {
       _vote = vote;
       _savingVote = true;
@@ -4380,6 +4212,18 @@ class _FollowUpDateRowState extends State<_FollowUpDateRow> {
       lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
     );
     if (picked != null && mounted) {
+      // GA (LEAP-152): how far out, and how much the SK moved it — no dates.
+      final today = DateTime.now();
+      final day0 = DateTime(today.year, today.month, today.day);
+      final pickedDay = DateTime(picked.year, picked.month, picked.day);
+      final prevDay = DateTime(_date.year, _date.month, _date.day);
+      if (pickedDay != prevDay) {
+        Analytics.event(AnalyticsEvent.followUpDateChanged, {
+          AnalyticsParam.visitId: GaVisit.currentId,
+          AnalyticsParam.daysAhead: pickedDay.difference(day0).inDays,
+          AnalyticsParam.daysChanged: pickedDay.difference(prevDay).inDays,
+        });
+      }
       setState(() => _date = picked);
       widget.onDateChanged?.call(picked);
     }
@@ -4661,6 +4505,10 @@ class _TeleconsultButtonState extends State<_TeleconsultButton> {
   /// accepted `version`/`lng` are forwarded so `TeleconsultScreen` can attach
   /// them to the resulting Call Logs row once booking succeeds.
   Future<void> _onTap(BuildContext context) async {
+    Analytics.event(AnalyticsEvent.callDoctorTapped, {
+      AnalyticsParam.visitId: GaVisit.currentId,
+      AnalyticsParam.source: AnalyticsValue.visitStep3,
+    });
     final result = await context.push<TeleconsultConsentDecision>(
       '/teleconsult/consent',
       extra: {
@@ -4670,6 +4518,12 @@ class _TeleconsultButtonState extends State<_TeleconsultButton> {
         if (widget.patientDob != null) 'patientDob': widget.patientDob,
       },
     );
+    Analytics.event(AnalyticsEvent.teleconsultConsent, {
+      AnalyticsParam.visitId: GaVisit.currentId,
+      AnalyticsParam.result: result == null
+          ? AnalyticsValue.cancelled
+          : (result.agreed ? AnalyticsValue.agreed : AnalyticsValue.declined),
+    });
     if (result?.agreed != true || !context.mounted) return;
     context.push(
       '/teleconsult',

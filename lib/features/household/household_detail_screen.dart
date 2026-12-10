@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../../app/theme.dart';
 import '../../core/auth/user_hierarchy_service.dart';
 import '../../core/debug/console_log.dart';
+import '../../core/analytics/analytics.dart';
+import '../../core/analytics/analytics_events.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/db/app_database.dart';
 import '../../core/db/assessment_dao.dart';
@@ -316,6 +318,24 @@ class HouseholdDetailScreen extends StatefulWidget {
 }
 
 class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
+  /// Time since the screen opened — every `⏱ [HouseholdDetail]` log carries
+  /// it, so a slow open shows which step the time went to.
+  final Stopwatch _openWatch = Stopwatch()..start();
+
+  void _logTiming(String step, [int? stepMs]) {
+    debugPrint('⏱ [HouseholdDetail] $step'
+        '${stepMs != null ? ' ${stepMs}ms' : ''} (t=${_openWatch.elapsedMilliseconds}ms)');
+  }
+
+  Future<T> _timed<T>(String step, Future<T> future) async {
+    final watch = Stopwatch()..start();
+    try {
+      return await future;
+    } finally {
+      _logTiming(step, watch.elapsedMilliseconds);
+    }
+  }
+
   late HouseholdDetailData _household;
   bool _loadingMembers = false;
   String? _loadError;
@@ -390,6 +410,9 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
     // is only a first-paint placeholder: it is built once per list instance,
     // so a member added after that query (or by a sync) would otherwise stay
     // invisible here for as long as that instance survives.
+    _logTiming('initState members=${widget.household.members.length}');
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _logTiming('first frame'));
     if (_household.id != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -414,7 +437,7 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
     if (!mounted) return;
     try {
       final missionRepo = context.read<MissionDashboardRepository>();
-      final queue = await missionRepo.loadQueue();
+      final queue = await _timed('queue (mission loadQueue)', missionRepo.loadQueue());
       if (!mounted) return;
       // Upcoming-tier members (due >7 days out, or no due date) get no
       // status badge — they still appear in the roster, just untagged.
@@ -547,14 +570,17 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
           LocalAssessmentDao(context.read<AppDatabase>());
       final hierarchy = context.read<UserHierarchyService>();
       final repo = context.read<DashboardRepository>();
-      await hierarchy.prefetch();
+      await _timed('hierarchy prefetch', hierarchy.prefetch());
 
       // `householdId` is the local household PK for every in-app entry point,
       // but the Patient Context strip can hand us a server id — resolve both.
-      var localMembers = await memberDao.getByHouseholdId(householdId);
+      var localMembers = await _timed(
+          'members by household id', memberDao.getByHouseholdId(householdId));
       if (localMembers.isEmpty) {
-        localMembers = await memberDao.getByHouseholdFhirId(householdId);
+        localMembers = await _timed('members by household fhir id',
+            memberDao.getByHouseholdFhirId(householdId));
       }
+      _logTiming('local members=${localMembers.length}');
 
       if (localMembers.isEmpty && preserveExistingOnEmpty) {
         if (!mounted) return;
@@ -602,6 +628,7 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
           );
           _loadingMembers = false;
         });
+        _logTiming('members shown (local)');
         return;
       }
 
@@ -609,7 +636,8 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
       // enrichment as the local-cache path — otherwise a household with no
       // local cache yet (first sync) would silently show an unbadged,
       // service-history-less roster with no indication anything is missing.
-      final householdData = await repo.getHouseholdById(householdId);
+      final householdData = await _timed(
+          'API getHouseholdById', repo.getHouseholdById(householdId));
 
       if (householdData != null && mounted) {
         final updated = HouseholdDetailData.fromJson(householdData);
@@ -704,16 +732,21 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
         .whereType<String>()
         .toList();
 
-    final results = await Future.wait([
-      assessmentDao.forMany(lookupKeys),
-      patientDao.lastVisitAtForPatients(tableKeys),
-      programmesDao.programmesForMany(tableKeys),
-      assessmentDao.visitCountsByPatients(lookupKeys, ancVisitKinds),
-      assessmentDao.visitCountsByPatients(lookupKeys, pncVisitKinds),
-      localAssessmentDao.visitCountsByPatients(lookupKeys, ancVisitKinds),
-      localAssessmentDao.visitCountsByPatients(lookupKeys, pncLocalVisitKinds),
-      localAssessmentDao.latestLocalServiceForMany(lookupKeys),
-    ]);
+    final results = await _timed('enrich total', Future.wait([
+      _timed('enrich assessments', assessmentDao.forMany(lookupKeys)),
+      _timed('enrich lastVisit', patientDao.lastVisitAtForPatients(tableKeys)),
+      _timed('enrich programmes', programmesDao.programmesForMany(tableKeys)),
+      _timed('enrich ancSynced',
+          assessmentDao.visitCountsByPatients(lookupKeys, ancVisitKinds)),
+      _timed('enrich pncSynced',
+          assessmentDao.visitCountsByPatients(lookupKeys, pncVisitKinds)),
+      _timed('enrich ancLocal',
+          localAssessmentDao.visitCountsByPatients(lookupKeys, ancVisitKinds)),
+      _timed('enrich pncLocal', localAssessmentDao.visitCountsByPatients(
+          lookupKeys, pncLocalVisitKinds)),
+      _timed('enrich localService',
+          localAssessmentDao.latestLocalServiceForMany(lookupKeys)),
+    ]));
     final assessments = results[0] as Map<String, List<AssessmentRow>>;
     final lastVisits = results[1] as Map<String, int>;
     final programmesByPatient = results[2] as Map<String, Set<Programme>>;
@@ -812,6 +845,12 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
     final active = localMembers.where((m) => m.isActive).toList();
     if (!mounted) return;
     final saved = await showMemberDeceasedDialog(context, activeMembers: active);
+    // GA (LEAP-152): outcome only — never which member or the reason.
+    Analytics.event(AnalyticsEvent.memberDeceased, {
+      AnalyticsParam.result:
+          saved == true ? AnalyticsValue.saved : AnalyticsValue.cancelled,
+      AnalyticsParam.members: active.length,
+    });
     if (saved == true && mounted) {
       await _fetchMembers();
       await _loadQueueItems();
@@ -822,8 +861,13 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
   Future<void> _addMember() async {
     final localId = _household.id ?? '';
     if (localId.isEmpty) return;
+    Analytics.event(AnalyticsEvent.addMemberTapped, {
+      AnalyticsParam.source: AnalyticsValue.householdDetail,
+      AnalyticsParam.members: _household.members.length,
+    });
 
-    final result = await showNidScannerForMember(context);
+    final result = await showNidScannerForMember(context,
+        source: AnalyticsValue.householdDetail);
     if (!mounted || result == null) return;
 
     HouseholdMemberData? head;
@@ -853,7 +897,7 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
       headName: head?.name ?? '',
       headPhoneNumber: head?.phoneNumber?.trim() ?? '',
       scanResult: result,
-    );
+    )..['gaSource'] = AnalyticsValue.householdDetail;
     if (!mounted) return;
     await context.push('/household/enrollment/link-member', extra: extra);
     // The new member is written to the local DB before the push returns, so a
@@ -1150,6 +1194,10 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
   /// compat but GoRouter drops `extra` when redirecting, losing referenceId.
   void _navigateToPatientDetails(BuildContext context, HouseholdMemberData member) {
     debugPrint('[_HouseholdDetailScreenState] _navigateToPatientDetails patientId=${member.patientId} memberId=${member.id} name=${member.name}');
+    Analytics.event(AnalyticsEvent.patientTapped, {
+      AnalyticsParam.source: AnalyticsValue.householdDetail,
+      AnalyticsParam.isHead: member.isHead,
+    });
     final navId = (member.patientId != null && member.patientId!.isNotEmpty)
         ? member.patientId!
         : member.id;
