@@ -50,3 +50,28 @@ Future<CardScanFailure> refineScanFailure(
   final quality = await EpiCardScanner.assessCaptureQuality(image);
   return quality.isBlurry ? CardScanFailure.blurry : failure;
 }
+
+/// GA `failure_reason` for a failed card scan (`card_scan_result`). Fixed
+/// codes only, never the server's text or anything read off the card.
+extension CardScanFailureAnalytics on CardScanFailure {
+  String get analyticsValue => switch (this) {
+        CardScanFailure.blurry => 'blurry',
+        CardScanFailure.cardNotIdentified => 'card_not_identified',
+        CardScanFailure.wrongCard => 'wrong_card',
+        CardScanFailure.visitDataMissing => 'visit_data_missing',
+        CardScanFailure.unreadable => 'unreadable',
+        CardScanFailure.visitNotResolved => 'visit_not_resolved',
+        CardScanFailure.offline => 'offline',
+        CardScanFailure.serviceUnavailable => 'service_unavailable',
+      };
+}
+
+/// GA `failure_reason` for an EPI scan that read nothing, shared by
+/// `epi_scan_attempt` and `card_scan_result` so both events use one list of
+/// codes. Null for a successful read; a failed read with no recorded cause
+/// counts as `unreadable`.
+String? epiScanFailureReason({
+  required bool success,
+  CardScanFailure? failure,
+}) =>
+    success ? null : (failure ?? CardScanFailure.unreadable).analyticsValue;
