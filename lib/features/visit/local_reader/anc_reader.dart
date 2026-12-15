@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:onnxruntime/onnxruntime.dart';
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 import 'package:tflite_flutter/tflite_flutter.dart' as tfl;
@@ -14,6 +15,7 @@ import 'homography_sanity.dart';
 import 'normalization.dart';
 import 'pack_store.dart';
 import 'plausibility.dart';
+import 'reader_probe.dart';
 
 /// ANC card: align the photo to the blank template by SIFT feature matching (port of anc_pipeline.py's align
 /// stage), cut every field x visit-column cell with grid.json, and read each cell with the ANC CRNN (crnn.onnx)
@@ -344,11 +346,28 @@ class AncReader {
     return picks.first;
   }
 
-  /// One reader per installed pack id (newest version of each).
+  /// One reader per installed pack id (newest version of each). A reader that fails [isUntrained] is dropped, so it can never return blank
+  /// answers for every cell; when that leaves nothing to read with, [PackUntrainedException] says why.
   static Future<List<AncReader>> loadAll() async {
     final scan = await PackStore.scan();
-    return [for (final p in scan.packs.values) AncReader.fromPack(p)];
+    final readers = <AncReader>[];
+    PackUntrainedException? untrained;
+    for (final p in scan.packs.values) {
+      final r = AncReader.fromPack(p);
+      if (r.isUntrained) {
+        untrained ??= PackUntrainedException(p.name, p.version);
+        debugPrint('LOCALREAD ${untrained.message}');
+        r.close();
+      } else {
+        readers.add(r);
+      }
+    }
+    if (readers.isEmpty && untrained != null) throw untrained;
+    return readers;
   }
+
+  /// Does this reader give a real answer? A blank white cell is run through it: a trained reader is sure it is blank, an untrained one is not sure of anything.
+  bool get isUntrained => looksUntrained(_scores(Uint8List(AncAligner.modelH * AncAligner.modelW)..fillRange(0, AncAligner.modelH * AncAligner.modelW, 255)), classes.length);
 
   /// Review flag for a read, from this pack's field rules.
   CellCheck check(String field, String text, double confidence) => pack.check(field, text, confidence);

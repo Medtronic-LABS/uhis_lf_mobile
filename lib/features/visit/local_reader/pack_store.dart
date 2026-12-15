@@ -43,9 +43,10 @@ class PackStore {
   }
 
   /// Installs a pack the user brought (picked from a file, shared, downloaded). It must pass the same verification as a bundled pack; one that
-  /// fails is never installed. An id and version that is already installed is refused, never overwritten. [into] is for tests.
+  /// fails is never installed, nor is one whose own held-out results show it cannot read ([PackTooWeakException]). An id and version that is already installed is refused, never overwritten. [into] is for tests.
   static Future<PackImport> importBytes(Uint8List bytes, {Directory? into}) async {
     final pack = CardPack.fromBytes(bytes); // throws PackException: a damaged or tampered pack stops here
+    if (!pack.canRead) throw PackTooWeakException(pack.name, pack.version, pack.heldOutExact!); // its own test results say it cannot read
     final dir = into ?? await directory();
     if (!await dir.exists()) await dir.create(recursive: true);
     for (final e in await dir.list().toList()) {
@@ -71,5 +72,8 @@ class PackImport {
   final CardPack pack;
   final String file;
   const PackImport(this.pack, this.file);
+
+  /// The pack records no held-out results, so nothing says how well it reads: the person is told to check its readings.
+  bool get untested => pack.untested;
 }
 
