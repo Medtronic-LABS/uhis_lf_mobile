@@ -266,6 +266,26 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Referral result computed during the most-recent [submit] call.
   /// Read by [visit_form_screen] after submit to propagate to the Step-3 card.
   bool get lastIsReferred => _lastIsReferred;
+
+  /// True when the last [submit] had an LMP under the 6-week threshold, so
+  /// no PW registration or ANC visit was saved — the caller must not enrol
+  /// the woman in `pw` / `anc` either.
+  bool get lastPregnancyTooEarly => _lastPregnancyTooEarly;
+  bool _lastPregnancyTooEarly = false;
+
+  /// An LMP under 6 weeks is "too early to assess": Android shows the notice
+  /// and saves nothing (AssessmentPregnantWomenRegistrationFragment
+  /// .onFormSubmit → updateSummaryNoOtherDetails), so neither the PW
+  /// registration nor an ANC visit may reach the server — the server would
+  /// count it as a pregnancy registration.
+  @visibleForTesting
+  static List<ProgrammePayload> withoutTooEarlyPregnancy(
+    List<ProgrammePayload> payloads,
+  ) =>
+      payloads
+          .where((p) => p.assessmentType != 'PWPROFILE' &&
+              p.assessmentType != 'ANC')
+          .toList();
   List<String> get lastReferredReasons => _lastReferredReasons;
   String? get lastReferralFacility => _lastReferralFacility;
 
@@ -2519,12 +2539,16 @@ class UnifiedFormNotifier extends ChangeNotifier {
         _activeFormTypes.toSet(),
         risingBpTrend: risingBpTrend,
       );
-      if (payloads.any((p) => p.assessmentType == 'ANC') &&
-          FieldVisibilityRules.isPregnancyTooEarly(_data)) {
-        debugPrint(
-          '[SubmitBlocked] ANC dropped — LMP is under the 6-week threshold',
-        );
-        payloads = payloads.where((p) => p.assessmentType != 'ANC').toList();
+      _lastPregnancyTooEarly = FieldVisibilityRules.isPregnancyTooEarly(_data);
+      if (_lastPregnancyTooEarly) {
+        final before = payloads.length;
+        payloads = withoutTooEarlyPregnancy(payloads);
+        if (payloads.length != before) {
+          debugPrint(
+            '[SubmitBlocked] PW/ANC dropped — LMP is under the 6-week '
+            'threshold',
+          );
+        }
       }
       if (payloads.isEmpty) {
         debugPrint(
@@ -2543,6 +2567,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
       );
 
       final savedIds = <String>[];
+      // The referral belongs to the first referred assessment, never PW.
+      ({String id, String type})? firstReferable;
       final pwPayload = payloads
           .where((p) => p.assessmentType == 'PWPROFILE')
           .firstOrNull;
@@ -2654,8 +2680,14 @@ class UnifiedFormNotifier extends ChangeNotifier {
           encounterId: _encounterId,
           latitude: skLocation.latitude,
           longitude: skLocation.longitude,
-          isReferred: isReferred,
-          referredReasons: referredReasons.isEmpty ? null : referredReasons,
+          // PW registration is never a referral on Android (its form has
+          // no referral outcome) — another programme's referral on the same
+          // visit must not turn it into one.
+          isReferred: payload.assessmentType == 'PWPROFILE' ? false : isReferred,
+          referredReasons:
+              payload.assessmentType == 'PWPROFILE' || referredReasons.isEmpty
+              ? null
+              : referredReasons,
           customStatus: payload.assessmentType == 'PWPROFILE'
               ? pwStatus
               : (payload.assessmentType == 'PREGNANCY_OUTCOME' ||
@@ -2686,6 +2718,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
           },
         );
         savedIds.add(id);
+        if (payload.assessmentType != 'PWPROFILE') {
+          firstReferable ??= (id: id, type: payload.assessmentType);
+        }
       }
 
       // Childhood: stamp/clear patients.next_due_at from the age-band
@@ -2735,13 +2770,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
       // CCE: bridge referred assessments into the local referrals table so
       // the dashboard bell / drawer see the case without waiting for sync.
-      if (isReferred && savedIds.isNotEmpty) {
+      if (isReferred && firstReferable != null) {
         await _ensureLocalReferral(
-          assessmentId: savedIds.first,
+          assessmentId: firstReferable.id,
           reasons: referredReasons,
-          assessmentType: payloads.isNotEmpty
-              ? payloads.first.assessmentType
-              : null,
+          assessmentType: firstReferable.type,
         );
       }
       // Report telemetry last: every clinical write above has succeeded by

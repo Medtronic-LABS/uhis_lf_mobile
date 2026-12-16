@@ -248,7 +248,7 @@
             "id": "livingChildren"
           },
           {
-            "isMandatory": false,
+            "isMandatory": true,
             "id": "ageOfLastChild"
           }
         ]

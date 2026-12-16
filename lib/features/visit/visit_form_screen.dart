@@ -431,6 +431,11 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
               .map(Programme.fromString)
               .where((p) => p != Programme.unknown)
               .toSet();
+          // LMP under 6 weeks saved no PW / ANC — enrolling would hide the
+          // pregnancy section on the next visit and block registration.
+          if (formNotifier.lastPregnancyTooEarly) {
+            newProgs.removeAll({Programme.pw, Programme.anc});
+          }
           // Enrolment must live under patients.id (member PK), not the route
           // server id — otherwise the next visit cannot see it.
           final local =
