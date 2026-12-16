@@ -381,7 +381,18 @@ class UserHierarchyService extends ChangeNotifier {
     if (_settled || _source != _Source.none) return;
     final session = _session;
     final cache = await _readOwnCache();
-    if (cache != null) _publish(session, cache, _Source.disk);
+    if (cache != null) _publishDisk(session, cache);
+  }
+
+  /// Publish a disk copy; a copy that fails to parse counts as no copy
+  /// (callers are save paths and the load fallback, which must not throw).
+  bool _publishDisk(int session, Map<String, dynamic> cache) {
+    try {
+      return _publish(session, cache, _Source.disk);
+    } on Object catch (e) {
+      debugPrint('[UserHierarchyService] disk copy unusable: $e');
+      return false;
+    }
   }
 
   /// The only writer of the hierarchy lists. Applies [entity] only if it was
@@ -395,16 +406,35 @@ class UserHierarchyService extends ChangeNotifier {
     return true;
   }
 
-  /// The disk copy, or null when there is none or it belongs to another
-  /// user. A copy saved before it carried an owner is accepted: until this
-  /// build every sign-out deleted it, so it can only be the current user's.
+  /// The one reader of the disk copy, used by every path. Returns it only
+  /// when it belongs to the signed-in user and holds at least one list;
+  /// otherwise (none, another user's, untagged, empty, or unreadable) null.
+  /// An untagged copy is nobody's: it may predate owner tags or have been
+  /// saved without a user id, so it is never shown — the next network load
+  /// replaces it with a tagged one.
   Future<Map<String, dynamic>?> _readOwnCache() async {
-    final cache = await _auth.loadUserHierarchyCache();
-    if (cache == null) return null;
-    final owner = cache[_ownerKey];
-    if (owner == null) return cache;
-    final me = await _auth.userId();
-    return (me != null && '$owner' == '$me') ? cache : null;
+    try {
+      final cache = await _auth.loadUserHierarchyCache();
+      if (cache == null) return null;
+      final owner = cache[_ownerKey];
+      final me = await _auth.userId();
+      if (owner == null || me == null || '$owner' != '$me') return null;
+      bool hasItems(String key) {
+        final v = cache[key];
+        return v is List && v.isNotEmpty;
+      }
+
+      if (!hasItems('ssWorkers') &&
+          !hasItems('villages') &&
+          !hasItems('subVillages')) {
+        return null;
+      }
+      return cache;
+    } on Object catch (e) {
+      // Secure-storage / keystore failure or a damaged copy: no cache.
+      debugPrint('[UserHierarchyService] disk copy unreadable: $e');
+      return null;
+    }
   }
 
   Future<void> prefetch({bool forceRefresh = false}) async {
@@ -424,7 +454,9 @@ class UserHierarchyService extends ChangeNotifier {
     final fetch = _lastFetch.then(
         (_) => _doFetch(session, cancel, forceRefresh: forceRefresh));
     _inflightFetch = fetch;
-    _lastFetch = fetch;
+    // The chain only orders loads; it must never carry a failure forward,
+    // or one bad load would block every later one until a restart.
+    _lastFetch = fetch.then<void>((_) {}, onError: (Object _) {});
     notifyListeners();
     try {
       await fetch;
@@ -480,9 +512,9 @@ class UserHierarchyService extends ChangeNotifier {
       }
 
       if (!_publish(session, entity, _Source.network)) return;
-      await _persistSideEffectsFromNetwork(entity);
+      await _persistSideEffectsFromNetwork(session, entity);
       if (session != _session) return;
-      await _persistHierarchyCache();
+      await _persistHierarchyCache(session);
       if (session != _session) return;
       _settled = true;
       _flagsFetched = true;
@@ -569,7 +601,15 @@ class UserHierarchyService extends ChangeNotifier {
   }
 
   /// Network-only side effects that must run after a live user-data parse.
-  Future<void> _persistSideEffectsFromNetwork(Map<String, dynamic> entity) async {
+  /// Save the side data from a network load (upazila, area, linked
+  /// villages, SS ids, SS links, FHIR ids, facilities). The session is
+  /// checked before every write, so a sign-out part-way through stops it
+  /// and one user's values are never saved next to another's.
+  Future<void> _persistSideEffectsFromNetwork(
+    int session,
+    Map<String, dynamic> entity,
+  ) async {
+    bool signedOut() => session != _session;
     String? upazilaName;
     final chiefsRaw = entity['chiefdoms'];
     debugPrint('[UserHierarchyService] chiefdoms raw: $chiefsRaw');
@@ -581,10 +621,12 @@ class UserHierarchyService extends ChangeNotifier {
       }
     }
     debugPrint('[UserHierarchyService] upazila → $upazilaName');
+    if (signedOut()) return;
     await _auth.saveUpazila(upazilaName);
     // GA (LEAP-152) union_area: the SK's unions are the user-data `villages`.
     final unionArea =
         Analytics.unionAreaLabel((_villages ?? const []).map((v) => v.name));
+    if (signedOut()) return;
     await _auth.saveArea(unionArea);
     Analytics.setLocation(upazila: upazilaName, unionArea: unionArea);
 
@@ -617,6 +659,7 @@ class UserHierarchyService extends ChangeNotifier {
         'ssSubIds=${ssSubIds.length} topSubIds=${topSubIds.length} '
         'villageIds=${villageOnlyIds.length} → using ${linkedIds.length}');
     if (linkedIds.isNotEmpty) {
+      if (signedOut()) return;
       await _auth.saveLinkedVillageIds(linkedIds);
     }
 
@@ -627,6 +670,7 @@ class UserHierarchyService extends ChangeNotifier {
         .whereType<int>()
         .toList();
     if (ssIds.isNotEmpty) {
+      if (signedOut()) return;
       await _auth.saveSsWorkerIds(ssIds);
     }
     debugPrint(
@@ -634,6 +678,7 @@ class UserHierarchyService extends ChangeNotifier {
 
     if (_ssLinkedVillages != null && _ssWorkers != null) {
       try {
+        if (signedOut()) return;
         await _ssLinkedVillages!.replaceFromSsWorkers(_ssWorkers!);
       } on Object catch (e) {
         debugPrint('[UserHierarchyService] SS linked villages persist failed: $e');
@@ -644,11 +689,13 @@ class UserHierarchyService extends ChangeNotifier {
     // read them from AuthRepository without a second user-data call (P1).
     final userFhirId = _skProfile?.fhirId;
     if (userFhirId != null && userFhirId.isNotEmpty) {
+      if (signedOut()) return;
       await _auth.saveUserFhirId(userFhirId);
       debugPrint('[UserHierarchyService] Saved userFhirId: $userFhirId');
     }
     final orgFhirId = _defaultFacility?.fhirId;
     if (orgFhirId != null && orgFhirId.isNotEmpty) {
+      if (signedOut()) return;
       await _auth.saveOrganizationFhirId(orgFhirId);
       debugPrint('[UserHierarchyService] Saved orgFhirId: $orgFhirId');
     }
@@ -658,6 +705,7 @@ class UserHierarchyService extends ChangeNotifier {
     final facilitiesDao = _healthFacilities;
     if (facilitiesDao != null) {
       try {
+        if (signedOut()) return;
         final n = await facilitiesDao.replaceFromUserDataEntity(entity);
         debugPrint(
           '[UserHierarchyService] Saved $n health facilities for referral spinner',
@@ -668,7 +716,12 @@ class UserHierarchyService extends ChangeNotifier {
     }
   }
 
-  Future<void> _persistHierarchyCache() async {
+  /// Save the lists as this user's disk copy. The owner is read first and
+  /// the session checked after, so a sign-out during that read can never
+  /// save one user's lists tagged as the next user's. No user id, no copy.
+  Future<void> _persistHierarchyCache(int session) async {
+    final owner = await _auth.userId();
+    if (owner == null || session != _session) return;
     final cache = <String, dynamic>{
       'ssWorkers': _ssWorkers!.map((s) => s.toJson()).toList(),
       'villages': _villages!.map((v) => v.toJson()).toList(),
@@ -677,7 +730,7 @@ class UserHierarchyService extends ChangeNotifier {
       if (_skProfile != null) 'skProfile': _skProfile!.toJson(),
       if (_defaultFacility != null)
         'defaultFacility': _defaultFacility!.toJson(),
-      _ownerKey: await _auth.userId(),
+      _ownerKey: owner,
     };
     await _auth.saveUserHierarchyCache(cache);
   }
@@ -687,16 +740,7 @@ class UserHierarchyService extends ChangeNotifier {
   Future<bool> _hydrateFromDisk(int session) async {
     final cache = await _readOwnCache();
     if (cache == null) return false;
-
-    final ssRaw = cache['ssWorkers'];
-    final villagesRaw = cache['villages'];
-    final svRaw = cache['subVillages'];
-    final hasSs = ssRaw is List && ssRaw.isNotEmpty;
-    final hasVillages = villagesRaw is List && villagesRaw.isNotEmpty;
-    final hasSubVillages = svRaw is List && svRaw.isNotEmpty;
-    if (!hasSs && !hasVillages && !hasSubVillages) return false;
-
-    if (!_publish(session, cache, _Source.disk)) {
+    if (!_publishDisk(session, cache)) {
       return session == _session && _source != _Source.none;
     }
     // Re-fetch server-side feature flags on every app start (not just fresh

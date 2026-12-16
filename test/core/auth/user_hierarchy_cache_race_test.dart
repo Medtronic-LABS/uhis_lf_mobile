@@ -19,6 +19,75 @@ void main() {
         ],
       };
 
+  /// Tag a disk copy as SK 7's (the fake's signed-in user).
+  Map<String, dynamic> mine(Map<String, dynamic> cache) =>
+      {...cache, '_ownerUserId': 7};
+
+  test('a failed disk read during a failed load does not block later loads',
+      () async {
+    // Review round 5 #1: the loads are chained; one failure must not stick.
+    final auth = _FakeAuth()
+      ..saveGate.complete()
+      ..failDiskRead = true;
+    final api = await ApiClient.create();
+    final adapter = _JsonAdapter({'entity': entity('FRESH')}, status: 500);
+    api.dio.httpClientAdapter = adapter;
+    final hierarchy = UserHierarchyService(api, auth);
+
+    await hierarchy.prefetch(); // network fails, disk read throws
+    expect(hierarchy.villages, isNull);
+
+    adapter.status = 200;
+    await hierarchy.prefetch().timeout(const Duration(seconds: 5));
+    expect(hierarchy.villages?.single.name, 'FRESH');
+  });
+
+  test('an untagged or empty disk copy is never used', () async {
+    // Round 5 #2 and #5: untagged copies are nobody's; an empty one is none.
+    final untagged = _FakeAuth()..saveGate.complete();
+    final h1 = UserHierarchyService(await ApiClient.create(), untagged);
+    untagged.diskRead.complete(entity('SOMEONE'));
+    await h1.loadCachedOnly();
+    expect(h1.villages, isNull);
+
+    final empty = _FakeAuth()..saveGate.complete();
+    final h2 = UserHierarchyService(await ApiClient.create(), empty);
+    empty.diskRead.complete(mine({'villages': <Object>[]}));
+    await h2.loadCachedOnly();
+    expect(h2.villages, isNull);
+  });
+
+  test('no user id: the lists are not saved as an untagged copy', () async {
+    final auth = _FakeAuth(currentUser: null)..saveGate.complete();
+    final api = await ApiClient.create();
+    api.dio.httpClientAdapter = _JsonAdapter({'entity': entity('FRESH')});
+    final hierarchy = UserHierarchyService(api, auth);
+
+    await hierarchy.prefetch();
+    expect(hierarchy.villages?.single.name, 'FRESH');
+    expect(auth.saved, isEmpty);
+  });
+
+  test('a sign-out part-way through saving side data stops the rest',
+      () async {
+    // Round 5 #3: SK A's area must not be saved after SK A signed out.
+    final auth = _FakeAuth()
+      ..saveGate.complete()
+      ..upazilaGate = Completer<void>();
+    final api = await ApiClient.create();
+    api.dio.httpClientAdapter = _JsonAdapter({'entity': entity('SK A')});
+    final hierarchy = UserHierarchyService(api, auth);
+
+    final load = hierarchy.prefetch();
+    await auth.upazilaStarted.future;
+    hierarchy.invalidate();
+    auth.upazilaGate!.complete();
+    await load;
+
+    expect(auth.areaSaves, 0);
+    expect(auth.saved, isEmpty);
+  });
+
   test('a disk read that lands while the network load is saving is dropped',
       () async {
     final auth = _FakeAuth();
@@ -33,7 +102,7 @@ void main() {
     expect(hierarchy.villages?.single.name, 'FRESH');
 
     final cached = hierarchy.loadCachedOnly();
-    auth.diskRead.complete(entity('STALE'));
+    auth.diskRead.complete(mine(entity('STALE')));
     await cached;
     expect(hierarchy.villages?.single.name, 'FRESH');
 
@@ -117,7 +186,7 @@ void main() {
 
     final cached = hierarchy.loadCachedOnly();
     hierarchy.invalidate();
-    auth.diskRead.complete(entity('PREVIOUS USER'));
+    auth.diskRead.complete(mine(entity('PREVIOUS USER')));
     await cached;
     expect(hierarchy.villages, isNull);
   });
@@ -127,7 +196,7 @@ void main() {
     final hierarchy = UserHierarchyService(await ApiClient.create(), auth);
 
     final cached = hierarchy.loadCachedOnly();
-    auth.diskRead.complete(entity('CACHED'));
+    auth.diskRead.complete(mine(entity('CACHED')));
     await cached;
     expect(hierarchy.villages?.single.name, 'CACHED');
 
@@ -140,6 +209,10 @@ class _FakeAuth implements AuthRepository {
   _FakeAuth({this.currentUser = 7});
 
   int? currentUser;
+  bool failDiskRead = false;
+  Completer<void>? upazilaGate;
+  final upazilaStarted = Completer<void>();
+  int areaSaves = 0;
   final diskRead = Completer<Map<String, dynamic>?>();
   final saveStarted = Completer<void>();
   final saveGate = Completer<void>();
@@ -149,6 +222,7 @@ class _FakeAuth implements AuthRepository {
   @override
   Future<Map<String, dynamic>?> loadUserHierarchyCache() {
     diskReads++;
+    if (failDiskRead) return Future.error(StateError('keystore failure'));
     return diskRead.future;
   }
 
@@ -164,9 +238,12 @@ class _FakeAuth implements AuthRepository {
   @override
   Future<void> clearUserHierarchyCache() async {}
   @override
-  Future<void> saveArea(String? label) async {}
+  Future<void> saveArea(String? label) async => areaSaves++;
   @override
-  Future<void> saveUpazila(String? name) async {}
+  Future<void> saveUpazila(String? name) async {
+    if (!upazilaStarted.isCompleted) upazilaStarted.complete();
+    await upazilaGate?.future;
+  }
   @override
   Future<void> saveUserFhirId(String? fhirId) async {}
   @override
@@ -182,9 +259,10 @@ class _FakeAuth implements AuthRepository {
 }
 
 class _JsonAdapter implements HttpClientAdapter {
-  _JsonAdapter(this.body, {this.gate});
+  _JsonAdapter(this.body, {this.gate, this.status = 200});
 
   Object body;
+  int status;
 
   /// When set, `static-data/user-data` waits for it (cancellable).
   Completer<void>? gate;
@@ -212,7 +290,7 @@ class _JsonAdapter implements HttpClientAdapter {
   ResponseBody _respond() =>
       ResponseBody.fromString(
         jsonEncode(body),
-        200,
+        status,
         headers: {
           Headers.contentTypeHeader: [Headers.jsonContentType],
         },

@@ -291,6 +291,11 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   _MatchFields? _beforeMatch;
   _MatchFields? _fromMatch;
 
+  /// What the last NID scan filled in, so a scan of another card can clear
+  /// it first: a field the new card can't read must end up empty, not keep
+  /// the previous card's value.
+  _MatchFields? _fromScan;
+
   /// AppBar context for standalone link-member (batch flow reads controller).
   String _headerHouseholdLabel = '';
   String _headerPhoneRaw = '';
@@ -651,12 +656,21 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           _nidScanned = true;
           _idType = 'National ID';
           // A new card replaces any earlier match, including what it filled
-          // in that this scan doesn't overwrite (e.g. the phone number).
+          // in that this scan doesn't overwrite (e.g. the phone number) ...
           _undoMatch();
+          // ... and what the previous card's scan filled in, unless the user
+          // has edited it since.
+          final previous = _fromScan;
+          if (previous != null) {
+            if (_nameCtrl.text == previous.name) _nameCtrl.clear();
+            if (_dob == previous.dob) _clearDateOfBirth();
+            if (_gender == previous.gender) _gender = null;
+          }
           if (data.nidNumber != null) _brnCtrl.text = data.nidNumber!;
           if (data.name != null) _nameCtrl.text = data.name!;
           _applyDateOfBirth(EnrollmentDob.parse(data.dateOfBirth));
           _gender = _matchGender(data.gender?.label) ?? _gender;
+          _fromScan = _currentMatchFields();
         });
         final nid = data.nidNumber;
         if (nid != null) await _lookupExisting(nid);
@@ -726,6 +740,24 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
   }
 
+  /// Empty the date of birth and age, then apply the age rules for "no date
+  /// of birth" (as [_applyDateOfBirth] does for a date), so no answer the
+  /// form now hides is kept.
+  void _clearDateOfBirth() {
+    _dob = null;
+    _dobCtrl.clear();
+    _ageCtrl.clear();
+    _ageInYears = 0;
+    _ageUnit = '';
+    _ageSummary = null;
+    if (!EnrollmentDob.needsMaritalStatus(_dob, ageYears: _ageInYears)) {
+      _maritalStatus = null;
+    }
+    if (!EnrollmentDob.needsGuardian(_dob, ageYears: _ageInYears)) {
+      _guardianId = null;
+    }
+  }
+
   /// Undo what a lookup match filled in (see [_undoMatch]) and rebuild.
   void _dropMatch() => setState(_undoMatch);
 
@@ -746,12 +778,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     if (_gender == filled.gender) _gender = before.gender;
     if (_dob == filled.dob && before.dob != filled.dob) {
       if (before.dob == null) {
-        _dob = null;
-        _dobCtrl.clear();
-        _ageCtrl.clear();
-        _ageInYears = 0;
-        _ageUnit = '';
-        _ageSummary = null;
+        _clearDateOfBirth();
       } else {
         _applyDateOfBirth(before.dob);
       }
