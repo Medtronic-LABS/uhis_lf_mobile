@@ -7553,6 +7553,18 @@ abstract final class AncLmpScanStrings {
             "The LMP and EDD on the card don't match — check them and enter the LMP manually.",
           ),
       };
+
+  /// Tells the SK why an LMP that *was* filled in from the card may be wrong.
+  static String forWarning(ScannedLmpWarning warning) => switch (warning) {
+        ScannedLmpWarning.outOfRange => getTranslatedString(
+            'AncLmpScan.outOfRangeWarning',
+            "The LMP filled in from the card is not within the last 42 weeks — check it against the card.",
+          ),
+        ScannedLmpWarning.eddMismatch => getTranslatedString(
+            'AncLmpScan.eddMismatchWarning',
+            "The LMP filled in from the card doesn't match the card's EDD — check both against the card.",
+          ),
+      };
 }
 
 abstract final class NcdScanStrings {

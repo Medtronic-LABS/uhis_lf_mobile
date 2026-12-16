@@ -407,6 +407,16 @@ class AppConfig {
     defaultValue: true,
   );
 
+  /// ANC card scan: whether a scanned LMP that fails the plausibility checks
+  /// (not 42–294 days before today, or not ~280 days before the card's EDD)
+  /// is rejected. Off by default: the LMP is filled in and the SK is warned
+  /// to check it against the card. Turn the rejection back on with
+  /// `--dart-define=ANC_SCAN_REJECT_IMPLAUSIBLE_LMP=true`.
+  static const bool ancScanRejectImplausibleLmp = bool.fromEnvironment(
+    'ANC_SCAN_REJECT_IMPLAUSIBLE_LMP',
+    defaultValue: false,
+  );
+
   // ── Shukhee teleconsult ────────────────────────────────────────────────
 
   /// Path segment nginx routes to `frappe-uhis-next`'s `shukhee_integration`

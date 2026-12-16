@@ -75,7 +75,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
     ReferralRepository? referralRepo,
     TelemetryService? telemetryService,
     ValueAuditDao? valueAuditDao,
-  }) : _encounterId = encounterId,
+    bool rejectImplausibleScannedLmp = AppConfig.ancScanRejectImplausibleLmp,
+  }) : _rejectImplausibleScannedLmp = rejectImplausibleScannedLmp,
+       _encounterId = encounterId,
        _patientId = patientId,
        _activeFormTypes = activeFormTypes,
        _draftDao = draftDao,
@@ -152,6 +154,16 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Why the last [applyScannedAncVisit] left the PW Profile LMP unfilled, or
   /// null when it was applied, not applicable or SK-entered.
   ScannedLmpSkip? get lastScanLmpSkip => _lastScanLmpSkip;
+
+  List<ScannedLmpWarning> _lastScanLmpWarnings = const [];
+
+  /// The checks the LMP filled in by the last [applyScannedAncVisit] failed;
+  /// empty when it passed them or was not filled in.
+  List<ScannedLmpWarning> get lastScanLmpWarnings => _lastScanLmpWarnings;
+
+  /// Whether a scanned LMP that fails its checks is rejected rather than
+  /// filled in with a warning ([AppConfig.ancScanRejectImplausibleLmp]).
+  final bool _rejectImplausibleScannedLmp;
 
   /// Estimated delivery date (LMP + 280 days).
   DateTime? get eddDate => _eddDate;
@@ -2224,17 +2236,21 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
   /// Applies the card header's LMP to the PW Profile's `lmp` field — only
   /// when PW Profile is part of this visit (a new woman registered with
-  /// PW + ANC together), the SK hasn't set it, and the date is plausible:
+  /// PW + ANC together) and the SK hasn't set it. The date is then checked:
   /// at least [FieldVisibilityRules.lmpThresholdDays] old (a real ANC card
-  /// cannot carry a more recent LMP, and [_applyPwProfileLmpChange] would
-  /// treat it as "too early" and clear the SK's pregnancy details), at most
+  /// cannot carry a more recent LMP, and [_applyPwProfileLmpChange] treats
+  /// it as "too early" and clears the SK's pregnancy details), at most
   /// [FieldVisibilityRules.lmpMinDaysBefore] old, and, when the card also
-  /// prints an EDD, consistent with it (see [_lmpAgreesWithEdd]). Goes
-  /// through [_applyPwProfileLmpChange] so EDD, gestational age and ANC
-  /// visibility update exactly as if the SK had picked the date. Returns
-  /// whether the field was applied.
+  /// prints an EDD, consistent with it (see [_lmpAgreesWithEdd]). A failed
+  /// check rejects the LMP ([lastScanLmpSkip]) only while
+  /// [_rejectImplausibleScannedLmp] is on; otherwise the LMP is applied and
+  /// each failed check is reported in [lastScanLmpWarnings]. Goes through
+  /// [_applyPwProfileLmpChange] so EDD, gestational age and ANC visibility
+  /// update exactly as if the SK had picked the date. Returns whether the
+  /// field was applied.
   bool _applyScannedLmp(DateTime? lmp, DateTime? edd) {
     _lastScanLmpSkip = null;
+    _lastScanLmpWarnings = const [];
     if (!_activeFormTypes.contains('pwProfile')) return false;
     if (lmp == null) {
       if (!_isSkOwned('lmp')) _lastScanLmpSkip = ScannedLmpSkip.notRead;
@@ -2248,16 +2264,30 @@ class UnifiedFormNotifier extends ChangeNotifier {
       return false;
     }
     final days = CalendarDay.daysBetween(lmp, DateTime.now());
-    if (days < FieldVisibilityRules.lmpThresholdDays ||
-        days > FieldVisibilityRules.lmpMinDaysBefore) {
-      debugPrint('[AncScan] SKIPPED [lmp] $lmp outside plausible window');
-      _lastScanLmpSkip = ScannedLmpSkip.outOfRange;
+    final outOfRange =
+        days < FieldVisibilityRules.lmpThresholdDays ||
+        days > FieldVisibilityRules.lmpMinDaysBefore;
+    final eddMismatch = !_lmpAgreesWithEdd(lmp, edd);
+    if (_rejectImplausibleScannedLmp && (outOfRange || eddMismatch)) {
+      _lastScanLmpSkip = outOfRange
+          ? ScannedLmpSkip.outOfRange
+          : ScannedLmpSkip.eddMismatch;
+      debugPrint(
+        outOfRange
+            ? '[AncScan] SKIPPED [lmp] $lmp outside plausible window'
+            : '[AncScan] SKIPPED [lmp] $lmp disagrees with card EDD',
+      );
       return false;
     }
-    if (!_lmpAgreesWithEdd(lmp, edd)) {
-      debugPrint('[AncScan] SKIPPED [lmp] $lmp disagrees with card EDD');
-      _lastScanLmpSkip = ScannedLmpSkip.eddMismatch;
-      return false;
+    _lastScanLmpWarnings = [
+      if (outOfRange) ScannedLmpWarning.outOfRange,
+      if (eddMismatch) ScannedLmpWarning.eddMismatch,
+    ];
+    if (outOfRange) {
+      debugPrint('[AncScan] WARNING [lmp] $lmp outside plausible window');
+    }
+    if (eddMismatch) {
+      debugPrint('[AncScan] WARNING [lmp] $lmp disagrees with card EDD');
     }
     final iso = DateTime(
       lmp.year,

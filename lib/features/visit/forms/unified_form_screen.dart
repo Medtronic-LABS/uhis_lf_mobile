@@ -1897,11 +1897,13 @@ class _AncScanFab extends StatelessWidget {
     final filledMessage = result.flagged && result.flagReason != null
         ? '$applied field(s) filled from card · ${Step2AsrStrings.scanFilledBadge} — double-check against the card'
         : '$applied field(s) filled from card';
+    final lmpMessages = [
+      if (lmpSkip != null) AncLmpScanStrings.forSkip(lmpSkip),
+      ...notifier.lastScanLmpWarnings.map(AncLmpScanStrings.forWarning),
+    ];
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(lmpSkip == null
-            ? filledMessage
-            : '$filledMessage\n${AncLmpScanStrings.forSkip(lmpSkip)}'),
+        content: Text([filledMessage, ...lmpMessages].join('\n')),
       ),
     );
   }
