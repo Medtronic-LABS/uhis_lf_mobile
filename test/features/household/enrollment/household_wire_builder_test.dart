@@ -1,0 +1,396 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:uhis_next/core/db/app_database.dart';
+import 'package:uhis_next/core/db/household_dao.dart';
+import 'package:uhis_next/core/db/member_dao.dart';
+import 'package:uhis_next/features/household/enrollment/enrollment_option_ids.dart';
+import 'package:uhis_next/features/household/enrollment/household_wire_builder.dart';
+import 'package:uhis_next/features/visit/forms/form_config.dart';
+
+/// Household / member create payload — single source of truth.
+///
+/// Expected values come from the UHIS QA fixture `01_household_member`
+/// (SK_API_Payloads.md), i.e. what Spice sends for the same registration.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  sqfliteFfiInit();
+  databaseFactory = databaseFactoryFfi;
+
+  late Database raw;
+  late HouseholdDao households;
+  late MemberDao members;
+  late EnrollmentOptionIds ids;
+  late HouseholdWireBuilder builder;
+
+  const provenance = {
+    'modifiedDate': '2026-12-15T06:51:36.56Z',
+    'organizationId': '63',
+    'spiceUserId': 5,
+    'userId': '64',
+  };
+
+  setUpAll(() async {
+    final config = await FormConfig.load(rootBundle);
+    ids = EnrollmentOptionIds(config.fields);
+    builder = HouseholdWireBuilder(ids);
+  });
+
+  setUp(() async {
+    raw = await databaseFactory.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: AppDatabase.schemaVersion,
+        onCreate: AppDatabase.createSchema,
+        singleInstance: false,
+      ),
+    );
+    final db = AppDatabase.forTesting(raw);
+    households = HouseholdDao(db);
+    members = MemberDao(db);
+  });
+
+  tearDown(() => raw.close());
+
+  /// Saves fixture 01 the way EnrollmentController._persistLocally does:
+  /// screen labels in, option ids stored.
+  Future<({String hhId, List<String> memberIds})> saveFixture01() async {
+    final hhId = await households.insertLocal(
+      HouseholdEntity(
+        id: '0',
+        householdNo: 'HH2679',
+        name: 'SpiceFamilykwbV',
+        village: 'WARD NO. 01',
+        villageId: '5',
+        subVillageId: '53',
+        subVillageName: 'MADHYA SOHAGPUR',
+        memberCount: 2,
+        householdType: ids.householdType('BRAC VO'),
+        householdHeadOccupation: ids.occupation('Garments worker'),
+        disabilityPersonsCount: 0,
+        shasthyaShebikaId: '1',
+        latitude: 12.9767567,
+        longitude: 77.6776262,
+        createdAt: 1797317496568,
+        updatedAt: 1797317496568,
+        syncStatus: 'NotSynced',
+      ),
+    );
+    await households.setReferenceId(hhId);
+
+    Future<String> saveMember({
+      required String name,
+      required String dob,
+      required String idType,
+      String? nationalId,
+      required bool head,
+    }) async {
+      final id = await members.insertLocal(
+        HouseholdMemberEntity(
+          id: '0',
+          householdId: hhId,
+          householdReferenceId: hhId,
+          name: name,
+          gender: ids.gender('Male'),
+          dob: dob,
+          phone: '01700000000',
+          phoneNumberCategory: ids.phoneNumberCategory('Personal (Self)'),
+          nationalId: nationalId,
+          idType: ids.idType(idType),
+          villageId: '5',
+          villageName: 'WARD NO. 01',
+          subVillageId: '53',
+          subVillageName: 'MADHYA SOHAGPUR',
+          shasthyaShebikaId: '1',
+          maritalStatus: ids.maritalStatus('Single'),
+          disability: ids.disability('No'),
+          isHouseholdHead: head,
+          isActive: true,
+          latitude: 12.9767567,
+          longitude: 77.6776262,
+          createdAt: 1797317496568,
+          updatedAt: 1797317496568,
+          syncStatus: 'NotSynced',
+        ),
+      );
+      await members.setReferenceId(id);
+      return id;
+    }
+
+    final head = await saveMember(
+      name: 'SpiceFamilyMemberPePI',
+      dob: '2001-01-01',
+      idType: 'National ID',
+      nationalId: '12446565646867668',
+      head: true,
+    );
+    final child = await saveMember(
+      name: 'SpiceFamilyMemberIwCn',
+      dob: '2019-06-15',
+      idType: 'Not Available',
+      head: false,
+    );
+    return (hhId: hhId, memberIds: [head, child]);
+  }
+
+  test('household matches UHIS fixture 01', () async {
+    final saved = await saveFixture01();
+    final hh = await builder.householdFromRows(
+      householdDao: households,
+      memberDao: members,
+      hhLocalId: saved.hhId,
+      memberLocalIds: saved.memberIds,
+      provenance: provenance,
+      skUserId: 5,
+    );
+
+    expect(hh['householdNo'], 'HH2679'); // String, not a number
+    expect(hh['householdType'], 'BRACVO');
+    expect(hh['householdHeadOccupation'], 'Garments worker');
+    expect(hh['shasthyaShebikaId'], 1); // SS worker, not the SK user
+    expect(hh['villageId'], 5);
+    expect(hh['subVillageId'], 53);
+    expect(hh['village'], 'WARD NO. 01');
+    expect(hh['noOfPeople'], 2);
+    expect(hh['disabilityPersonsCount'], 0);
+    expect(hh.containsKey('subVillage'), isFalse);
+
+    final memberMaps = hh['householdMembers'] as List;
+    final head = memberMaps[0] as Map<String, dynamic>;
+    expect(head['dateOfBirth'], '2001-01-01T00:00:00+00:00');
+    expect(head['gender'], 'male');
+    expect(head['idType'], 'nid');
+    expect(head['nationalId'], '12446565646867668');
+    expect(head['maritalStatus'], 'single');
+    expect(head['disability'], 'absent');
+    expect(head['phoneNumberCategory'], 'personal');
+    expect(head['shasthyaShebikaId'], 1);
+    expect(head['subVillage'], 'MADHYA SOHAGPUR');
+    expect(head['subVillageId'], 53);
+    expect(head['isHouseholdHead'], isTrue);
+    expect(head['isChild'], isFalse);
+    expect(head['householdReferenceId'], saved.hhId);
+    expect(head.containsKey('householdId'), isFalse);
+
+    final child = memberMaps[1] as Map<String, dynamic>;
+    expect(child['idType'], 'na');
+    // Spice's Gson drops null fields, so an empty NID is absent.
+    expect(child.containsKey('nationalId'), isFalse);
+    expect(child.containsKey('isPregnant'), isFalse);
+    expect(child.containsKey('patientId'), isFalse);
+    expect(child['isChild'], isTrue);
+  });
+
+  test(
+    'first push and Offline Sync retry build the identical household',
+    () async {
+      final saved = await saveFixture01();
+
+      // Online: EnrollmentRepository.buildEnrollmentPayload.
+      final online = await builder.householdFromRows(
+        householdDao: households,
+        memberDao: members,
+        hhLocalId: saved.hhId,
+        memberLocalIds: saved.memberIds,
+        provenance: provenance,
+        skUserId: 5,
+      );
+
+      // Offline: OfflinePushService.pushAll queries.
+      final pending = await households.getUnsynced(includeFailed: true);
+      final nested = await members.getUnsyncedForHousehold(
+        pending.single.id,
+        excludeIds: const [],
+        includeFailed: true,
+      );
+      final offline = builder.householdWithMembers(
+        pending.single,
+        nested,
+        provenance: provenance,
+        skUserId: 5,
+      );
+
+      expect(offline, online);
+    },
+  );
+
+  test('pre-v62 rows still send option ids, not screen labels', () async {
+    final legacy = HouseholdMemberEntity(
+      id: '7',
+      referenceId: '7',
+      name: 'Rahima',
+      gender: 'Female',
+      dob: '1995-03-02',
+      phoneNumberCategory: 'Head of Household',
+      maritalStatus: 'Married',
+      idType: 'National ID',
+      disability: 'no',
+      villageId: '5',
+      isActive: true,
+    );
+    final wire = builder.member(
+      legacy,
+      provenance: provenance,
+      nestedUnderHousehold: false,
+    );
+    expect(wire['gender'], 'female');
+    expect(wire['phoneNumberCategory'], 'household_head');
+    expect(wire['maritalStatus'], 'married');
+    expect(wire['idType'], 'nid');
+    expect(wire['disability'], 'absent');
+  });
+
+  test('pregnancy-outcome baby omits identity / marital / disability', () {
+    final baby = HouseholdMemberEntity(
+      id: '9',
+      referenceId: '9',
+      name: 'Baby of Rahima',
+      gender: 'female',
+      dob: '2026-12-01T00:00:00+00:00',
+      motherReferenceId: '7',
+      villageId: '5',
+      isActive: true,
+    );
+    final wire = builder.member(
+      baby,
+      provenance: null,
+      nestedUnderHousehold: false,
+    );
+    expect(wire['idType'], '');
+    expect(wire['isChild'], isTrue);
+    expect(wire.containsKey('maritalStatus'), isFalse);
+    expect(wire.containsKey('disability'), isFalse);
+    expect(wire['motherReferenceId'], '7');
+    expect(wire.containsKey('guardianId'), isFalse);
+    expect(wire.containsKey('provenance'), isFalse);
+  });
+
+  test('legacy household with village == sub-village sends village only', () {
+    final hh = HouseholdEntity(
+      id: '3',
+      referenceId: '3',
+      householdNo: 'HH3',
+      villageId: '5',
+      subVillageId: '5',
+    );
+    final wire = builder.household(
+      hh,
+      members: const [],
+      provenance: provenance,
+    );
+    expect(wire['villageId'], 5);
+    expect(wire.containsKey('subVillageId'), isFalse);
+  });
+
+  test('existing member re-send carries patientId + version (UHIS 09)', () {
+    final mother = HouseholdMemberEntity(
+      id: '7',
+      referenceId: '7',
+      fhirId: '3301',
+      patientId: '3302',
+      version: '1',
+      name: 'Rahima',
+      gender: 'female',
+      dob: '1998-01-01T00:00:00+00:00',
+      villageId: '5',
+      isActive: true,
+      isPregnant: true,
+    );
+    final wire = builder.member(
+      mother,
+      provenance: null,
+      nestedUnderHousehold: false,
+    );
+    expect(wire['id'], '3301');
+    expect(wire['patientId'], '3302');
+    expect(wire['version'], '1');
+    // Spice's HouseHoldMember has no isPregnant; pregnancy travels in the
+    // assessment, not the member.
+    expect(wire.containsKey('isPregnant'), isFalse);
+  });
+
+  test('pulled household + FO-registered member keep server identity and '
+      'original registrar after a DB round trip', () async {
+    // Shape of a fetch-synced-data row: registered by an FO (user 77), now
+    // edited and re-pushed by SK user 5.
+    final hhId = await households.insertOrUpdateFromBE(
+      HouseholdEntity.fromApiJson({
+        'id': '9001',
+        'referenceId': 'hh-9001',
+        'householdNo': 'HH9',
+        'villageId': 5,
+        'version': '3',
+        'lastUpdated': '2026-11-01T10:00:00Z',
+        'createdBySpiceUserId': 77,
+      }),
+    );
+    final memberId = await members.insertOrUpdateFromBE(
+      HouseholdMemberEntity.fromApiJson({
+        'id': '9101',
+        'referenceId': 'm-9101',
+        'householdId': '9001',
+        'name': 'Ayesha',
+        'gender': 'female',
+        'dateOfBirth': '1995-03-01',
+        'villageId': 5,
+        'version': '2',
+        'lastUpdated': '2026-11-01T10:00:00Z',
+        'createdBySpiceUserId': 77,
+        'createdByRoleName': 'FIELD_OFFICER',
+        'shasthyaKormiId': 41,
+      }),
+    );
+
+    final hhRow = (await households.getById(hhId))!;
+    final memberRow = (await members.getById(memberId))!;
+    final wire = builder.householdWithMembers(
+      hhRow,
+      [memberRow],
+      provenance: provenance,
+      skUserId: 5,
+    );
+
+    expect(wire['id'], '9001');
+    expect(wire['version'], '3');
+    expect(wire['lastUpdated'], '2026-11-01T10:00:00Z');
+    expect(wire['createdBySpiceUserId'], 77);
+
+    final m = (wire['householdMembers'] as List).single as Map;
+    expect(m['id'], '9101');
+    expect(m['version'], '2');
+    expect(m['lastUpdated'], '2026-11-01T10:00:00Z');
+    expect(m['createdBySpiceUserId'], 77);
+    expect(m['createdByRoleName'], 'FIELD_OFFICER');
+    expect(m['shasthyaKormiId'], 41);
+  });
+
+  test('new household on this device: SK is the registrar, no server id', () {
+    final wire = builder.householdWithMembers(
+      HouseholdEntity(
+        id: '4',
+        referenceId: '4',
+        householdNo: 'HH4',
+        villageId: '5',
+      ),
+      [
+        HouseholdMemberEntity(
+          id: '8',
+          referenceId: '8',
+          name: 'Rina',
+          gender: 'female',
+          villageId: '5',
+          isActive: true,
+        ),
+      ],
+      provenance: provenance,
+      skUserId: 5,
+    );
+    expect(wire.containsKey('id'), isFalse);
+    expect(wire.containsKey('version'), isFalse);
+    expect(wire['createdBySpiceUserId'], 5);
+    final m = (wire['householdMembers'] as List).single as Map;
+    expect(m['createdBySpiceUserId'], 5);
+    expect(m['createdByRoleName'], HouseholdWireBuilder.skRole);
+    expect(m['shasthyaKormiId'], 5);
+  });
+}

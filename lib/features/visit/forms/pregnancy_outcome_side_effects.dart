@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/db/member_dao.dart';
 import '../../../core/db/patient_dao.dart';
 import '../../../core/models/patient.dart';
+import '../../household/enrollment/household_wire_builder.dart';
 import 'canonical_visit_data.dart';
 
 /// Post-submit side effects for pregnancy outcome — mirrors Android
@@ -112,34 +113,9 @@ class PregnancyOutcomeSideEffects {
       );
       await _members.setReferenceId(localId);
 
-      final persisted = HouseholdMemberEntity(
-        id: localId,
-        referenceId: localId,
-        householdId: localHouseholdId,
-        householdFhirId: mother.householdFhirId,
-        householdReferenceId:
-            mother.householdReferenceId ?? localHouseholdId,
-        name: babyName,
-        gender: sex,
-        dob: dobWire,
-        patientId: null,
-        villageId: mother.villageId,
-        villageName: mother.villageName,
-        subVillageId: mother.subVillageId,
-        subVillageName: mother.subVillageName,
-        shasthyaShebikaId: mother.shasthyaShebikaId,
-        isActive: true,
-        isHouseholdHead: false,
-        motherReferenceId: mother.referenceId ?? mother.id,
-        motherPatientId: mother.patientId ?? motherPatientId,
-        guardianId: mother.referenceId ?? mother.id,
-        guardianFhirId: mother.fhirId ?? mother.id,
-        latitude: mother.latitude,
-        longitude: mother.longitude,
-        createdAt: nowMs,
-        updatedAt: nowMs,
-        syncStatus: 'NotSynced',
-      );
+      // Read the row back rather than rebuilding it, so the wire carries
+      // what SQLite stored — including the trigger-assigned txnId.
+      final persisted = (await _members.getById(localId))!;
 
       // Bridge into patients so worklist / household UI can see the baby.
       final patient = Patient(
@@ -241,71 +217,25 @@ class PregnancyOutcomeSideEffects {
     required Map<String, dynamic>? provenance,
     required int nowMs,
   }) {
-    return toHouseholdMemberWire(
-      entity: entity,
-      provenance: provenance,
-      villageIdFallback: mother.villageId,
-      subVillageIdFallback: mother.subVillageId,
-      villageNameFallback: mother.villageName,
-      subVillageNameFallback: mother.subVillageName,
-      nowMs: nowMs,
-    );
+    // Baby rows copy village / sub-village / SS worker from the mother when
+    // persisted above, so the row alone is enough for the shared builder.
+    return toHouseholdMemberWire(entity: entity, provenance: provenance);
   }
 
   /// Wire DTO for offline-sync/create `householdMembers[]` (Spice shape).
+  ///
+  /// Delegates to [HouseholdWireBuilder] so babies, and any other pending
+  /// member that rides an assessment push, serialise exactly like the
+  /// enrollment and Offline Sync paths.
   static Map<String, dynamic> toHouseholdMemberWire({
     required HouseholdMemberEntity entity,
     Map<String, dynamic>? provenance,
-    String? villageIdFallback,
-    String? subVillageIdFallback,
-    String? villageNameFallback,
-    String? subVillageNameFallback,
-    int? nowMs,
+    HouseholdWireBuilder? builder,
   }) {
-    final ts = nowMs ?? entity.updatedAt ?? DateTime.now().millisecondsSinceEpoch;
-    final householdRef =
-        entity.householdReferenceId ?? entity.householdId ?? '';
-    return {
-      'referenceId': entity.referenceId ?? entity.id,
-      if (entity.householdFhirId != null && entity.householdFhirId!.isNotEmpty)
-        'householdId': entity.householdFhirId,
-      if (householdRef.isNotEmpty) 'householdReferenceId': householdRef,
-      'name': entity.name,
-      'nationalId': '',
-      'idType': '',
-      'dateOfBirth': entity.dob,
-      'gender': entity.gender,
-      'isHouseholdHead': false,
-      'isActive': entity.isActive,
-      if (entity.fhirId != null && entity.fhirId!.isNotEmpty)
-        'id': entity.fhirId,
-      if (entity.deceasedReason != null && entity.deceasedReason!.isNotEmpty)
-        'deceasedReason': entity.deceasedReason,
-      'isChild': true,
-      'maritalStatus': '',
-      'disability': '',
-      'villageId': int.tryParse(entity.villageId ?? '') ??
-          int.tryParse(villageIdFallback ?? '') ??
-          0,
-      'subVillageId': int.tryParse(entity.subVillageId ?? '') ??
-          int.tryParse(subVillageIdFallback ?? '') ??
-          0,
-      'village': entity.villageName ?? villageNameFallback ?? '',
-      'subVillage': entity.subVillageName ?? subVillageNameFallback ?? '',
-      'phoneNumber': '',
-      'phoneNumberCategory': '',
-      'shasthyaShebikaId':
-          int.tryParse(entity.shasthyaShebikaId ?? '') ?? 0,
-      'motherReferenceId': entity.motherReferenceId,
-      'guardianFhirId': entity.guardianFhirId,
-      'guardianId': entity.guardianId,
-      'latitude': entity.latitude ?? 0.0,
-      'longitude': entity.longitude ?? 0.0,
-      if (provenance != null) 'provenance': provenance,
-      'assessments': <dynamic>[],
-      'rxBuddies': <dynamic>[],
-      'createdAt': entity.createdAt ?? ts,
-      'updatedAt': ts,
-    };
+    return (builder ?? HouseholdWireBuilder.fromFormConfig()).member(
+      entity,
+      provenance: provenance,
+      nestedUnderHousehold: false,
+    );
   }
 }

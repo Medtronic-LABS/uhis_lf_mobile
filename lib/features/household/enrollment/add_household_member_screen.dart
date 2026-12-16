@@ -28,6 +28,7 @@ import 'enrollment_dob.dart';
 import 'enrollment_entry_sheet.dart';
 import 'enrollment_id_number.dart';
 import 'enrollment_mobile_number.dart';
+import 'enrollment_option_ids.dart';
 import 'enrollment_repository.dart';
 import 'nid_ocr_service.dart';
 import 'patient_lookup_repository.dart';
@@ -130,37 +131,23 @@ class AddHouseholdMemberScreen extends StatefulWidget {
 Future<void> _pushMemberInBackground({
   required EnrollmentRepository repo,
   required MemberDao memberDao,
-  required HouseholdMember member,
   required String memberLocalId,
   required String householdFhirId,
-  required String householdReferenceId,
-  required String villageId,
-  required String villageName,
-  required String? subVillageId,
-  required String? subVillageName,
   required int userId,
   required String userFhirId,
   required String organizationId,
   required String deviceId,
-  required double latitude,
-  required double longitude,
 }) async {
   try {
+    // Built from the saved row — same as an Offline Sync retry of it.
     final result = await repo.submitStandaloneMember(
-      member: member,
-      householdId: householdFhirId,
-      householdReferenceId: householdReferenceId,
-      villageName: villageName,
-      villageId: villageId,
-      subVillageId: subVillageId,
-      subVillageName: subVillageName,
+      memberDao: memberDao,
+      memberLocalId: memberLocalId,
+      householdFhirId: householdFhirId,
       userId: userId,
       userFhirId: userFhirId,
       organizationId: organizationId,
       deviceId: deviceId,
-      memberReferenceId: memberLocalId,
-      latitude: latitude,
-      longitude: longitude,
     );
     // Accepted by the server — park it so an Offline Sync started while we are
     // still polling cannot post the same member a second time.
@@ -900,6 +887,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       final canonicalVillageName =
           subVillageName.isNotEmpty ? subVillageName : villageName;
 
+      final ids = EnrollmentOptionIds.fromFormConfig();
       final memberLocalId = await memberDao.insertLocal(
         HouseholdMemberEntity(
           id: '0',
@@ -907,17 +895,20 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           householdFhirId: householdFhirId,
           householdReferenceId: localHhId,
           name: member.name,
-          gender: member.gender,
+          // Stored as field_library.json option ids — what every push sends.
+          gender: ids.gender(member.gender),
           dob: member.dateOfBirth,
           phone: member.mobileNumber,
+          phoneNumberCategory: ids.phoneNumberCategory(member.phoneNumberCategory),
           nationalId: member.idNumber,
-          idType: member.idType,
+          idType: ids.idType(member.idType),
           villageId: villageId.isEmpty ? null : villageId,
           villageName: villageName.isEmpty ? null : villageName,
           subVillageId: subVillageId.isEmpty ? null : subVillageId,
           subVillageName: subVillageName.isEmpty ? null : subVillageName,
-          maritalStatus: member.maritalStatus,
-          disability: member.disabilityStatus.toLowerCase(),
+          shasthyaShebikaId: household?.shasthyaShebikaId,
+          maritalStatus: ids.maritalStatus(member.maritalStatus),
+          disability: ids.disability(member.disabilityStatus),
           guardianId: member.guardianId,
           guardianFhirId: member.guardianFhirId,
           isHouseholdHead: false,
@@ -979,23 +970,12 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           _pushMemberInBackground(
             repo: repo,
             memberDao: memberDao,
-            member: member,
             memberLocalId: memberLocalId,
             householdFhirId: householdFhirId,
-            householdReferenceId: localHhId,
-            villageId: villageId,
-            villageName: villageName,
-            // A legacy household whose hierarchy we could not resolve has one
-            // id for both levels — send it as the village only, so
-            // spice-service never sees a sub-village that is its own parent.
-            subVillageId: subVillageId == villageId ? null : subVillageId,
-            subVillageName: subVillageId == villageId ? null : subVillageName,
             userId: userId,
             userFhirId: userFhirId,
             organizationId: orgId,
             deviceId: deviceId,
-            latitude: skLocation.latitude,
-            longitude: skLocation.longitude,
           ),
         );
       } else {

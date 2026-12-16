@@ -29,6 +29,15 @@ class HouseholdEntity {
     this.isOwnedHandWashingFacilityWithSoap = false,
     this.isOwnedATreatedBedNet = false,
     this.bedNetCount,
+    this.householdType,
+    this.householdHeadOccupation,
+    this.otherOccupation,
+    this.monthlyIncome,
+    this.monthlyIncomeRange,
+    this.disabilityPersonsCount,
+    this.shasthyaShebikaId,
+    this.createdBySpiceUserId,
+    this.txnId,
     this.version,
     this.lastUpdated,
     this.createdAt,
@@ -59,6 +68,26 @@ class HouseholdEntity {
   final bool isOwnedHandWashingFacilityWithSoap;
   final bool isOwnedATreatedBedNet;
   final int? bedNetCount;
+
+  // Spice HouseHold registration fields. Stored so every create payload —
+  // first send and Offline Sync retry alike — is built from this row
+  // (see HouseholdWireBuilder) instead of from in-memory form state.
+
+  /// Option id from field_library `household_type`: `BRACVO` / `BRACNVO`.
+  final String? householdType;
+  final String? householdHeadOccupation;
+  final String? otherOccupation;
+  final double? monthlyIncome;
+  final String? monthlyIncomeRange;
+  final int? disabilityPersonsCount;
+
+  /// Shasthya Shebika (SS) assigned to the household — not the SK user.
+  final String? shasthyaShebikaId;
+  final String? createdBySpiceUserId;
+
+  /// Offline-sync idempotency key. Owned by SQLite triggers
+  /// (AppDatabase._createTxnIdTriggers): read here, never written by [toDb].
+  final String? txnId;
   final String? version;
   final String? lastUpdated;
   final int? createdAt;
@@ -88,6 +117,14 @@ class HouseholdEntity {
       'is_owned_hand_washing_facility': isOwnedHandWashingFacilityWithSoap ? 1 : 0,
       'is_owned_a_treated_bed_net': isOwnedATreatedBedNet ? 1 : 0,
       'bed_net_count': bedNetCount,
+      'household_type': householdType,
+      'household_head_occupation': householdHeadOccupation,
+      'other_occupation': otherOccupation,
+      'monthly_income': monthlyIncome,
+      'monthly_income_range': monthlyIncomeRange,
+      'disability_persons_count': disabilityPersonsCount,
+      'shasthya_shebika_id': shasthyaShebikaId,
+      'created_by_spice_user_id': createdBySpiceUserId,
       'version': version,
       'last_updated': lastUpdated,
       'created_at': createdAt,
@@ -121,6 +158,14 @@ class HouseholdEntity {
     bool? isOwnedHandWashingFacilityWithSoap,
     bool? isOwnedATreatedBedNet,
     int? bedNetCount,
+    String? householdType,
+    String? householdHeadOccupation,
+    String? otherOccupation,
+    double? monthlyIncome,
+    String? monthlyIncomeRange,
+    int? disabilityPersonsCount,
+    String? shasthyaShebikaId,
+    String? createdBySpiceUserId,
     String? version,
     String? lastUpdated,
     int? createdAt,
@@ -152,6 +197,17 @@ class HouseholdEntity {
       isOwnedATreatedBedNet:
           isOwnedATreatedBedNet ?? this.isOwnedATreatedBedNet,
       bedNetCount: bedNetCount ?? this.bedNetCount,
+      householdType: householdType ?? this.householdType,
+      householdHeadOccupation:
+          householdHeadOccupation ?? this.householdHeadOccupation,
+      otherOccupation: otherOccupation ?? this.otherOccupation,
+      monthlyIncome: monthlyIncome ?? this.monthlyIncome,
+      monthlyIncomeRange: monthlyIncomeRange ?? this.monthlyIncomeRange,
+      disabilityPersonsCount:
+          disabilityPersonsCount ?? this.disabilityPersonsCount,
+      shasthyaShebikaId: shasthyaShebikaId ?? this.shasthyaShebikaId,
+      createdBySpiceUserId: createdBySpiceUserId ?? this.createdBySpiceUserId,
+      txnId: txnId,
       version: version ?? this.version,
       lastUpdated: lastUpdated ?? this.lastUpdated,
       createdAt: createdAt ?? this.createdAt,
@@ -184,6 +240,15 @@ class HouseholdEntity {
           (row['is_owned_hand_washing_facility'] as int?) == 1,
       isOwnedATreatedBedNet: (row['is_owned_a_treated_bed_net'] as int?) == 1,
       bedNetCount: row['bed_net_count'] as int?,
+      householdType: row['household_type'] as String?,
+      householdHeadOccupation: row['household_head_occupation'] as String?,
+      otherOccupation: row['other_occupation'] as String?,
+      monthlyIncome: (row['monthly_income'] as num?)?.toDouble(),
+      monthlyIncomeRange: row['monthly_income_range'] as String?,
+      disabilityPersonsCount: row['disability_persons_count'] as int?,
+      shasthyaShebikaId: row['shasthya_shebika_id']?.toString(),
+      createdBySpiceUserId: row['created_by_spice_user_id']?.toString(),
+      txnId: row['txn_id'] as String?,
       version: row['version'] as String?,
       lastUpdated: row['last_updated'] as String?,
       createdAt: row['created_at'] as int?,
@@ -272,6 +337,14 @@ class HouseholdEntity {
           json['isOwnedATreatedBedNet'] ??
           json['is_owned_a_treated_bed_net']),
       bedNetCount: parseInt(json['bedNetCount'] ?? json['bed_net_count']),
+      householdType: str('householdType'),
+      householdHeadOccupation: str('householdHeadOccupation'),
+      otherOccupation: str('otherOccupation'),
+      monthlyIncome: parseDouble(json['monthlyIncome']),
+      monthlyIncomeRange: str('monthlyIncomeRange'),
+      disabilityPersonsCount: parseInt(json['disabilityPersonsCount']),
+      shasthyaShebikaId: str('shasthyaShebikaId'),
+      createdBySpiceUserId: str('createdBySpiceUserId'),
       version: str('version'),
       lastUpdated: str('lastUpdated') ?? str('last_updated'),
       createdAt: createdAt,

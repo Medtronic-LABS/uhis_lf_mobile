@@ -20,7 +20,9 @@ import '../../../core/sync/sync_activity.dart';
 import 'enrollment_dob.dart';
 import 'enrollment_id_number.dart';
 import 'enrollment_mobile_number.dart';
+import 'enrollment_option_ids.dart';
 import 'enrollment_repository.dart';
+import 'household_wire_builder.dart';
 import 'models/household_enrollment_models.dart';
 
 /// Controller for managing household enrollment state across all screens.
@@ -42,15 +44,24 @@ class EnrollmentController extends ChangeNotifier {
     HouseholdDao? householdDao,
     MemberDao? memberDao,
     PatientDao? patientDao,
+    EnrollmentOptionIds? optionIds,
   })  : _auth = auth,
         _repo = (auth != null && apiClient != null)
             ? EnrollmentRepository(apiClient)
             : null,
         _householdDao = householdDao,
         _memberDao = memberDao,
-        _patientDao = patientDao;
+        _patientDao = patientDao,
+        _optionIdsOverride = optionIds;
 
   static const _uuid = Uuid();
+
+  final EnrollmentOptionIds? _optionIdsOverride;
+
+  /// Screen labels → field_library.json option ids, applied once at save so
+  /// the stored row is what every push sends.
+  late final EnrollmentOptionIds _ids =
+      _optionIdsOverride ?? EnrollmentOptionIds.fromFormConfig();
 
   final AuthRepository? _auth;
   final EnrollmentRepository? _repo;
@@ -408,19 +419,17 @@ class EnrollmentController extends ChangeNotifier {
           'InProgress',
         );
 
-        // 2) Build create payload using those local ids as referenceId.
-        final (:body, requestId: requestId) = repo.buildPayload(
-          household: _household!,
-          head: _householdHead!,
-          members: _members,
+        // 2) Build the create payload from the rows just saved — the same
+        // builder Offline Sync uses, so a retry sends an identical household.
+        final (:body, requestId: requestId) = await repo.buildEnrollmentPayload(
+          householdDao: _householdDao!,
+          memberDao: _memberDao!,
+          hhLocalId: result.hhReferenceId,
+          memberLocalIds: result.memberReferenceIds,
           userId: userId,
           userFhirId: userFhirId,
           organizationId: orgId,
           deviceId: deviceId,
-          latitude: location.latitude,
-          longitude: location.longitude,
-          hhReferenceId: result.hhReferenceId,
-          memberReferenceIds: result.memberReferenceIds,
         );
 
         // 3) Push in the background, then poll status to stamp fhir_id (Spice
@@ -536,6 +545,9 @@ class EnrollmentController extends ChangeNotifier {
     }
   }
 
+  static String? _nonEmpty(String? s) =>
+      (s == null || s.trim().isEmpty) ? null : s.trim();
+
   Future<void> _requeueForSync({
     required String hhLocalId,
     required List<String> memberLocalIds,
@@ -590,6 +602,17 @@ class EnrollmentController extends ChangeNotifier {
         subVillageId: subVillageId,
         subVillageName: subVillageName,
         memberCount: 1 + _members.length,
+        householdType: _ids.householdType(hh.householdType),
+        householdHeadOccupation: _ids.occupation(hh.occupation),
+        otherOccupation:
+            hh.otherOccupation.trim().isEmpty ? null : hh.otherOccupation.trim(),
+        monthlyIncomeRange:
+            hh.monthlyIncomeRange.isEmpty ? null : hh.monthlyIncomeRange,
+        monthlyIncome: hh.monthlyIncomeRange.isEmpty
+            ? null
+            : HouseholdWireBuilder.incomeMidpoint(hh.monthlyIncomeRange),
+        disabilityPersonsCount: hh.disabilityPersonsCount,
+        shasthyaShebikaId: _nonEmpty(hh.healthWorkerId),
         latitude: location.latitude,
         longitude: location.longitude,
         createdAt: nowMs,
@@ -619,18 +642,19 @@ class EnrollmentController extends ChangeNotifier {
           householdReferenceId: hhLocalId,
           referenceId: null,
           name: m.name,
-          gender: m.gender,
+          gender: _ids.gender(m.gender),
           dob: m.dateOfBirth,
           phone: m.mobileNumber,
-          phoneNumberCategory: m.phoneNumberCategory,
+          phoneNumberCategory: _ids.phoneNumberCategory(m.phoneNumberCategory),
           nationalId: m.idNumber,
-          idType: m.idType,
+          idType: _ids.idType(m.idType),
           villageId: parentVillageId,
           villageName: parentVillageName,
           subVillageId: subVillageId,
           subVillageName: subVillageName,
-          maritalStatus: m.maritalStatus,
-          disability: m.disabilityStatus.toLowerCase(),
+          shasthyaShebikaId: _nonEmpty(hh.healthWorkerId),
+          maritalStatus: _ids.maritalStatus(m.maritalStatus),
+          disability: _ids.disability(m.disabilityStatus),
           guardianId: resolvedGuardianId,
           guardianFhirId: m.guardianFhirId,
           isHouseholdHead: i == 0,

@@ -24,6 +24,10 @@ class HouseholdMemberEntity {
     this.subVillageId,
     this.subVillageName,
     this.shasthyaShebikaId,
+    this.createdBySpiceUserId,
+    this.txnId,
+    this.createdByRoleName,
+    this.shasthyaKormiId,
     this.isActive = true,
     this.deceasedReason,
     this.isHouseholdHead = false,
@@ -71,6 +75,13 @@ class HouseholdMemberEntity {
   final String? subVillageId;
   final String? subVillageName;
   final String? shasthyaShebikaId;
+  final String? createdBySpiceUserId;
+
+  /// Offline-sync idempotency key. Owned by SQLite triggers
+  /// (AppDatabase._createTxnIdTriggers): read here, never written by [toDb].
+  final String? txnId;
+  final String? createdByRoleName;
+  final String? shasthyaKormiId;
   final bool isActive;
   final String? deceasedReason;
   final bool isHouseholdHead;
@@ -115,6 +126,9 @@ class HouseholdMemberEntity {
       'sub_village_id': subVillageId,
       'sub_village_name': subVillageName,
       'shasthya_shebika_id': shasthyaShebikaId,
+      'created_by_spice_user_id': createdBySpiceUserId,
+      'created_by_role_name': createdByRoleName,
+      'shasthya_kormi_id': shasthyaKormiId,
       'is_active': isActive ? 1 : 0,
       'deceased_reason': deceasedReason,
       'is_household_head': isHouseholdHead ? 1 : 0,
@@ -164,6 +178,9 @@ class HouseholdMemberEntity {
     String? subVillageId,
     String? subVillageName,
     String? shasthyaShebikaId,
+    String? createdBySpiceUserId,
+    String? createdByRoleName,
+    String? shasthyaKormiId,
     bool? isActive,
     String? deceasedReason,
     bool? isHouseholdHead,
@@ -207,6 +224,10 @@ class HouseholdMemberEntity {
       subVillageId: subVillageId ?? this.subVillageId,
       subVillageName: subVillageName ?? this.subVillageName,
       shasthyaShebikaId: shasthyaShebikaId ?? this.shasthyaShebikaId,
+      createdBySpiceUserId: createdBySpiceUserId ?? this.createdBySpiceUserId,
+      txnId: txnId,
+      createdByRoleName: createdByRoleName ?? this.createdByRoleName,
+      shasthyaKormiId: shasthyaKormiId ?? this.shasthyaKormiId,
       isActive: isActive ?? this.isActive,
       deceasedReason: deceasedReason ?? this.deceasedReason,
       isHouseholdHead: isHouseholdHead ?? this.isHouseholdHead,
@@ -266,6 +287,10 @@ class HouseholdMemberEntity {
       subVillageId: row['sub_village_id'] as String?,
       subVillageName: row['sub_village_name'] as String?,
       shasthyaShebikaId: row['shasthya_shebika_id'] as String?,
+      createdBySpiceUserId: row['created_by_spice_user_id']?.toString(),
+      txnId: row['txn_id'] as String?,
+      createdByRoleName: row['created_by_role_name']?.toString(),
+      shasthyaKormiId: row['shasthya_kormi_id']?.toString(),
       isActive: (row['is_active'] as int?) == 1,
       deceasedReason: row['deceased_reason'] as String?,
       isHouseholdHead: (row['is_household_head'] as int?) == 1,
@@ -357,6 +382,9 @@ class HouseholdMemberEntity {
           str('subVillage') ?? str('subVillageName') ?? str('sub_village_name'),
       shasthyaShebikaId:
           str('shasthyaShebikaId') ?? str('shasthya_shebika_id'),
+      createdBySpiceUserId: str('createdBySpiceUserId'),
+      createdByRoleName: str('createdByRoleName'),
+      shasthyaKormiId: str('shasthyaKormiId'),
       isActive: json['isActive'] != false,
       deceasedReason: str('deceasedReason') ?? str('deceased_reason'),
       isHouseholdHead: isHead,
