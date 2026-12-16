@@ -14,6 +14,8 @@ import '../../core/db/assessment_dao.dart';
 import '../../core/db/local_assessment_dao.dart';
 import '../../core/db/member_assessment_history_writer.dart';
 import '../../core/db/member_dao.dart';
+import '../../core/auth/user_hierarchy_service.dart';
+import '../household/enrollment/household_wire_builder.dart';
 import '../../core/db/pregnancy_episode_dao.dart';
 import '../../core/models/assessment_history_item.dart';
 import '../../core/models/custom_status_parse.dart';
@@ -51,6 +53,9 @@ class AssessmentRepository extends ChangeNotifier {
     // ShukheeEncounterAttachService.attachForVisit.
     ShukheeEncounterAttachService? encounterAttach,
     MemberAssessmentHistoryWriter? assessmentHistoryWriter,
+    // Village / sub-village names for members riding this push (babies) —
+    // see HouseholdWireBuilder.names.
+    UserHierarchyService? hierarchy,
   })  : _dao = dao,
         _api = api,
         _auth = auth,
@@ -58,7 +63,8 @@ class AssessmentRepository extends ChangeNotifier {
         _followUpCalls = followUpCalls,
         _memberDao = memberDao,
         _encounterAttach = encounterAttach,
-        _assessmentHistoryWriter = assessmentHistoryWriter;
+        _assessmentHistoryWriter = assessmentHistoryWriter,
+        _hierarchy = hierarchy;
 
   final LocalAssessmentDao _dao;
   final ApiClient _api;
@@ -73,6 +79,15 @@ class AssessmentRepository extends ChangeNotifier {
   final MemberDao? _memberDao;
   final ShukheeEncounterAttachService? _encounterAttach;
   final MemberAssessmentHistoryWriter? _assessmentHistoryWriter;
+  final UserHierarchyService? _hierarchy;
+
+  /// Same builder Offline Sync uses, with the worker's village names. Made
+  /// once per push, so the names are a snapshot of that moment.
+  HouseholdWireBuilder _newMemberWire() => HouseholdWireBuilder.fromFormConfig(
+        names: _hierarchy == null
+            ? VillageNames.none
+            : VillageNames.fromHierarchy(_hierarchy),
+      );
 
   bool _isSyncing = false;
   bool get isSyncing => _isSyncing;
@@ -492,11 +507,16 @@ class AssessmentRepository extends ChangeNotifier {
           includeFailed: includeFailedMembers,
         );
         if (pendingMembers.isNotEmpty) {
+          // Offline cold start: the village names are only on disk.
+          await _hierarchy?.loadCachedOnly();
+          final memberWire = _newMemberWire();
           householdMemberPayloads = pendingMembers
               .map(
                 (m) => PregnancyOutcomeSideEffects.toHouseholdMemberWire(
                   entity: m,
                   provenance: provenance.toJson(),
+                  builder: memberWire,
+                  skUserId: userId,
                 ),
               )
               .toList();

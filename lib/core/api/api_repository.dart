@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import 'api_client.dart';
 
 /// Base class for data repositories that talk to the UHIS gateway through
@@ -12,13 +14,16 @@ abstract class ApiRepository {
 
   /// POST [endpoint] and return the decoded body. Throws [ApiException] on any
   /// non-2xx status. [action] is a short human label used in the error message
-  /// (e.g. `'Patient count'` → `'Patient count failed (500)'`).
+  /// (e.g. `'Patient count'` → `'Patient count failed (500)'`). [options] is
+  /// passed to Dio as-is (e.g. to mark the request with
+  /// [kNoSessionExpiryKey]).
   Future<dynamic> postOk(
     String endpoint, {
     Object? data,
     String? action,
+    Options? options,
   }) async {
-    final resp = await api.dio.post(endpoint, data: data);
+    final resp = await api.dio.post(endpoint, data: data, options: options);
     final code = resp.statusCode ?? 0;
     if (code < 200 || code >= 300) {
       throw ApiException(action ?? endpoint, code);

@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import 'app_database.dart';
+import 'merge_values.dart';
 
 /// Entity representing a household stored locally.
 ///
@@ -29,6 +30,16 @@ class HouseholdEntity {
     this.isOwnedHandWashingFacilityWithSoap = false,
     this.isOwnedATreatedBedNet = false,
     this.bedNetCount,
+    this.householdType,
+    this.householdHeadOccupation,
+    this.otherOccupation,
+    this.monthlyIncome,
+    this.monthlyIncomeRange,
+    this.disabilityPersonsCount,
+    this.shasthyaShebikaId,
+    this.createdBySpiceUserId,
+    this.registeredOnDevice = false,
+    this.txnId,
     this.version,
     this.lastUpdated,
     this.createdAt,
@@ -59,6 +70,32 @@ class HouseholdEntity {
   final bool isOwnedHandWashingFacilityWithSoap;
   final bool isOwnedATreatedBedNet;
   final int? bedNetCount;
+
+  // Spice HouseHold registration fields. Stored so every create payload —
+  // first send and Offline Sync retry alike — is built from this row
+  // (see HouseholdWireBuilder) instead of from in-memory form state.
+
+  /// Option id from field_library `household_type`: `BRACVO` / `BRACNVO`.
+  final String? householdType;
+  final String? householdHeadOccupation;
+  final String? otherOccupation;
+  final double? monthlyIncome;
+  final String? monthlyIncomeRange;
+  final int? disabilityPersonsCount;
+
+  /// Shasthya Shebika (SS) assigned to the household — not the SK user.
+  final String? shasthyaShebikaId;
+  final String? createdBySpiceUserId;
+
+  /// Registered on this phone by this build (v63+), so the row holds every
+  /// field the household was created with. Only such a household may be
+  /// re-sent as an update: the server's household update blanks every field
+  /// it is not sent, and a pulled or older row lacks some of them.
+  final bool registeredOnDevice;
+
+  /// Offline-sync idempotency key. Owned by SQLite triggers
+  /// (AppDatabase._createTxnIdTriggers): read here, never written by [toDb].
+  final String? txnId;
   final String? version;
   final String? lastUpdated;
   final int? createdAt;
@@ -88,6 +125,15 @@ class HouseholdEntity {
       'is_owned_hand_washing_facility': isOwnedHandWashingFacilityWithSoap ? 1 : 0,
       'is_owned_a_treated_bed_net': isOwnedATreatedBedNet ? 1 : 0,
       'bed_net_count': bedNetCount,
+      'household_type': householdType,
+      'household_head_occupation': householdHeadOccupation,
+      'other_occupation': otherOccupation,
+      'monthly_income': monthlyIncome,
+      'monthly_income_range': monthlyIncomeRange,
+      'disability_persons_count': disabilityPersonsCount,
+      'shasthya_shebika_id': shasthyaShebikaId,
+      'created_by_spice_user_id': createdBySpiceUserId,
+      'registered_on_device': registeredOnDevice ? 1 : 0,
       'version': version,
       'last_updated': lastUpdated,
       'created_at': createdAt,
@@ -121,6 +167,15 @@ class HouseholdEntity {
     bool? isOwnedHandWashingFacilityWithSoap,
     bool? isOwnedATreatedBedNet,
     int? bedNetCount,
+    String? householdType,
+    String? householdHeadOccupation,
+    String? otherOccupation,
+    double? monthlyIncome,
+    String? monthlyIncomeRange,
+    int? disabilityPersonsCount,
+    String? shasthyaShebikaId,
+    String? createdBySpiceUserId,
+    bool? registeredOnDevice,
     String? version,
     String? lastUpdated,
     int? createdAt,
@@ -152,6 +207,18 @@ class HouseholdEntity {
       isOwnedATreatedBedNet:
           isOwnedATreatedBedNet ?? this.isOwnedATreatedBedNet,
       bedNetCount: bedNetCount ?? this.bedNetCount,
+      householdType: householdType ?? this.householdType,
+      householdHeadOccupation:
+          householdHeadOccupation ?? this.householdHeadOccupation,
+      otherOccupation: otherOccupation ?? this.otherOccupation,
+      monthlyIncome: monthlyIncome ?? this.monthlyIncome,
+      monthlyIncomeRange: monthlyIncomeRange ?? this.monthlyIncomeRange,
+      disabilityPersonsCount:
+          disabilityPersonsCount ?? this.disabilityPersonsCount,
+      shasthyaShebikaId: shasthyaShebikaId ?? this.shasthyaShebikaId,
+      createdBySpiceUserId: createdBySpiceUserId ?? this.createdBySpiceUserId,
+      registeredOnDevice: registeredOnDevice ?? this.registeredOnDevice,
+      txnId: txnId,
       version: version ?? this.version,
       lastUpdated: lastUpdated ?? this.lastUpdated,
       createdAt: createdAt ?? this.createdAt,
@@ -184,6 +251,16 @@ class HouseholdEntity {
           (row['is_owned_hand_washing_facility'] as int?) == 1,
       isOwnedATreatedBedNet: (row['is_owned_a_treated_bed_net'] as int?) == 1,
       bedNetCount: row['bed_net_count'] as int?,
+      householdType: row['household_type'] as String?,
+      householdHeadOccupation: row['household_head_occupation'] as String?,
+      otherOccupation: row['other_occupation'] as String?,
+      monthlyIncome: (row['monthly_income'] as num?)?.toDouble(),
+      monthlyIncomeRange: row['monthly_income_range'] as String?,
+      disabilityPersonsCount: row['disability_persons_count'] as int?,
+      shasthyaShebikaId: row['shasthya_shebika_id']?.toString(),
+      createdBySpiceUserId: row['created_by_spice_user_id']?.toString(),
+      registeredOnDevice: (row['registered_on_device'] as int?) == 1,
+      txnId: row['txn_id'] as String?,
       version: row['version'] as String?,
       lastUpdated: row['last_updated'] as String?,
       createdAt: row['created_at'] as int?,
@@ -253,7 +330,10 @@ class HouseholdEntity {
       village: str('villageName') ?? str('village'),
       villageId: str('villageId') ?? str('village_id'),
       subVillageId: str('subVillageId') ?? str('sub_village_id'),
-      subVillageName: str('subVillageName') ?? str('sub_village_name'),
+      // offline-service HouseholdDTO sends the name as `subVillage`.
+      subVillageName: str('subVillageName') ??
+          str('subVillage') ??
+          str('sub_village_name'),
       memberCount: memberCount,
       landmark: str('landmark'),
       headPhoneNumber: str('headPhoneNumber') ?? str('head_phone_number'),
@@ -272,6 +352,14 @@ class HouseholdEntity {
           json['isOwnedATreatedBedNet'] ??
           json['is_owned_a_treated_bed_net']),
       bedNetCount: parseInt(json['bedNetCount'] ?? json['bed_net_count']),
+      householdType: str('householdType'),
+      householdHeadOccupation: str('householdHeadOccupation'),
+      otherOccupation: str('otherOccupation'),
+      monthlyIncome: parseDouble(json['monthlyIncome']),
+      monthlyIncomeRange: str('monthlyIncomeRange'),
+      disabilityPersonsCount: parseInt(json['disabilityPersonsCount']),
+      shasthyaShebikaId: str('shasthyaShebikaId'),
+      createdBySpiceUserId: str('createdBySpiceUserId'),
       version: str('version'),
       lastUpdated: str('lastUpdated') ?? str('last_updated'),
       createdAt: createdAt,
@@ -381,18 +469,64 @@ class HouseholdDao {
     );
   }
 
-  /// Keep [member_count] in sync with the local members table after link /
-  /// enroll (Android bumps `noOfPeople` when actual headcount grows).
-  Future<void> setMemberCount(String householdId, int count) async {
-    await _db.db.update(
-      AppDatabase.tableHouseholds,
-      {
-        'member_count': count,
-        'updated_at': DateTime.now().millisecondsSinceEpoch,
-      },
-      where: 'id = ?',
-      whereArgs: [int.tryParse(householdId) ?? householdId],
-    );
+  /// Spice `updateHeadCountIfUnderCounted` + `updateDisabilityPersonsCount
+  /// IfUnderCounted` (HouseholdDAO.kt): when a household now has more members
+  /// — or more members with a disability — than it records, raise the count
+  /// and queue the household so the server learns the new number.
+  ///
+  /// Counts only ever go up (an under-count is the only thing corrected), so
+  /// a household whose count already covers its members is left untouched.
+  /// [householdId] limits it to one household (member added); omit it to
+  /// sweep all of them (after a pull, like Spice's
+  /// `updateUndercountedHouseholds`). A household mid-push (InProgress) keeps
+  /// its status. The txnId trigger gives every changed household a new id.
+  ///
+  /// Returns the number of count corrections made (0 = nothing to send).
+  Future<int> queueUndercountedHouseholds({String? householdId}) async {
+    final members = AppDatabase.tableMembers;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final only = householdId == null ? '' : 'AND id = ?';
+    final args = [
+      nowMs,
+      if (householdId != null) int.tryParse(householdId) ?? householdId,
+    ];
+    // Only a household the server will take as a create (never pushed) or
+    // one this phone registered (holds every field) may be re-sent. The
+    // server's household update blanks any field it is not sent, so pulled
+    // rows and rows from older builds get the corrected count locally but
+    // keep their status, as before this PR (setMemberCount); their new
+    // members still go out on their own.
+    const queueable =
+        "(fhir_id IS NULL OR fhir_id = '' OR registered_on_device = 1)";
+    const status = "CASE WHEN sync_status = 'InProgress' THEN sync_status "
+        "WHEN $queueable THEN 'NotSynced' ELSE sync_status END";
+    final people =
+        '(SELECT COUNT(*) FROM $members m WHERE m.household_id = '
+        '${AppDatabase.tableHouseholds}.id)';
+    // 'yes' covers member rows saved before v62 stored option ids.
+    final disabled = '(SELECT COUNT(*) FROM $members m WHERE m.household_id = '
+        "${AppDatabase.tableHouseholds}.id AND LOWER(m.disability) IN "
+        "('present', 'yes'))";
+
+    return _db.db.transaction((tx) async {
+      final a = await tx.rawUpdate(
+        'UPDATE ${AppDatabase.tableHouseholds} '
+        'SET member_count = $people, sync_status = $status, updated_at = ? '
+        'WHERE COALESCE(member_count, 0) < $people $only',
+        args,
+      );
+      final b = await tx.rawUpdate(
+        'UPDATE ${AppDatabase.tableHouseholds} '
+        'SET disability_persons_count = $disabled, sync_status = $status, '
+        'updated_at = ? '
+        // Spice: `disability_persons_count < count` — a household that never
+        // recorded the count (NULL, e.g. every row before v62) is not an
+        // under-count, so it is left alone rather than queued en masse.
+        'WHERE disability_persons_count < $disabled $only',
+        args,
+      );
+      return a + b;
+    });
   }
 
   /// Resolve many server FHIR ids → local PKs in one query (member sync link).
@@ -534,6 +668,33 @@ class HouseholdDao {
         syncStatus: entity.syncStatus.isNotEmpty ? entity.syncStatus : 'Success',
         fhirId: fhir ?? existing.fhirId,
         referenceId: entity.referenceId ?? existing.referenceId,
+        // The server's household never carries the village name, often not
+        // the sub-village name, and not the registrar — keep what this phone
+        // knows rather than blanking it on every pull.
+        village: keepStoredIfMissing(entity.village, existing.village),
+        subVillageName:
+            keepStoredIfMissing(entity.subVillageName, existing.subVillageName),
+        createdBySpiceUserId: keepStoredIfMissing(
+            entity.createdBySpiceUserId, existing.createdBySpiceUserId),
+        // A pull without the SS must not blank it: the next push would then
+        // send no SS, or (for an old local row) the SK's id.
+        shasthyaShebikaId: keepStoredIfMissing(
+            entity.shasthyaShebikaId, existing.shasthyaShebikaId),
+        // Registration fields this phone holds stay when a pull omits them,
+        // so a later update of a household registered here still sends them.
+        householdType:
+            keepStoredIfMissing(entity.householdType, existing.householdType),
+        householdHeadOccupation: keepStoredIfMissing(
+            entity.householdHeadOccupation, existing.householdHeadOccupation),
+        otherOccupation: keepStoredIfMissing(
+            entity.otherOccupation, existing.otherOccupation),
+        monthlyIncomeRange: keepStoredIfMissing(
+            entity.monthlyIncomeRange, existing.monthlyIncomeRange),
+        monthlyIncome: entity.monthlyIncome ?? existing.monthlyIncome,
+        disabilityPersonsCount:
+            entity.disabilityPersonsCount ?? existing.disabilityPersonsCount,
+        // Where the row came from never changes with a pull.
+        registeredOnDevice: existing.registeredOnDevice,
       );
       await tx.update(
         AppDatabase.tableHouseholds,
@@ -547,12 +708,15 @@ class HouseholdDao {
       return existing.id;
     }
 
+    // A row first seen in a pull was not registered on this phone.
+    final fresh =
+        entity.copyWith(syncStatus: 'Success', registeredOnDevice: false);
     final id = await tx.insert(
       AppDatabase.tableHouseholds,
-      entity.copyWith(syncStatus: 'Success').toDb(includeId: false),
+      fresh.toDb(includeId: false),
     );
     final localId = id.toString();
-    final inserted = entity.copyWith(id: localId, syncStatus: 'Success');
+    final inserted = fresh.copyWith(id: localId);
     if (fhir != null && fhir.isNotEmpty) {
       index.byFhir[fhir] = inserted;
     }

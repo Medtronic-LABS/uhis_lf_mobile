@@ -1001,6 +1001,22 @@ class OfflineSyncService extends ChangeNotifier {
       );
     }
 
+    // A household whose count is below its members on this phone (e.g. the
+    // server never received the bump after a member was added) is corrected
+    // and queued, so the next push sends the fixed count. Spice runs the same
+    // sweep after every pull (OfflineSyncRepository.saveRequestInitialDownload
+    // → updateUndercountedHouseholds / …DisabilityHouseholds).
+    try {
+      final corrected =
+          await _households?.queueUndercountedHouseholds() ?? 0;
+      if (corrected > 0) {
+        debugPrint('[OfflineSyncService] Undercounted households queued: '
+            '$corrected count correction(s)');
+      }
+    } catch (e) {
+      debugPrint('[OfflineSyncService] undercount sweep skipped: $e');
+    }
+
     // Always bridge members → patients. Babies created at pregnancy outcome
     // (and any member absent from a non-empty `patients[]` bundle) must still
     // get a `patients` row — SymptomPicker / PatientContextBuilder look there

@@ -296,8 +296,8 @@ bool isTeleconsultVisible({required bool buildFlag, required bool backendFlag}) 
 ///
 /// Session memory is the fast path; a durable snapshot is also written to
 /// secure storage so cold start / offline PIN unlock can still populate
-/// enrollment SS and Village dropdowns. Call [invalidate] after logout
-/// (disk cache is cleared with logout).
+/// enrollment SS and Village dropdowns. Call [invalidate] after logout; the
+/// disk copy is kept, tagged with its owner, and only read for that user.
 ///
 /// [prefetch] is the preferred entry-point — call it once after login so all
 /// downstream getters are guaranteed to return without a network round-trip.
@@ -308,7 +308,38 @@ class UserHierarchyService extends ChangeNotifier {
     HealthFacilityDao? healthFacilities,
     SsLinkedVillageDao? ssLinkedVillages,
   })  : _healthFacilities = healthFacilities,
-        _ssLinkedVillages = ssLinkedVillages;
+        _ssLinkedVillages = ssLinkedVillages {
+    // Created at app start (main.dart initState), before any login can
+    // overwrite the stored user id.
+    _legacyAdopted = _adoptLegacyCache();
+  }
+
+  late final Future<void> _legacyAdopted;
+
+  /// A network load has started saving a fresh disk copy this app run.
+  bool _freshCacheSaved = false;
+
+  /// One-time upgrade step: a disk copy saved before copies carried an owner
+  /// has no owner key at all. Builds before that deleted the copy on every
+  /// sign-out, so a copy left at app start belongs to the user whose id is
+  /// still stored (the id is only replaced by the next login) — tag it with
+  /// that id. Without it, an SK who updates and opens the app offline would
+  /// have empty village / SS options until next online.
+  Future<void> _adoptLegacyCache() async {
+    try {
+      final cache = await _auth.loadUserHierarchyCache();
+      if (cache == null || cache.containsKey(_ownerKey)) return;
+      final me = await _auth.userId();
+      if (me == null) return; // no one to give it to; never read (untagged)
+      // A network load may have saved a fresh copy while this one was being
+      // read; writing the old copy now would overwrite it. Checked right
+      // before the write, with no await in between.
+      if (_freshCacheSaved) return;
+      await _auth.saveUserHierarchyCache({...cache, _ownerKey: me});
+    } on Object catch (e) {
+      debugPrint('[UserHierarchyService] legacy copy not adopted: $e');
+    }
+  }
 
   final ApiClient _api;
   final AuthRepository _auth;
@@ -323,17 +354,31 @@ class UserHierarchyService extends ChangeNotifier {
   HealthFacilityRef? _defaultFacility;
   FeatureFlags _featureFlags = FeatureFlags.defaults;
   ShukheeControls _shukheeControls = ShukheeControls.defaults;
-  bool _loading = false;
   String? _error;
-
-  /// True after a successful network parse or a successful disk hydrate.
-  /// Failed network with no disk cache leaves this false so prefetch retries.
-  bool _ready = false;
   bool _flagsFetched = false;
 
-  // Inflight future — prevents duplicate HTTP calls when multiple callers
-  // await the service concurrently before the first fetch completes.
+  // ── Loading model ────────────────────────────────────────────────────
+  // Two sources produce the lists: the network (fresh) and this user's disk
+  // copy (the last network result). Neither writes them directly — both
+  // hand their data to [_publish], the only writer, which accepts it only
+  // for the current [_session] and never lets disk data replace network
+  // data. Sign-out ([invalidate]) starts a new session, cancels the running
+  // request and clears the lists, so nothing from the old session can land.
+  int _session = 0;
+  _Source _source = _Source.none;
+
+  /// This session's network load has finished: succeeded, or failed and
+  /// fell back to the disk copy. [prefetch] then stops re-fetching.
+  bool _settled = false;
+
+  CancelToken? _cancel;
+  // This session's network load — callers that arrive while it runs share it.
   Future<void>? _inflightFetch;
+  // The last load started, from any session. A new load starts after it, so
+  // a cancelled load's last writes can never land after the new user's.
+  Future<void> _lastFetch = Future<void>.value();
+
+  static const _ownerKey = '_ownerUserId';
 
   List<SsWorker>? get ssWorkers => _ssWorkers;
   List<VillageRef>? get villages => _villages;
@@ -343,7 +388,7 @@ class UserHierarchyService extends ChangeNotifier {
   HealthFacilityRef? get defaultFacility => _defaultFacility;
   FeatureFlags get featureFlags => _featureFlags;
   ShukheeControls get shukheeControls => _shukheeControls;
-  bool get loading => _loading;
+  bool get loading => _inflightFetch != null;
   String? get error => _error;
 
   /// Ensures data is loaded. Safe to call multiple times — only one attempt
@@ -357,8 +402,75 @@ class UserHierarchyService extends ChangeNotifier {
   /// [refreshFeatureFlags] wherever that's called from.
   Future<void> refreshShukheeControls() => _fetchShukheeControls();
 
+  /// Make the village / sub-village lists available without touching the
+  /// network: no-op when already loaded, else apply this user's disk copy.
+  /// For save and push paths that must not wait on a request (an offline
+  /// save would otherwise sit through the connect timeout and retries of
+  /// [prefetch]). Safe while a network load runs: the disk copy is applied
+  /// only if the network data has not landed by the time it is read.
+  Future<void> loadCachedOnly() async {
+    if (_settled || _source != _Source.none) return;
+    final session = _session;
+    final cache = await _readOwnCache();
+    if (cache != null) _publishDisk(session, cache);
+  }
+
+  /// Publish a disk copy; a copy that fails to parse counts as no copy
+  /// (callers are save paths and the load fallback, which must not throw).
+  bool _publishDisk(int session, Map<String, dynamic> cache) {
+    try {
+      return _publish(session, cache, _Source.disk);
+    } on Object catch (e) {
+      debugPrint('[UserHierarchyService] disk copy unusable: $e');
+      return false;
+    }
+  }
+
+  /// The only writer of the hierarchy lists. Applies [entity] only if it was
+  /// produced in the current [session] and is at least as fresh as what is
+  /// held (network beats disk). Returns whether it was applied.
+  bool _publish(int session, Map<String, dynamic> entity, _Source source) {
+    if (session != _session || source.index < _source.index) return false;
+    _applyEntity(entity);
+    _source = source;
+    notifyListeners();
+    return true;
+  }
+
+  /// The one reader of the disk copy, used by every path. Returns it only
+  /// when it belongs to the signed-in user and holds at least one list;
+  /// otherwise (none, another user's, untagged, empty, or unreadable) null.
+  /// An untagged copy is nobody's (a copy from before owner tags was
+  /// already tagged at app start by [_adoptLegacyCache]), so it is never
+  /// shown — the next network load replaces it with a tagged one.
+  Future<Map<String, dynamic>?> _readOwnCache() async {
+    try {
+      await _legacyAdopted;
+      final cache = await _auth.loadUserHierarchyCache();
+      if (cache == null) return null;
+      final owner = cache[_ownerKey];
+      final me = await _auth.userId();
+      if (owner == null || me == null || '$owner' != '$me') return null;
+      bool hasItems(String key) {
+        final v = cache[key];
+        return v is List && v.isNotEmpty;
+      }
+
+      if (!hasItems('ssWorkers') &&
+          !hasItems('villages') &&
+          !hasItems('subVillages')) {
+        return null;
+      }
+      return cache;
+    } on Object catch (e) {
+      // Secure-storage / keystore failure or a damaged copy: no cache.
+      debugPrint('[UserHierarchyService] disk copy unreadable: $e');
+      return null;
+    }
+  }
+
   Future<void> prefetch({bool forceRefresh = false}) async {
-    if (!forceRefresh && _ready) {
+    if (!forceRefresh && _settled) {
       // Hierarchy data is cached — still fetch feature flags once per session.
       if (!_flagsFetched) {
         _flagsFetched = true;
@@ -367,9 +479,25 @@ class UserHierarchyService extends ChangeNotifier {
       }
       return;
     }
-    _inflightFetch ??= _doFetch(forceRefresh: forceRefresh)
-        .whenComplete(() => _inflightFetch = null);
-    await _inflightFetch;
+    final running = _inflightFetch;
+    if (running != null) return running;
+    final session = _session;
+    final cancel = _cancel = CancelToken();
+    final fetch = _lastFetch.then(
+        (_) => _doFetch(session, cancel, forceRefresh: forceRefresh));
+    _inflightFetch = fetch;
+    // The chain only orders loads; it must never carry a failure forward,
+    // or one bad load would block every later one until a restart.
+    _lastFetch = fetch.then<void>((_) {}, onError: (Object _) {});
+    notifyListeners();
+    try {
+      await fetch;
+    } finally {
+      if (identical(_inflightFetch, fetch)) {
+        _inflightFetch = null;
+        notifyListeners();
+      }
+    }
   }
 
   /// Returns the SS list, fetching if not yet loaded.
@@ -390,13 +518,19 @@ class UserHierarchyService extends ChangeNotifier {
     return _subVillages ?? const [];
   }
 
-  Future<void> _doFetch({bool forceRefresh = false}) async {
-    if (_loading) return;
-    _loading = true;
+  /// One network load for [session]: produce the data, hand it to
+  /// [_publish], then save it. Never throws. After every wait it checks the
+  /// session, so a sign-out in between leaves no trace.
+  Future<void> _doFetch(
+    int session,
+    CancelToken cancel, {
+    bool forceRefresh = false,
+  }) async {
+    if (session != _session) return;
     _error = null;
-    notifyListeners();
     try {
-      final resp = await _api.dio.post(Endpoints.staticUserData);
+      final resp =
+          await _api.dio.post(Endpoints.staticUserData, cancelToken: cancel);
       final data = resp.data;
 
       // Response shape: { "entity": { ... } } or flat { ... }
@@ -409,10 +543,12 @@ class UserHierarchyService extends ChangeNotifier {
         entity = const {};
       }
 
-      _applyEntity(entity);
-      await _persistSideEffectsFromNetwork(entity);
-      await _persistHierarchyCache();
-      _ready = true;
+      if (!_publish(session, entity, _Source.network)) return;
+      await _persistSideEffectsFromNetwork(session, entity);
+      if (session != _session) return;
+      await _persistHierarchyCache(session);
+      if (session != _session) return;
+      _settled = true;
       _flagsFetched = true;
       // Fire-and-forget: flags failure must never fail the hierarchy load.
       unawaited(_fetchFeatureFlags());
@@ -423,81 +559,79 @@ class UserHierarchyService extends ChangeNotifier {
           '${_villages!.length} villages, ${_subVillages!.length} sub-villages, '
           '${_workflowIds.length} workflows');
     } catch (e) {
+      if (session != _session) return;
       _error = e.toString();
       debugPrint('[UserHierarchyService] Fetch failed: $e');
-      final hydrated = await _hydrateFromDisk();
+      // Network data already published this session (a save failed after
+      // it) is the freshest there is; otherwise fall back to the disk copy.
+      final hydrated =
+          _source == _Source.network || await _hydrateFromDisk(session);
+      if (session != _session) return;
       if (hydrated) {
-        _ready = true;
+        _settled = true;
         _error = null;
         debugPrint(
             '[UserHierarchyService] Hydrated from disk cache: '
             '${_ssWorkers?.length ?? 0} SS, '
             '${_villages?.length ?? 0} villages, '
             '${_subVillages?.length ?? 0} sub-villages');
-      } else if (forceRefresh) {
-        // Explicit refresh failed and no disk — keep prior memory if any.
-        _ready = _ssWorkers != null;
       } else {
-        // Leave lists null and _ready false so a later prefetch can retry
-        // (e.g. network returns after a cold offline open).
-        _ready = false;
+        // An explicit refresh that failed keeps what it had; otherwise stay
+        // unsettled so a later prefetch retries (e.g. network returns after
+        // a cold offline open).
+        _settled = forceRefresh && _ssWorkers != null;
       }
-    } finally {
-      _loading = false;
-      notifyListeners();
     }
   }
 
+  /// Parse [entity] completely, then assign every field at once: if any
+  /// part fails to parse this throws before anything changes, so the lists
+  /// are never half one copy and half another.
   void _applyEntity(Map<String, dynamic> entity) {
-    // ── SS workers ───────────────────────────────────────────────────────
-    final ssRaw = entity['shasthyaShebikas'] ?? entity['ssWorkers'];
-    _ssWorkers = (ssRaw is List)
-        ? ssRaw
-            .whereType<Map>()
-            .map((m) => SsWorker.fromJson(Map<String, dynamic>.from(m)))
-            .toList()
-        : const [];
+    List<T> parseList<T>(Object? raw, T Function(Map<String, dynamic>) f) =>
+        raw is List
+            ? raw
+                .whereType<Map>()
+                .map((m) => f(Map<String, dynamic>.from(m)))
+                .toList()
+            : <T>[];
 
-    // ── Top-level villages ───────────────────────────────────────────────
-    final villagesRaw = entity['villages'];
-    _villages = (villagesRaw is List)
-        ? villagesRaw
-            .whereType<Map>()
-            .map((m) => VillageRef.fromJson(Map<String, dynamic>.from(m)))
-            .toList()
-        : const [];
-
-    // ── Top-level sub-villages ───────────────────────────────────────────
-    final svRaw = entity['subVillages'];
-    _subVillages = (svRaw is List)
-        ? svRaw
-            .whereType<Map>()
-            .map((m) => SubVillageRef.fromJson(Map<String, dynamic>.from(m)))
-            .toList()
-        : const [];
-
-    // ── SK profile ───────────────────────────────────────────────────────
+    final ssWorkers = parseList(
+        entity['shasthyaShebikas'] ?? entity['ssWorkers'], SsWorker.fromJson);
+    final villages = parseList(entity['villages'], VillageRef.fromJson);
+    final subVillages =
+        parseList(entity['subVillages'], SubVillageRef.fromJson);
     final profileRaw = entity['userProfile'] ?? entity['skProfile'];
-    if (profileRaw is Map) {
-      _skProfile = SkProfile.fromJson(Map<String, dynamic>.from(profileRaw));
-    }
-
-    // ── Workflow IDs ─────────────────────────────────────────────────────
+    final skProfile = profileRaw is Map
+        ? SkProfile.fromJson(Map<String, dynamic>.from(profileRaw))
+        : null;
     final wfRaw = entity['workflowIds'];
-    _workflowIds = (wfRaw is List)
+    final workflowIds = (wfRaw is List)
         ? wfRaw.whereType<num>().map((n) => n.toInt()).toList()
-        : const [];
-
-    // ── Default health facility ──────────────────────────────────────────
+        : const <int>[];
     final facRaw = entity['defaultHealthFacility'] ?? entity['defaultFacility'];
-    if (facRaw is Map) {
-      _defaultFacility =
-          HealthFacilityRef.fromJson(Map<String, dynamic>.from(facRaw));
-    }
+    final facility = facRaw is Map
+        ? HealthFacilityRef.fromJson(Map<String, dynamic>.from(facRaw))
+        : null;
+
+    _ssWorkers = ssWorkers;
+    _villages = villages;
+    _subVillages = subVillages;
+    if (skProfile != null) _skProfile = skProfile;
+    _workflowIds = workflowIds;
+    if (facility != null) _defaultFacility = facility;
   }
 
-  /// Network-only side effects that must run after a live user-data parse.
-  Future<void> _persistSideEffectsFromNetwork(Map<String, dynamic> entity) async {
+
+  /// Save the side data from a network load (upazila, area, linked
+  /// villages, SS ids, SS links, FHIR ids, facilities). The session is
+  /// checked before every write, so a sign-out part-way through stops it
+  /// and one user's values are never saved next to another's.
+  Future<void> _persistSideEffectsFromNetwork(
+    int session,
+    Map<String, dynamic> entity,
+  ) async {
+    bool signedOut() => session != _session;
     String? upazilaName;
     final chiefsRaw = entity['chiefdoms'];
     debugPrint('[UserHierarchyService] chiefdoms raw: $chiefsRaw');
@@ -509,11 +643,14 @@ class UserHierarchyService extends ChangeNotifier {
       }
     }
     debugPrint('[UserHierarchyService] upazila → $upazilaName');
+    if (signedOut()) return;
     await _auth.saveUpazila(upazilaName);
     // GA (LEAP-152) union_area: the SK's unions are the user-data `villages`.
     final unionArea =
         Analytics.unionAreaLabel((_villages ?? const []).map((v) => v.name));
+    if (signedOut()) return;
     await _auth.saveArea(unionArea);
+    if (signedOut()) return;
     Analytics.setLocation(upazila: upazilaName, unionArea: unionArea);
 
     // ── Persist LINKED_VILLAGE_IDS for offline sync ──────────────────────
@@ -545,6 +682,7 @@ class UserHierarchyService extends ChangeNotifier {
         'ssSubIds=${ssSubIds.length} topSubIds=${topSubIds.length} '
         'villageIds=${villageOnlyIds.length} → using ${linkedIds.length}');
     if (linkedIds.isNotEmpty) {
+      if (signedOut()) return;
       await _auth.saveLinkedVillageIds(linkedIds);
     }
 
@@ -555,6 +693,7 @@ class UserHierarchyService extends ChangeNotifier {
         .whereType<int>()
         .toList();
     if (ssIds.isNotEmpty) {
+      if (signedOut()) return;
       await _auth.saveSsWorkerIds(ssIds);
     }
     debugPrint(
@@ -562,6 +701,7 @@ class UserHierarchyService extends ChangeNotifier {
 
     if (_ssLinkedVillages != null && _ssWorkers != null) {
       try {
+        if (signedOut()) return;
         await _ssLinkedVillages!.replaceFromSsWorkers(_ssWorkers!);
       } on Object catch (e) {
         debugPrint('[UserHierarchyService] SS linked villages persist failed: $e');
@@ -572,11 +712,13 @@ class UserHierarchyService extends ChangeNotifier {
     // read them from AuthRepository without a second user-data call (P1).
     final userFhirId = _skProfile?.fhirId;
     if (userFhirId != null && userFhirId.isNotEmpty) {
+      if (signedOut()) return;
       await _auth.saveUserFhirId(userFhirId);
       debugPrint('[UserHierarchyService] Saved userFhirId: $userFhirId');
     }
     final orgFhirId = _defaultFacility?.fhirId;
     if (orgFhirId != null && orgFhirId.isNotEmpty) {
+      if (signedOut()) return;
       await _auth.saveOrganizationFhirId(orgFhirId);
       debugPrint('[UserHierarchyService] Saved orgFhirId: $orgFhirId');
     }
@@ -586,6 +728,7 @@ class UserHierarchyService extends ChangeNotifier {
     final facilitiesDao = _healthFacilities;
     if (facilitiesDao != null) {
       try {
+        if (signedOut()) return;
         final n = await facilitiesDao.replaceFromUserDataEntity(entity);
         debugPrint(
           '[UserHierarchyService] Saved $n health facilities for referral spinner',
@@ -596,7 +739,12 @@ class UserHierarchyService extends ChangeNotifier {
     }
   }
 
-  Future<void> _persistHierarchyCache() async {
+  /// Save the lists as this user's disk copy. The owner is read first and
+  /// the session checked after, so a sign-out during that read can never
+  /// save one user's lists tagged as the next user's. No user id, no copy.
+  Future<void> _persistHierarchyCache(int session) async {
+    final owner = await _auth.userId();
+    if (owner == null || session != _session) return;
     final cache = <String, dynamic>{
       'ssWorkers': _ssWorkers!.map((s) => s.toJson()).toList(),
       'villages': _villages!.map((v) => v.toJson()).toList(),
@@ -605,27 +753,22 @@ class UserHierarchyService extends ChangeNotifier {
       if (_skProfile != null) 'skProfile': _skProfile!.toJson(),
       if (_defaultFacility != null)
         'defaultFacility': _defaultFacility!.toJson(),
+      _ownerKey: owner,
     };
+    _freshCacheSaved = true; // set before the write: see [_adoptLegacyCache]
     await _auth.saveUserHierarchyCache(cache);
   }
 
-  /// Returns true when disk cache populated in-memory lists.
-  Future<bool> _hydrateFromDisk() async {
-    final cache = await _auth.loadUserHierarchyCache();
+  /// Fallback after a failed network load: publish this user's disk copy.
+  /// Returns true when the lists now hold it.
+  Future<bool> _hydrateFromDisk(int session) async {
+    final cache = await _readOwnCache();
     if (cache == null) return false;
-
-    final ssRaw = cache['ssWorkers'];
-    final villagesRaw = cache['villages'];
-    final svRaw = cache['subVillages'];
-    final hasSs = ssRaw is List && ssRaw.isNotEmpty;
-    final hasVillages = villagesRaw is List && villagesRaw.isNotEmpty;
-    final hasSubVillages = svRaw is List && svRaw.isNotEmpty;
-    if (!hasSs && !hasVillages && !hasSubVillages) return false;
-
-    _applyEntity(cache);
-    // Disk hydrate must not wipe a soft network error used for diagnostics,
-    // but enrollment only needs the lists.
-    // Re-fetch server-side feature flags on every app start (not just fresh login).
+    if (!_publishDisk(session, cache)) {
+      return session == _session && _source != _Source.none;
+    }
+    // Re-fetch server-side feature flags on every app start (not just fresh
+    // login).
     unawaited(_fetchFeatureFlags());
     unawaited(_fetchShukheeControls());
     return true;
@@ -714,11 +857,21 @@ class UserHierarchyService extends ChangeNotifier {
     _featureFlags = FeatureFlags.defaults;
     _shukheeControls = ShukheeControls.defaults;
     _error = null;
-    _ready = false;
+    _source = _Source.none;
+    _settled = false;
+    // New session: the running load (if any) is cancelled and its result
+    // dropped; the next prefetch starts fresh for the next user.
+    _session++;
+    _cancel?.cancel('signed out');
+    _cancel = null;
     _flagsFetched = false;
     _inflightFetch = null;
-    // Disk cache survives logout (UHIS parity); [invalidate] clears memory only.
-    _auth.clearUserHierarchyCache().ignore();
+    // The disk copy survives sign-out (UHIS parity) so the same SK can log
+    // back in offline; it is tagged with its owner and never read for
+    // another user ([_readOwnCache]).
     notifyListeners();
   }
 }
+
+/// Where the hierarchy lists currently came from, in order of freshness.
+enum _Source { none, disk, network }
