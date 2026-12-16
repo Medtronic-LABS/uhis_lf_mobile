@@ -12,6 +12,13 @@ import 'childhood_visit.dart';
 abstract final class VisitSummaryDetails {
   VisitSummaryDetails._();
 
+  /// Assessment types that are never referred on Android — neither form has
+  /// a referral outcome (AssessmentRepository.getReferralStatus(null) →
+  /// Recovered) — so another programme's referral on the same visit must not
+  /// mark them referred, at submit or at Step 3 Accept: for FP the server
+  /// would open a FAMILY_PLANNING referral ticket (createReferralTicket).
+  static const neverReferredAssessmentTypes = {'PWPROFILE', 'FAMILY_PLANNING'};
+
   /// Spice `yyyy-MM-dd'T'HH:mm:ssZZZZZ` midnight UTC — same as
   /// [ChildhoodVisit.formatNextVisitDate] / [NcdStatus.referredSummary].
   static String formatNextVisitDate(DateTime date) =>
@@ -332,10 +339,10 @@ abstract final class VisitSummaryDetails {
 
     // Referral facility keys — Spice RMNCH / NCD / TB / Eye summary spinners.
     // Eye's `referredSite` (org FHIR) stays from form submit; site id / type
-    // from Step 3 still merge when referred. PW registration is never
-    // referred (Spice's PW summary has no referral field), even when another
+    // from Step 3 still merge when referred. PW and FP are never referred
+    // (their Spice summaries have no referral field), even when another
     // programme on the visit refers.
-    if (isReferred && type != 'PWPROFILE') {
+    if (isReferred && !neverReferredAssessmentTypes.contains(type)) {
       if (referralFacilityType != null && referralFacilityType.isNotEmpty) {
         patch['referralFacilityType'] = referralFacilityType;
       }
