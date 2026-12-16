@@ -42,11 +42,32 @@ void main() {
     expect(hierarchy.villages?.single.name, 'FRESH');
   });
 
-  test('an untagged or empty disk copy is never used', () async {
-    // Round 5 #2 and #5: untagged copies are nobody's; an empty one is none.
-    final untagged = _FakeAuth()..saveGate.complete();
-    final h1 = UserHierarchyService(await ApiClient.create(), untagged);
-    untagged.diskRead.complete(entity('SOMEONE'));
+  test('after the update, a copy from the old build is kept for its SK',
+      () async {
+    // Round 6 E: old copies have no owner key. At app start (before any
+    // login can replace the stored id) the copy is tagged with the stored
+    // user, so that SK still gets village options offline.
+    final auth = _FakeAuth(currentUser: 7)
+      ..saveGate.complete()
+      ..storeSaves = true;
+    final hierarchy = UserHierarchyService(await ApiClient.create(), auth);
+    auth.diskRead.complete(entity('OLD BUILD'));
+
+    await hierarchy.loadCachedOnly();
+    expect(hierarchy.villages?.single.name, 'OLD BUILD');
+    expect(auth.saved.single['_ownerUserId'], 7);
+
+    // Signing out and in as another SK: the copy is now 7's, not theirs.
+    hierarchy.invalidate();
+    auth.currentUser = 8;
+    await hierarchy.loadCachedOnly();
+    expect(hierarchy.villages, isNull);
+  });
+
+  test('a copy with no owner, or with empty lists, is never used', () async {
+    final noOwner = _FakeAuth()..saveGate.complete();
+    final h1 = UserHierarchyService(await ApiClient.create(), noOwner);
+    noOwner.diskRead.complete({...entity('SOMEONE'), '_ownerUserId': null});
     await h1.loadCachedOnly();
     expect(h1.villages, isNull);
 
@@ -55,6 +76,25 @@ void main() {
     empty.diskRead.complete(mine({'villages': <Object>[]}));
     await h2.loadCachedOnly();
     expect(h2.villages, isNull);
+  });
+
+  test('a damaged copy changes nothing (no half-loaded lists)', () async {
+    // Round 6 C: SS workers and villages parse, sub-villages do not (a
+    // non-string key fails Map<String, dynamic>.from).
+    final auth = _FakeAuth()..saveGate.complete();
+    final hierarchy = UserHierarchyService(await ApiClient.create(), auth);
+    auth.diskRead.complete(mine({
+      ...entity('X'),
+      'ssWorkers': [
+        {'id': 3, 'name': 'SS'},
+      ],
+      'subVillages': [
+        {1: 'bad'},
+      ],
+    }));
+    await hierarchy.loadCachedOnly();
+    expect(hierarchy.villages, isNull);
+    expect(hierarchy.ssWorkers, isNull);
   });
 
   test('no user id: the lists are not saved as an untagged copy', () async {
@@ -200,8 +240,9 @@ void main() {
     await cached;
     expect(hierarchy.villages?.single.name, 'CACHED');
 
+    final reads = auth.diskReads; // includes the app-start upgrade check
     await hierarchy.loadCachedOnly();
-    expect(auth.diskReads, 1);
+    expect(auth.diskReads, reads);
   });
 }
 
@@ -210,6 +251,9 @@ class _FakeAuth implements AuthRepository {
 
   int? currentUser;
   bool failDiskRead = false;
+
+  /// Behave like real storage: once something is saved, reads return it.
+  bool storeSaves = false;
   Completer<void>? upazilaGate;
   final upazilaStarted = Completer<void>();
   int areaSaves = 0;
@@ -223,6 +267,7 @@ class _FakeAuth implements AuthRepository {
   Future<Map<String, dynamic>?> loadUserHierarchyCache() {
     diskReads++;
     if (failDiskRead) return Future.error(StateError('keystore failure'));
+    if (storeSaves && saved.isNotEmpty) return Future.value(saved.last);
     return diskRead.future;
   }
 

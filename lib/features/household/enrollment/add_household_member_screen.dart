@@ -296,6 +296,12 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   /// the previous card's value.
   _MatchFields? _fromScan;
 
+  /// The NID the last scan filled in (null when the card's NID was
+  /// unreadable). Cleared on a rescan like the other scanned fields, so an
+  /// unreadable NID on the new card never leaves the previous card's NID —
+  /// nor lets the previous card's lookup still match it.
+  String? _scannedNid;
+
   /// AppBar context for standalone link-member (batch flow reads controller).
   String _headerHouseholdLabel = '';
   String _headerPhoneRaw = '';
@@ -346,6 +352,11 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       _applyDateOfBirth(EnrollmentDob.parse(widget.scannedDateOfBirth));
       final fromScan = _matchGender(widget.scannedGender);
       if (fromScan != null) _gender = fromScan;
+      // Record the opening scan, so a rescan on this screen can clear it.
+      _fromScan = _currentMatchFields();
+      if (widget.scannedNidNumber?.isNotEmpty ?? false) {
+        _scannedNid = widget.scannedNidNumber;
+      }
     }
 
     // Seed guardian candidates + resolve the household head's mobile so the
@@ -666,11 +677,15 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
             if (_dob == previous.dob) _clearDateOfBirth();
             if (_gender == previous.gender) _gender = null;
           }
+          if (_scannedNid != null && _brnCtrl.text == _scannedNid) {
+            _brnCtrl.clear();
+          }
           if (data.nidNumber != null) _brnCtrl.text = data.nidNumber!;
           if (data.name != null) _nameCtrl.text = data.name!;
           _applyDateOfBirth(EnrollmentDob.parse(data.dateOfBirth));
           _gender = _matchGender(data.gender?.label) ?? _gender;
           _fromScan = _currentMatchFields();
+          _scannedNid = data.nidNumber;
         });
         final nid = data.nidNumber;
         if (nid != null) await _lookupExisting(nid);

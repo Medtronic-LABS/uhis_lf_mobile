@@ -296,8 +296,8 @@ bool isTeleconsultVisible({required bool buildFlag, required bool backendFlag}) 
 ///
 /// Session memory is the fast path; a durable snapshot is also written to
 /// secure storage so cold start / offline PIN unlock can still populate
-/// enrollment SS and Village dropdowns. Call [invalidate] after logout
-/// (disk cache is cleared with logout).
+/// enrollment SS and Village dropdowns. Call [invalidate] after logout; the
+/// disk copy is kept, tagged with its owner, and only read for that user.
 ///
 /// [prefetch] is the preferred entry-point — call it once after login so all
 /// downstream getters are guaranteed to return without a network round-trip.
@@ -308,7 +308,31 @@ class UserHierarchyService extends ChangeNotifier {
     HealthFacilityDao? healthFacilities,
     SsLinkedVillageDao? ssLinkedVillages,
   })  : _healthFacilities = healthFacilities,
-        _ssLinkedVillages = ssLinkedVillages;
+        _ssLinkedVillages = ssLinkedVillages {
+    // Created at app start (main.dart initState), before any login can
+    // overwrite the stored user id.
+    _legacyAdopted = _adoptLegacyCache();
+  }
+
+  late final Future<void> _legacyAdopted;
+
+  /// One-time upgrade step: a disk copy saved before copies carried an owner
+  /// has no owner key at all. Builds before that deleted the copy on every
+  /// sign-out, so a copy left at app start belongs to the user whose id is
+  /// still stored (the id is only replaced by the next login) — tag it with
+  /// that id. Without it, an SK who updates and opens the app offline would
+  /// have empty village / SS options until next online.
+  Future<void> _adoptLegacyCache() async {
+    try {
+      final cache = await _auth.loadUserHierarchyCache();
+      if (cache == null || cache.containsKey(_ownerKey)) return;
+      final me = await _auth.userId();
+      if (me == null) return; // no one to give it to; never read (untagged)
+      await _auth.saveUserHierarchyCache({...cache, _ownerKey: me});
+    } on Object catch (e) {
+      debugPrint('[UserHierarchyService] legacy copy not adopted: $e');
+    }
+  }
 
   final ApiClient _api;
   final AuthRepository _auth;
@@ -409,11 +433,12 @@ class UserHierarchyService extends ChangeNotifier {
   /// The one reader of the disk copy, used by every path. Returns it only
   /// when it belongs to the signed-in user and holds at least one list;
   /// otherwise (none, another user's, untagged, empty, or unreadable) null.
-  /// An untagged copy is nobody's: it may predate owner tags or have been
-  /// saved without a user id, so it is never shown — the next network load
-  /// replaces it with a tagged one.
+  /// An untagged copy is nobody's (a copy from before owner tags was
+  /// already tagged at app start by [_adoptLegacyCache]), so it is never
+  /// shown — the next network load replaces it with a tagged one.
   Future<Map<String, dynamic>?> _readOwnCache() async {
     try {
+      await _legacyAdopted;
       final cache = await _auth.loadUserHierarchyCache();
       if (cache == null) return null;
       final owner = cache[_ownerKey];
@@ -552,55 +577,45 @@ class UserHierarchyService extends ChangeNotifier {
     }
   }
 
+  /// Parse [entity] completely, then assign every field at once: if any
+  /// part fails to parse this throws before anything changes, so the lists
+  /// are never half one copy and half another.
   void _applyEntity(Map<String, dynamic> entity) {
-    // ── SS workers ───────────────────────────────────────────────────────
-    final ssRaw = entity['shasthyaShebikas'] ?? entity['ssWorkers'];
-    _ssWorkers = (ssRaw is List)
-        ? ssRaw
-            .whereType<Map>()
-            .map((m) => SsWorker.fromJson(Map<String, dynamic>.from(m)))
-            .toList()
-        : const [];
+    List<T> parseList<T>(Object? raw, T Function(Map<String, dynamic>) f) =>
+        raw is List
+            ? raw
+                .whereType<Map>()
+                .map((m) => f(Map<String, dynamic>.from(m)))
+                .toList()
+            : <T>[];
 
-    // ── Top-level villages ───────────────────────────────────────────────
-    final villagesRaw = entity['villages'];
-    _villages = (villagesRaw is List)
-        ? villagesRaw
-            .whereType<Map>()
-            .map((m) => VillageRef.fromJson(Map<String, dynamic>.from(m)))
-            .toList()
-        : const [];
-
-    // ── Top-level sub-villages ───────────────────────────────────────────
-    final svRaw = entity['subVillages'];
-    _subVillages = (svRaw is List)
-        ? svRaw
-            .whereType<Map>()
-            .map((m) => SubVillageRef.fromJson(Map<String, dynamic>.from(m)))
-            .toList()
-        : const [];
-
-    // ── SK profile ───────────────────────────────────────────────────────
+    final ssWorkers = parseList(
+        entity['shasthyaShebikas'] ?? entity['ssWorkers'], SsWorker.fromJson);
+    final villages = parseList(entity['villages'], VillageRef.fromJson);
+    final subVillages =
+        parseList(entity['subVillages'], SubVillageRef.fromJson);
     final profileRaw = entity['userProfile'] ?? entity['skProfile'];
-    if (profileRaw is Map) {
-      _skProfile = SkProfile.fromJson(Map<String, dynamic>.from(profileRaw));
-    }
-
-    // ── Workflow IDs ─────────────────────────────────────────────────────
+    final skProfile = profileRaw is Map
+        ? SkProfile.fromJson(Map<String, dynamic>.from(profileRaw))
+        : null;
     final wfRaw = entity['workflowIds'];
-    _workflowIds = (wfRaw is List)
+    final workflowIds = (wfRaw is List)
         ? wfRaw.whereType<num>().map((n) => n.toInt()).toList()
-        : const [];
-
-    // ── Default health facility ──────────────────────────────────────────
+        : const <int>[];
     final facRaw = entity['defaultHealthFacility'] ?? entity['defaultFacility'];
-    if (facRaw is Map) {
-      _defaultFacility =
-          HealthFacilityRef.fromJson(Map<String, dynamic>.from(facRaw));
-    }
+    final facility = facRaw is Map
+        ? HealthFacilityRef.fromJson(Map<String, dynamic>.from(facRaw))
+        : null;
+
+    _ssWorkers = ssWorkers;
+    _villages = villages;
+    _subVillages = subVillages;
+    if (skProfile != null) _skProfile = skProfile;
+    _workflowIds = workflowIds;
+    if (facility != null) _defaultFacility = facility;
   }
 
-  /// Network-only side effects that must run after a live user-data parse.
+
   /// Save the side data from a network load (upazila, area, linked
   /// villages, SS ids, SS links, FHIR ids, facilities). The session is
   /// checked before every write, so a sign-out part-way through stops it
@@ -628,6 +643,7 @@ class UserHierarchyService extends ChangeNotifier {
         Analytics.unionAreaLabel((_villages ?? const []).map((v) => v.name));
     if (signedOut()) return;
     await _auth.saveArea(unionArea);
+    if (signedOut()) return;
     Analytics.setLocation(upazila: upazilaName, unionArea: unionArea);
 
     // ── Persist LINKED_VILLAGE_IDS for offline sync ──────────────────────
