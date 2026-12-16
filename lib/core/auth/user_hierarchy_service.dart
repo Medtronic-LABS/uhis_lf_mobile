@@ -316,6 +316,9 @@ class UserHierarchyService extends ChangeNotifier {
 
   late final Future<void> _legacyAdopted;
 
+  /// A network load has started saving a fresh disk copy this app run.
+  bool _freshCacheSaved = false;
+
   /// One-time upgrade step: a disk copy saved before copies carried an owner
   /// has no owner key at all. Builds before that deleted the copy on every
   /// sign-out, so a copy left at app start belongs to the user whose id is
@@ -328,6 +331,10 @@ class UserHierarchyService extends ChangeNotifier {
       if (cache == null || cache.containsKey(_ownerKey)) return;
       final me = await _auth.userId();
       if (me == null) return; // no one to give it to; never read (untagged)
+      // A network load may have saved a fresh copy while this one was being
+      // read; writing the old copy now would overwrite it. Checked right
+      // before the write, with no await in between.
+      if (_freshCacheSaved) return;
       await _auth.saveUserHierarchyCache({...cache, _ownerKey: me});
     } on Object catch (e) {
       debugPrint('[UserHierarchyService] legacy copy not adopted: $e');
@@ -748,6 +755,7 @@ class UserHierarchyService extends ChangeNotifier {
         'defaultFacility': _defaultFacility!.toJson(),
       _ownerKey: owner,
     };
+    _freshCacheSaved = true; // set before the write: see [_adoptLegacyCache]
     await _auth.saveUserHierarchyCache(cache);
   }
 

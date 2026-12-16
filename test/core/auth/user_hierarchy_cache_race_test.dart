@@ -64,6 +64,25 @@ void main() {
     expect(hierarchy.villages, isNull);
   });
 
+  test('the upgrade step never writes the old copy over a fresh one',
+      () async {
+    // Round 7 #2: the app-start upgrade read is slow; the network load
+    // finishes first. Its save must wait, so the fresh copy is written last.
+    final auth = _FakeAuth()..saveGate.complete();
+    final api = await ApiClient.create();
+    api.dio.httpClientAdapter = _JsonAdapter({'entity': entity('FRESH')});
+    final hierarchy = UserHierarchyService(api, auth);
+
+    await hierarchy.prefetch().timeout(const Duration(seconds: 5));
+    expect((auth.saved.single['villages'] as List).single['name'], 'FRESH');
+
+    auth.diskRead.complete(entity('OLD BUILD')); // untagged legacy copy
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(hierarchy.villages?.single.name, 'FRESH');
+    expect((auth.saved.last['villages'] as List).single['name'], 'FRESH');
+  });
+
   test('a copy with no owner, or with empty lists, is never used', () async {
     final noOwner = _FakeAuth()..saveGate.complete();
     final h1 = UserHierarchyService(await ApiClient.create(), noOwner);
