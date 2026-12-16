@@ -111,6 +111,10 @@ class EnrollmentRepository extends ApiRepository {
     required int userId,
     HouseholdDao? householdDao,
     MemberDao? memberDao,
+    // The rows this request carried — reopened for retry when the server
+    // has no record of it.
+    List<String> householdIds = const [],
+    List<String> memberIds = const [],
     int maxAttempts = 4,
     Duration delayBetween = const Duration(seconds: 10),
   }) async {
@@ -136,7 +140,20 @@ class EnrollmentRepository extends ApiRepository {
         debugPrint('[EnrollmentRepository] status poll $attempt/$maxAttempts '
             'entities=${entities is List ? entities.length : 0}');
 
-        if (entities is! List || entities.isEmpty) continue;
+        if (entities is! List || entities.isEmpty) {
+          // An empty list means the server has no record of this batch (the
+          // create endpoint stores every item it ingests as InProgress before
+          // replying) — e.g. it dropped every item as an already-ingested
+          // txnId. Waiting cannot change that, so reopen the rows for retry
+          // as Spice does (OfflineSyncRepository.getSyncStatusForOffline);
+          // a resend is harmless because the server dedupes it by txnId and
+          // the next pull stamps the rows.
+          debugPrint('[EnrollmentRepository] requestId=$requestId unknown to '
+              'the server — reopening for retry');
+          await householdDao?.updateSyncStatus(householdIds, 'NetworkError');
+          await memberDao?.updateSyncStatus(memberIds, 'NetworkError');
+          return;
+        }
 
         var anyInProgress = false;
         for (final raw in entities) {

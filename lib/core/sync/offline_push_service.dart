@@ -67,7 +67,14 @@ class OfflinePushResult {
   final bool hadWork;
 }
 
-enum _PushPollResult { success, failed, inProgress }
+enum _PushPollResult {
+  success,
+  failed,
+  inProgress,
+
+  /// The status reply named nothing: the server holds no record of the batch.
+  unknownToServer,
+}
 
 /// Batch verdict plus the per-assessment breakdown, keyed by the numeric
 /// `referenceId` the server echoes for each entity.
@@ -456,6 +463,26 @@ class OfflinePushService extends ChangeNotifier {
       );
       final poll = outcome.overall;
 
+      if (poll == _PushPollResult.unknownToServer) {
+        debugPrint('[OfflinePush] requestId=$requestId unknown to the server '
+            '— reopening the batch for retry');
+        await _markNetworkOrFailed(
+          householdIds: hhIds,
+          memberIds: allMemberIds,
+          assessmentIds: assessmentIds,
+          followUpIds: pushedFollowUpIds,
+          network: true,
+        );
+        _progress = 1;
+        await refreshCounts();
+        return OfflinePushResult(
+          success: false,
+          hadWork: true,
+          requestId: requestId,
+          message: OfflineSyncStrings.notReceivedChangesKept,
+        );
+      }
+
       // inProgress → leave every row InProgress (no duplicate re-POST).
       if (pendingAssessments.isNotEmpty && poll != _PushPollResult.inProgress) {
         final succeeded = <String>[];
@@ -584,7 +611,19 @@ class OfflinePushService extends ChangeNotifier {
           '[OfflinePush] status poll $attempt/$maxAttempts '
           'entities=${entities is List ? entities.length : 0}',
         );
-        if (entities is! List || entities.isEmpty) continue;
+        if (entities is! List || entities.isEmpty) {
+          // An empty list means the server has no record of this batch (the
+          // create endpoint stores every item it ingests as InProgress before
+          // replying) — e.g. it dropped every item as an already-ingested
+          // txnId. Waiting cannot change that, so reopen the rows for retry
+          // as Spice does (OfflineSyncRepository.getSyncStatusForOffline);
+          // a resend is harmless because the server dedupes it by txnId and
+          // the next pull stamps the rows.
+          return const _PushPollOutcome(
+            overall: _PushPollResult.unknownToServer,
+            assessmentStatus: {},
+          );
+        }
 
         var anyInProgress = false;
         for (final raw in entities) {

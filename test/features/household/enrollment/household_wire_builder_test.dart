@@ -6,6 +6,7 @@ import 'package:uhis_next/core/db/household_dao.dart';
 import 'package:uhis_next/core/db/member_dao.dart';
 import 'package:uhis_next/features/household/enrollment/enrollment_option_ids.dart';
 import 'package:uhis_next/features/household/enrollment/household_wire_builder.dart';
+import 'package:uhis_next/features/visit/forms/pregnancy_outcome_side_effects.dart';
 import 'package:uhis_next/features/visit/forms/form_config.dart';
 
 /// Household / member create payload — single source of truth.
@@ -576,5 +577,27 @@ void main() {
       expect(wire['village'], 'SREERAMPUR');
       expect(wire['subVillage'], 'KHENGTI-02');
     });
+  });
+
+  test('a baby riding a visit push gets the village names', () {
+    final wire = PregnancyOutcomeSideEffects.toHouseholdMemberWire(
+      entity: HouseholdMemberEntity(
+        id: '12',
+        referenceId: '12',
+        name: 'Baby',
+        villageId: '34',
+        subVillageId: '204',
+        isActive: true,
+      ),
+      builder: HouseholdWireBuilder(
+        ids,
+        names: VillageNames.of(
+          villages: {'34': 'SREERAMPUR'},
+          subVillages: {'204': 'KHENGTI-02'},
+        ),
+      ),
+    );
+    expect(wire['village'], 'SREERAMPUR');
+    expect(wire['subVillage'], 'KHENGTI-02');
   });
 }

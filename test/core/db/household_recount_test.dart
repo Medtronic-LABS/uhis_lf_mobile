@@ -139,4 +139,39 @@ void main() {
     expect((await households.getById(other))!.syncStatus, 'Success');
     expect((await households.getById(other))!.memberCount, 1);
   });
+
+  test('the after-pull sweep corrects every undercounted household', () async {
+    // Two households the server holds with too low a count (e.g. a member
+    // added before this fix never sent the household update).
+    final a = await households.insertLocal(
+      HouseholdEntity(
+        id: '0',
+        householdNo: 'A',
+        villageId: '5',
+        memberCount: 1,
+        syncStatus: 'Success',
+      ),
+    );
+    final b = await households.insertLocal(
+      HouseholdEntity(
+        id: '0',
+        householdNo: 'B',
+        villageId: '5',
+        memberCount: 2,
+        syncStatus: 'Success',
+      ),
+    );
+    await addMember(a);
+    await addMember(a);
+    await addMember(b);
+    await addMember(b);
+
+    expect(await households.queueUndercountedHouseholds(), 1);
+
+    final ha = (await households.getById(a))!;
+    final hb = (await households.getById(b))!;
+    expect(ha.memberCount, 2);
+    expect(ha.syncStatus, 'NotSynced');
+    expect(hb.syncStatus, 'Success', reason: 'its count already covers 2');
+  });
 }

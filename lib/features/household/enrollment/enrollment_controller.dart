@@ -507,6 +507,8 @@ class EnrollmentController extends ChangeNotifier {
         userId: userId,
         householdDao: _householdDao,
         memberDao: _memberDao,
+        householdIds: [hhLocalId],
+        memberIds: memberLocalIds,
       );
       debugPrint('[EnrollmentController] background push done');
     } on DioException catch (e) {

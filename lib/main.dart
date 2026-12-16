@@ -455,6 +455,7 @@ class _UhisNextAppState extends State<UhisNextApp>
     memberDao: _memberDao,
     encounterAttach: _shukheeEncounterAttach,
     assessmentHistoryWriter: _mahWriter,
+    hierarchy: _userHierarchy,
   );
   late final OfflinePushService _offlinePush = OfflinePushService(
     api: widget.api,

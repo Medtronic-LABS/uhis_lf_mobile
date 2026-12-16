@@ -165,6 +165,7 @@ Future<void> _pushMemberInBackground({
       deviceId: deviceId,
       userId: userId,
       memberDao: memberDao,
+      memberIds: [memberLocalId],
     );
     debugPrint('[AddMember] background push done localId=$memberLocalId');
   } on DioException catch (e) {
