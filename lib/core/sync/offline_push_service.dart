@@ -8,7 +8,6 @@ import '../auth/auth_repository.dart';
 import '../config/app_config.dart';
 import '../version/app_version_info.dart';
 import '../constants/app_strings.dart';
-import '../db/follow_up_dao.dart';
 import '../db/household_dao.dart';
 import '../db/local_assessment_dao.dart';
 import '../db/member_dao.dart';
@@ -17,7 +16,8 @@ import '../models/provance_dto.dart';
 import 'shukhee_encounter_attach_service.dart';
 import 'sync_activity.dart';
 import '../../features/patient/followup_call_service.dart';
-import '../../features/visit/forms/pregnancy_outcome_side_effects.dart';
+import '../../features/household/enrollment/household_wire_builder.dart';
+import '../auth/user_hierarchy_service.dart';
 
 /// Pending-row counts shown on the Offline Sync screen (Spice parity).
 ///
@@ -67,7 +67,14 @@ class OfflinePushResult {
   final bool hadWork;
 }
 
-enum _PushPollResult { success, failed, inProgress }
+enum _PushPollResult {
+  success,
+  failed,
+  inProgress,
+
+  /// The status reply named nothing: the server holds no record of the batch.
+  unknownToServer,
+}
 
 /// Batch verdict plus the per-assessment breakdown, keyed by the numeric
 /// `referenceId` the server echoes for each entity.
@@ -108,13 +115,19 @@ class OfflinePushService extends ChangeNotifier {
     // Call Logs row the moment this push's poll resolves it -- see
     // ShukheeEncounterAttachService.attachForVisit.
     ShukheeEncounterAttachService? encounterAttach,
+    HouseholdWireBuilder? wireBuilder,
+    // Village / sub-village names for the payload (rows pulled from the
+    // server can hold none) — see HouseholdWireBuilder.names.
+    UserHierarchyService? hierarchy,
   })  : _api = api,
         _auth = auth,
         _households = households,
         _members = members,
         _assessments = assessments,
         _followUpCalls = followUpCalls,
-        _encounterAttach = encounterAttach;
+        _encounterAttach = encounterAttach,
+        _wireBuilderOverride = wireBuilder,
+        _hierarchy = hierarchy;
 
   final ApiClient _api;
   final AuthRepository _auth;
@@ -123,6 +136,18 @@ class OfflinePushService extends ChangeNotifier {
   final LocalAssessmentDao _assessments;
   final FollowUpCallService? _followUpCalls;
   final ShukheeEncounterAttachService? _encounterAttach;
+  final HouseholdWireBuilder? _wireBuilderOverride;
+  final UserHierarchyService? _hierarchy;
+
+  /// Same builder the first enrollment push uses — one source of truth.
+  /// Made once per push, so village names are a snapshot of that moment.
+  HouseholdWireBuilder _newWire() =>
+      _wireBuilderOverride ??
+      HouseholdWireBuilder.fromFormConfig(
+        names: _hierarchy == null
+            ? VillageNames.none
+            : VillageNames.fromHierarchy(_hierarchy),
+      );
 
   /// Cross-caller lock so assessment auto-sync and enrollment do not race.
   static bool isPushInFlight = false;
@@ -197,6 +222,10 @@ class OfflinePushService extends ChangeNotifier {
       final includeFailed =
           syncMode == 'ManualSync' || syncMode == 'InitialSync';
 
+      // After an offline cold start the hierarchy is only on disk; without it
+      // pulled households (which carry no names) would go out with village ''.
+      await _hierarchy?.loadCachedOnly();
+      final wire = _newWire();
       final unsyncedHouseholds =
           await _households.getUnsynced(includeFailed: includeFailed);
       final nestedMemberIds = <String>[];
@@ -212,15 +241,12 @@ class OfflinePushService extends ChangeNotifier {
         profile.lastName?.trim() ?? '',
       ].where((s) => s.isNotEmpty).join(' ');
 
-      final provenance = ProvanceDto.fromMap({
-        // Match Android ProvanceDto / Instant.parse-friendly offset datetime.
-        'modifiedDate': toOfflineOffsetDateTime(DateTime.now()),
-        'organizationId': orgId,
-        'spiceUserId': userId,
-        if (userFhirId.isNotEmpty) 'userId': userFhirId else 'userId': '$userId',
-        'spiceRole': 'SHASTIYA_KORMI',
-      });
-      final provenanceJson = provenance.toJson();
+      final provenanceJson = HouseholdWireBuilder.provenance(
+        userId: userId,
+        userFhirId: userFhirId,
+        organizationId: orgId,
+      );
+      final provenance = ProvanceDto.fromMap(provenanceJson);
       // Android FollowUp provenance omits spiceRole on create; keep assessments
       // on the richer provenance, slim the follow-up copy.
       final followUpProvenance = Map<String, dynamic>.from(provenanceJson)
@@ -236,20 +262,11 @@ class OfflinePushService extends ChangeNotifier {
           nestedMemberIds.add(m.id);
         }
         householdPayloads.add(
-          _householdWire(
-            hh: hh,
-            members: nested
-                .map(
-                  (m) => _memberWire(
-                    m,
-                    provenance: provenanceJson,
-                    nestedUnderHousehold: true,
-                    householdFhirId: null,
-                  ),
-                )
-                .toList(),
+          wire.householdWithMembers(
+            hh,
+            nested,
             provenance: provenanceJson,
-            userId: userId,
+            skUserId: userId,
           ),
         );
       }
@@ -271,11 +288,12 @@ class OfflinePushService extends ChangeNotifier {
           hhFhir = hh?.fhirId;
         }
         standalonePayloads.add(
-          _memberWire(
+          wire.member(
             m,
             provenance: provenanceJson,
             nestedUnderHousehold: false,
             householdFhirId: hhFhir,
+            skUserId: userId,
           ),
         );
       }
@@ -451,6 +469,26 @@ class OfflinePushService extends ChangeNotifier {
       );
       final poll = outcome.overall;
 
+      if (poll == _PushPollResult.unknownToServer) {
+        debugPrint('[OfflinePush] requestId=$requestId unknown to the server '
+            '— reopening the batch for retry');
+        await _markNetworkOrFailed(
+          householdIds: hhIds,
+          memberIds: allMemberIds,
+          assessmentIds: assessmentIds,
+          followUpIds: pushedFollowUpIds,
+          network: true,
+        );
+        _progress = 1;
+        await refreshCounts();
+        return OfflinePushResult(
+          success: false,
+          hadWork: true,
+          requestId: requestId,
+          message: OfflineSyncStrings.notReceivedChangesKept,
+        );
+      }
+
       // inProgress → leave every row InProgress (no duplicate re-POST).
       if (pendingAssessments.isNotEmpty && poll != _PushPollResult.inProgress) {
         final succeeded = <String>[];
@@ -579,7 +617,19 @@ class OfflinePushService extends ChangeNotifier {
           '[OfflinePush] status poll $attempt/$maxAttempts '
           'entities=${entities is List ? entities.length : 0}',
         );
-        if (entities is! List || entities.isEmpty) continue;
+        if (entities is! List || entities.isEmpty) {
+          // An empty list means the server has no record of this batch (the
+          // create endpoint stores every item it ingests as InProgress before
+          // replying) — e.g. it dropped every item as an already-ingested
+          // txnId. Waiting cannot change that, so reopen the rows for retry
+          // as Spice does (OfflineSyncRepository.getSyncStatusForOffline);
+          // a resend is harmless because the server dedupes it by txnId and
+          // the next pull stamps the rows.
+          return const _PushPollOutcome(
+            overall: _PushPollResult.unknownToServer,
+            assessmentStatus: {},
+          );
+        }
 
         var anyInProgress = false;
         for (final raw in entities) {
@@ -678,98 +728,5 @@ class OfflinePushService extends ChangeNotifier {
         await _followUpCalls.markPushFailed(followUpIds);
       } catch (_) {}
     }
-  }
-
-  Map<String, dynamic> _householdWire({
-    required HouseholdEntity hh,
-    required List<Map<String, dynamic>> members,
-    required Map<String, dynamic> provenance,
-    required int userId,
-  }) {
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final villageId = int.tryParse(hh.villageId ?? '') ?? 0;
-    final subVillageId = int.tryParse(hh.subVillageId ?? '') ?? 0;
-    final householdNo =
-        int.tryParse(hh.householdNo ?? '') ?? hh.createdAt ?? nowMs;
-    return {
-      'referenceId': hh.referenceId ?? hh.id,
-      'name': hh.name ?? '',
-      'householdNo': householdNo,
-      'householdType': 'Permanent',
-      'villageId': villageId,
-      if (subVillageId > 0) 'subVillageId': subVillageId,
-      'village': hh.village ?? '',
-      'shasthyaShebikaId': userId,
-      'noOfPeople': hh.memberCount ?? members.length,
-      'latitude': hh.latitude ?? 0.0,
-      'longitude': hh.longitude ?? 0.0,
-      'provenance': provenance,
-      'householdMembers': members,
-      'createdAt': hh.createdAt ?? nowMs,
-      'updatedAt': hh.updatedAt ?? nowMs,
-    };
-  }
-
-  /// Wire DTO for create — enrollment fields when present, baby-safe defaults
-  /// otherwise. [nestedUnderHousehold] omits server `householdId` so the
-  /// member is created under the parent household reference only.
-  Map<String, dynamic> _memberWire(
-    HouseholdMemberEntity m, {
-    required Map<String, dynamic> provenance,
-    required bool nestedUnderHousehold,
-    required String? householdFhirId,
-  }) {
-    final base = PregnancyOutcomeSideEffects.toHouseholdMemberWire(
-      entity: m,
-      provenance: provenance,
-    );
-    // Enrich with enrollment fields the baby helper leaves blank.
-    base['nationalId'] = m.nationalId ?? '';
-    base['idType'] = _normalizeIdType(m.idType);
-    base['isHouseholdHead'] = m.isHouseholdHead;
-    base['maritalStatus'] = (m.maritalStatus ?? '').toLowerCase();
-    base['disability'] = _disabilityValue(m.disability);
-    base['phoneNumber'] = m.phone ?? '';
-    base['phoneNumberCategory'] = m.phoneNumberCategory ?? '';
-    base['isChild'] = _isChild(m.dob);
-    base['householdReferenceId'] =
-        m.householdReferenceId ?? m.householdId ?? '';
-
-    if (nestedUnderHousehold) {
-      base.remove('householdId');
-    } else if (householdFhirId != null && householdFhirId.isNotEmpty) {
-      base['householdId'] = householdFhirId;
-    } else {
-      // Prefer server id; never send a bare local PK as householdId.
-      base.remove('householdId');
-      if (m.householdFhirId != null && m.householdFhirId!.isNotEmpty) {
-        base['householdId'] = m.householdFhirId;
-      }
-    }
-    return base;
-  }
-
-  static String _normalizeIdType(String? raw) {
-    if (raw == null || raw.isEmpty) return 'na';
-    final s = raw.toLowerCase().replaceAll(' ', '');
-    return switch (s) {
-      'nationalid' => 'nid',
-      'notavailable' => 'na',
-      _ => s,
-    };
-  }
-
-  static String _disabilityValue(String? status) {
-    final s = (status ?? '').toLowerCase();
-    return (s == 'none' || s == 'absent' || s == 'no' || s.isEmpty)
-        ? 'absent'
-        : 'present';
-  }
-
-  static bool _isChild(String? dob) {
-    if (dob == null || dob.isEmpty) return false;
-    final parsed = DateTime.tryParse(dob);
-    if (parsed == null) return false;
-    return DateTime.now().difference(parsed).inDays < 18 * 365;
   }
 }

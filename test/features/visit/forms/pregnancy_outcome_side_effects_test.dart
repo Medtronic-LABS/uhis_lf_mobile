@@ -1,5 +1,6 @@
 library;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -7,6 +8,7 @@ import 'package:uhis_next/core/db/app_database.dart';
 import 'package:uhis_next/core/db/member_dao.dart';
 import 'package:uhis_next/core/db/patient_dao.dart';
 import 'package:uhis_next/features/visit/forms/canonical_visit_data.dart';
+import 'package:uhis_next/features/visit/forms/form_config.dart';
 import 'package:uhis_next/features/visit/forms/pregnancy_outcome_side_effects.dart';
 
 Future<AppDatabase> _openInMemoryDb() async {
@@ -22,7 +24,12 @@ Future<AppDatabase> _openInMemoryDb() async {
 }
 
 void main() {
-  setUpAll(() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    // Baby wire maps resolve option ids from field_library.json (loaded at
+    // app startup in main.dart).
+    await FormConfig.loadAndCache(rootBundle);
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   });

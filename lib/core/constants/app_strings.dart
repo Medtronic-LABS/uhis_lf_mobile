@@ -597,6 +597,9 @@ abstract final class OfflineSyncStrings {
       getTranslatedString('OfflineSync.nothingPendingToSync', 'Nothing pending to sync');
   static String get noNetworkChangesKept =>
       getTranslatedString('OfflineSync.noNetworkChangesKept', 'No network — changes kept for retry');
+  static String get notReceivedChangesKept => getTranslatedString(
+      'OfflineSync.notReceivedChangesKept',
+      'Server did not receive the changes — kept for retry');
   static String get followUpSyncFailedRetry => getTranslatedString(
       'OfflineSync.followUpSyncFailedRetry', 'Follow-up sync failed — retry Offline Sync');
   static String get reportedFailedForSomeRecords => getTranslatedString(
