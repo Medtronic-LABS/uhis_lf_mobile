@@ -9,6 +9,7 @@ import 'package:uhis_next/features/visit/forms/form_config.dart';
 import 'package:uhis_next/features/visit/forms/unified_form_notifier.dart';
 import 'package:uhis_next/features/visit/forms/unified_payload_mapper.dart';
 import 'package:uhis_next/features/visit/forms/unified_section_rules.dart';
+import 'package:uhis_next/features/visit/forms/visit_summary_details.dart';
 
 /// Family Planning (`FAMILY_PLANNING`) against Spice's
 /// family_planning_form.json, AssessmentViewModel (rename to
@@ -131,6 +132,19 @@ void main() {
       );
       expect(ncd.isReferred, isTrue);
       expect(ncd.reasons, ['High BP']);
+    });
+
+    test('Step 3 Accept adds no referral keys to FP on a referred visit', () {
+      // applyStep3Summary passes the visit's referral to every row.
+      expect(
+        VisitSummaryDetails.patchFor(
+          assessmentType: 'FAMILY_PLANNING',
+          isReferred: true,
+          referralFacilityType: 'Community Clinic',
+          referredSiteId: '42',
+        ),
+        isEmpty,
+      );
     });
   });
 

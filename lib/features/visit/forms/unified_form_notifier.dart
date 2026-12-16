@@ -48,6 +48,7 @@ import 'form_config.dart';
 import 'rmnch_follow_up_calculator.dart';
 import 'unified_payload_mapper.dart';
 import 'unified_section_rules.dart';
+import 'visit_summary_details.dart';
 import 'vitals_trend.dart';
 import '../../../core/i18n/app_date_format.dart';
 
@@ -267,15 +268,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Read by [visit_form_screen] after submit to propagate to the Step-3 card.
   bool get lastIsReferred => _lastIsReferred;
 
-  /// Assessment types that are never referred on Android — neither form has
-  /// a referral outcome (AssessmentRepository.getReferralStatus(null) →
-  /// Recovered) — so another programme's referral on the same visit must not
-  /// mark them referred: for FP the server would open a FAMILY_PLANNING
-  /// referral ticket (fhir-mapper createReferralTicket).
-  static const neverReferredAssessmentTypes = {'PWPROFILE', 'FAMILY_PLANNING'};
+  static const neverReferredAssessmentTypes =
+      VisitSummaryDetails.neverReferredAssessmentTypes;
 
   /// The referral one saved assessment carries: the visit's referral, except
-  /// for [neverReferredAssessmentTypes], which are never referred.
+  /// for [VisitSummaryDetails.neverReferredAssessmentTypes] (PW, FP).
   static ({bool isReferred, List<String>? reasons}) referralForAssessment({
     required String assessmentType,
     required bool visitReferred,
