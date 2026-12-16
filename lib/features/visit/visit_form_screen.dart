@@ -428,10 +428,11 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
         .map(Programme.fromString)
         .where((p) => p != Programme.unknown)
         .toSet();
-    // Nothing saved (e.g. a PW-only visit with an LMP under 6 weeks): like
-    // Spice, no visit is recorded — no follow-up date for a woman who is not
-    // enrolled. The draft is still cleared: Spice keeps nothing either.
-    final savedAnything = formNotifier.lastSavedCount > 0;
+    // Everything withheld (e.g. a PW-only visit with an LMP under 6 weeks):
+    // like Spice, no visit is recorded — no follow-up date for a woman who is
+    // not enrolled. The draft is still cleared: Spice keeps nothing either.
+    final allWithheld = formNotifier.lastWithheldFormTypes.isNotEmpty &&
+        formNotifier.lastSavedCount == 0;
     try {
       final draft = await draftDao.getDraft(widget.visitId);
       debugPrint('[VisitForm] draft=${draft != null ? "found" : "null"}');
@@ -553,7 +554,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                 '[VisitForm] sync deferred until Step 3 Accept (Spice parity)',
               );
             }
-            if (patientId != null && savedAnything) {
+            if (patientId != null && !allWithheld) {
               // PO-only (Spice pregnancy-outcome summary) has no follow-up;
               // defer next_due_at until a PNC visit or Step 3 PNC accept.
               final poOnly = hasPregnancyOutcome &&

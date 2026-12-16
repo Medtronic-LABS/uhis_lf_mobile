@@ -332,8 +332,10 @@ abstract final class VisitSummaryDetails {
 
     // Referral facility keys — Spice RMNCH / NCD / TB / Eye summary spinners.
     // Eye's `referredSite` (org FHIR) stays from form submit; site id / type
-    // from Step 3 still merge when referred.
-    if (isReferred) {
+    // from Step 3 still merge when referred. PW registration is never
+    // referred (Spice's PW summary has no referral field), even when another
+    // programme on the visit refers.
+    if (isReferred && type != 'PWPROFILE') {
       if (referralFacilityType != null && referralFacilityType.isNotEmpty) {
         patch['referralFacilityType'] = referralFacilityType;
       }
