@@ -174,4 +174,27 @@ void main() {
     expect(ha.syncStatus, 'NotSynced');
     expect(hb.syncStatus, 'Success', reason: 'its count already covers 2');
   });
+
+  test('a pull that leaves out the SS keeps the stored SS', () async {
+    // PR #806 review: blanking it here made the next push send the SK's id.
+    final hhId = await households.insertLocal(
+      HouseholdEntity(
+        id: '0',
+        fhirId: 'fhir-ss',
+        householdNo: 'HH1',
+        villageId: '5',
+        shasthyaShebikaId: '77',
+        syncStatus: 'Success',
+      ),
+    );
+    await households.upsertManyFromBE([
+      HouseholdEntity(
+        id: '0',
+        fhirId: 'fhir-ss',
+        householdNo: 'HH1',
+        villageId: '5',
+      ),
+    ]);
+    expect((await households.getById(hhId))?.shasthyaShebikaId, '77');
+  });
 }

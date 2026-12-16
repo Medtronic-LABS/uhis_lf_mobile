@@ -654,6 +654,10 @@ class HouseholdDao {
             keepStoredIfMissing(entity.subVillageName, existing.subVillageName),
         createdBySpiceUserId: keepStoredIfMissing(
             entity.createdBySpiceUserId, existing.createdBySpiceUserId),
+        // A pull without the SS must not blank it: the next push would then
+        // send no SS, or (for an old local row) the SK's id.
+        shasthyaShebikaId: keepStoredIfMissing(
+            entity.shasthyaShebikaId, existing.shasthyaShebikaId),
       );
       await tx.update(
         AppDatabase.tableHouseholds,

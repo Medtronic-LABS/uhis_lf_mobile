@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -609,7 +610,10 @@ class EnrollmentController extends ChangeNotifier {
         villageId: parentVillageId,
         subVillageId: subVillageId,
         subVillageName: subVillageName,
-        memberCount: 1 + _members.length,
+        // noOfPeople: the size the SK declared, or the registered count if
+        // more were registered — Spice HouseHoldRepository
+        // checkHeadCountOfHouseHold.
+        memberCount: math.max(hh.numberOfMembers, 1 + _members.length),
         householdType: _ids.householdType(hh.householdType),
         householdHeadOccupation: _ids.occupation(hh.occupation),
         otherOccupation:

@@ -980,9 +980,18 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       var subVillageName =
           household?.subVillageName ?? widget.existingSubVillageName ?? '';
 
-      // Village lists from memory or disk, never the network: saving a member
-      // must not wait on a request. Used by both lookups below.
+      // Village lists from memory or disk first: saving a member must not
+      // wait on a request. Only when there is no copy at all and a village
+      // has to be looked up, try the network briefly (offline fails fast or
+      // times out) rather than saving an empty village.
       await hierarchy.loadCachedOnly();
+      if ((subVillageId.isEmpty || villageId.isEmpty) &&
+          hierarchy.ssWorkers == null &&
+          hierarchy.subVillages == null) {
+        await hierarchy
+            .prefetch()
+            .timeout(const Duration(seconds: 10), onTimeout: () {});
+      }
 
       // Households enrolled before v37 have no sub-village of their own, and a
       // NID-scan entry can arrive with neither — fall back to the worker's

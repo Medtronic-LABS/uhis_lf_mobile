@@ -432,6 +432,34 @@ void main() {
     expect(m.containsKey('createdByRoleName'), isFalse);
   });
 
+  test('a pulled household without an SS is not given the SK as its SS', () {
+    // PR #806 review: the undercount sweep re-sends pulled households;
+    // sending SK 5 as the SS would move the household on the server. Spice
+    // only ever sends the stored / chosen SS.
+    final pulled = builder.householdWithMembers(
+      HouseholdEntity(
+        id: '12',
+        fhirId: '9002',
+        householdNo: 'HH12',
+        villageId: '5',
+      ),
+      const [],
+      provenance: provenance,
+      skUserId: 5,
+    );
+    expect(pulled.containsKey('shasthyaShebikaId'), isFalse);
+
+    // A household enrolled on this phone before v62 (no SS stored) still
+    // falls back to the SK, as the old retry path did.
+    final legacyLocal = builder.householdWithMembers(
+      HouseholdEntity(id: '14', householdNo: 'HH14', villageId: '5'),
+      const [],
+      provenance: provenance,
+      skUserId: 5,
+    );
+    expect(legacyLocal['shasthyaShebikaId'], 5);
+  });
+
   test('a row registered on this phone keeps its SK after its first push',
       () {
     // PR #806 review A: once the first push stamps a fhirId, the "no server

@@ -113,8 +113,10 @@ class HouseholdWireBuilder {
   /// `households[]` entry with [memberRows] nested — the one call both the
   /// first enrollment push and the Offline Sync retry make.
   ///
-  /// Rows enrolled before v62 never stored the SS worker; they fall back to
-  /// [skUserId], which is what the old retry path sent.
+  /// Rows enrolled on this phone before v62 never stored the SS worker; they
+  /// fall back to [skUserId], which is what the old retry path sent. A
+  /// household from the server never does: sending the SK's id would move it
+  /// to another SS (Spice only sends the stored / chosen SS).
   Map<String, dynamic> householdWithMembers(
     HouseholdEntity hh,
     List<HouseholdMemberEntity> memberRows, {
@@ -135,7 +137,7 @@ class HouseholdWireBuilder {
           ),
       ],
       provenance: provenance,
-      fallbackShasthyaShebikaId: skUserId,
+      fallbackShasthyaShebikaId: _notEmpty(hh.fhirId) ? null : skUserId,
       skUserId: skUserId,
     );
   }
