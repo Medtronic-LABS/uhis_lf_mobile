@@ -361,12 +361,22 @@ class UserHierarchyService extends ChangeNotifier {
   /// network: no-op when already loaded, else read the disk cache. For save
   /// paths that must not wait on a request (an offline save would otherwise
   /// sit through the connect timeout and retries of [prefetch]).
+  ///
+  /// Once the disk copy is applied it is not read again this session, and a
+  /// network load that finishes while the disk read is in flight wins: the
+  /// older disk copy is then discarded rather than applied over it.
   Future<void> loadCachedOnly() async {
-    if (_ready) return;
+    if (_ready || _cacheApplied) return;
     final cache = await _auth.loadUserHierarchyCache();
-    if (cache == null) return;
+    if (cache == null || _ready || _cacheApplied) return;
     _applyEntity(cache);
+    _cacheApplied = true;
+    notifyListeners();
   }
+
+  /// The disk copy was applied by [loadCachedOnly]. Not [_ready]: a later
+  /// [prefetch] must still fetch fresh data from the network.
+  bool _cacheApplied = false;
 
   Future<void> prefetch({bool forceRefresh = false}) async {
     if (!forceRefresh && _ready) {
@@ -726,6 +736,7 @@ class UserHierarchyService extends ChangeNotifier {
     _shukheeControls = ShukheeControls.defaults;
     _error = null;
     _ready = false;
+    _cacheApplied = false;
     _flagsFetched = false;
     _inflightFetch = null;
     // Disk cache survives logout (UHIS parity); [invalidate] clears memory only.

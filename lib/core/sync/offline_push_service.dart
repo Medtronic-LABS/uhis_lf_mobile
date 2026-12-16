@@ -140,7 +140,9 @@ class OfflinePushService extends ChangeNotifier {
   final UserHierarchyService? _hierarchy;
 
   /// Same builder the first enrollment push uses — one source of truth.
-  late final HouseholdWireBuilder _wire = _wireBuilderOverride ??
+  /// Made once per push, so village names are a snapshot of that moment.
+  HouseholdWireBuilder _newWire() =>
+      _wireBuilderOverride ??
       HouseholdWireBuilder.fromFormConfig(
         names: _hierarchy == null
             ? VillageNames.none
@@ -220,6 +222,7 @@ class OfflinePushService extends ChangeNotifier {
       final includeFailed =
           syncMode == 'ManualSync' || syncMode == 'InitialSync';
 
+      final wire = _newWire();
       final unsyncedHouseholds =
           await _households.getUnsynced(includeFailed: includeFailed);
       final nestedMemberIds = <String>[];
@@ -256,7 +259,7 @@ class OfflinePushService extends ChangeNotifier {
           nestedMemberIds.add(m.id);
         }
         householdPayloads.add(
-          _wire.householdWithMembers(
+          wire.householdWithMembers(
             hh,
             nested,
             provenance: provenanceJson,
@@ -282,7 +285,7 @@ class OfflinePushService extends ChangeNotifier {
           hhFhir = hh?.fhirId;
         }
         standalonePayloads.add(
-          _wire.member(
+          wire.member(
             m,
             provenance: provenanceJson,
             nestedUnderHousehold: false,

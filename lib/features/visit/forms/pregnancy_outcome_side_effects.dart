@@ -29,6 +29,8 @@ class PregnancyOutcomeSideEffects {
     required String? motherMemberId,
     required String? motherPatientId,
     required String? householdId,
+    // The SK recording the outcome — stored as the babies' registrar.
+    int? skUserId,
     Map<String, dynamic>? provenance,
   }) async {
     final wireBabies = <Map<String, dynamic>>[];
@@ -66,6 +68,8 @@ class PregnancyOutcomeSideEffects {
         ? mother.name!.trim()
         : 'Mother';
     final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final registrar =
+        (skUserId != null && skUserId > 0) ? '$skUserId' : null;
 
     final localHouseholdId = householdId ?? mother.householdId;
 
@@ -98,6 +102,10 @@ class PregnancyOutcomeSideEffects {
           subVillageId: mother.subVillageId,
           subVillageName: mother.subVillageName,
           shasthyaShebikaId: mother.shasthyaShebikaId,
+          shasthyaKormiId: registrar,
+          createdBySpiceUserId: registrar,
+          createdByRoleName:
+              registrar == null ? null : HouseholdWireBuilder.skRole,
           isActive: true,
           isHouseholdHead: false,
           motherReferenceId: mother.referenceId ?? mother.id,
@@ -218,11 +226,13 @@ class PregnancyOutcomeSideEffects {
     required HouseholdMemberEntity entity,
     Map<String, dynamic>? provenance,
     HouseholdWireBuilder? builder,
+    int? skUserId,
   }) {
     return (builder ?? HouseholdWireBuilder.fromFormConfig()).member(
       entity,
       provenance: provenance,
       nestedUnderHousehold: false,
+      skUserId: skUserId,
     );
   }
 }

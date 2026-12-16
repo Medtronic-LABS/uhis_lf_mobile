@@ -432,7 +432,55 @@ void main() {
     expect(m.containsKey('createdByRoleName'), isFalse);
   });
 
-  test('village name maps are built once, and again after a refresh', () {
+  test('a row registered on this phone keeps its SK after its first push',
+      () {
+    // PR #806 review A: once the first push stamps a fhirId, the "no server
+    // id → this SK" fallback no longer applies; the registrar stored at
+    // creation must still go out.
+    final member = HouseholdMemberEntity(
+      id: '21',
+      referenceId: '21',
+      fhirId: '9201',
+      name: 'Rina',
+      gender: 'female',
+      villageId: '5',
+      isActive: true,
+      shasthyaKormiId: '5',
+      createdBySpiceUserId: '5',
+      createdByRoleName: HouseholdWireBuilder.skRole,
+    );
+    final wire = builder.member(
+      member,
+      provenance: null,
+      nestedUnderHousehold: false,
+      skUserId: 5,
+    );
+    expect(wire['shasthyaKormiId'], 5);
+    expect(wire['createdBySpiceUserId'], 5);
+    expect(wire['createdByRoleName'], HouseholdWireBuilder.skRole);
+  });
+
+  test('a baby pushed with an assessment carries the SK (review B)', () {
+    final baby = HouseholdMemberEntity(
+      id: '22',
+      referenceId: '22',
+      name: 'Baby of Rina',
+      gender: 'female',
+      villageId: '5',
+      isActive: true,
+      motherReferenceId: '21',
+    );
+    final wire = PregnancyOutcomeSideEffects.toHouseholdMemberWire(
+      entity: baby,
+      builder: builder,
+      skUserId: 5,
+    );
+    expect(wire['shasthyaKormiId'], 5);
+    expect(wire['createdBySpiceUserId'], 5);
+  });
+
+  test('village names are a snapshot: built once per save or push', () {
+    _CountingVillage.reads = 0;
     final hierarchy = _FakeHierarchy([_CountingVillage('5', 'SREERAMPUR')]);
     final names = VillageNames.fromHierarchy(hierarchy);
 
@@ -441,10 +489,10 @@ void main() {
     }
     expect(_CountingVillage.reads, 1, reason: 'map built once, not per lookup');
 
-    // A hierarchy refresh replaces the list; the next lookup sees it.
+    // A hierarchy refresh is picked up by the next save / push's snapshot.
     hierarchy.villageList = [_CountingVillage('5', 'SREERAMPUR NEW')];
-    expect(names.village('5'), 'SREERAMPUR NEW');
-    expect(_CountingVillage.reads, 2);
+    expect(VillageNames.fromHierarchy(hierarchy).village('5'),
+        'SREERAMPUR NEW');
   });
 
   test('new registration sends the income range only, never a made-up '

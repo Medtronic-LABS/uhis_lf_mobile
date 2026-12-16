@@ -284,6 +284,13 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   /// server — surfaces a de-duplication banner and loads authoritative details.
   Patient? _existingPatient;
 
+  /// The NID [_existingPatient] was found for, plus the form values just
+  /// before that match filled them and the values it put in — so the fill
+  /// can be undone when the NID changes to one that isn't registered.
+  String? _matchedNid;
+  _MatchFields? _beforeMatch;
+  _MatchFields? _fromMatch;
+
   /// AppBar context for standalone link-member (batch flow reads controller).
   String _headerHouseholdLabel = '';
   String _headerPhoneRaw = '';
@@ -644,6 +651,9 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           _nidScanned = true;
           _idType = 'National ID';
           _existingPatient = null;
+          _matchedNid = null;
+          _beforeMatch = null;
+          _fromMatch = null;
           if (data.nidNumber != null) _brnCtrl.text = data.nidNumber!;
           if (data.name != null) _nameCtrl.text = data.name!;
           _applyDateOfBirth(EnrollmentDob.parse(data.dateOfBirth));
@@ -676,6 +686,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       if (_brnCtrl.text.trim() != nid.trim()) return;
       setState(() {
         _existingPatient = patient;
+        _matchedNid = nid.trim();
+        _beforeMatch = _currentMatchFields();
         final name = patient.name;
         if (name != null && name.isNotEmpty) _nameCtrl.text = name;
         _applyDateOfBirth(EnrollmentDob.parse(patient.dob));
@@ -684,12 +696,62 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         if (phone != null && phone.isNotEmpty) {
           _mobileCtrl.text = phone;
         }
+        _fromMatch = _currentMatchFields();
       });
     } on DioException catch (_) {
       // Offline or transport error — keep OCR values, no user-facing error.
     } on ApiException catch (e) {
       debugPrint('Add member: patient lookup failed: $e');
     }
+  }
+
+  _MatchFields _currentMatchFields() => (
+        name: _nameCtrl.text,
+        dob: _dob,
+        gender: _gender,
+        phone: _mobileCtrl.text,
+      );
+
+  /// Typed / edited ID number. Drops a match made for a different NID, and
+  /// looks up only a complete NID (10, 13 or 17 digits) — not every keystroke
+  /// from the 10th on.
+  void _onIdNumberChanged(String value) {
+    final nid = value.trim();
+    if (_existingPatient != null && nid != _matchedNid) _dropMatch();
+    if (_idType == EnrollmentIdNumber.nationalId &&
+        RegExp(r'^\d+$').hasMatch(nid) &&
+        EnrollmentIdNumber.nidLengths.contains(nid.length)) {
+      _lookupExisting(nid);
+    }
+  }
+
+  /// Undo what a lookup match filled in, field by field, leaving any field
+  /// the user has changed since alone.
+  void _dropMatch() {
+    final before = _beforeMatch;
+    final filled = _fromMatch;
+    setState(() {
+      _existingPatient = null;
+      _matchedNid = null;
+      _beforeMatch = null;
+      _fromMatch = null;
+      if (before == null || filled == null) return;
+      if (_nameCtrl.text == filled.name) _nameCtrl.text = before.name;
+      if (_mobileCtrl.text == filled.phone) _mobileCtrl.text = before.phone;
+      if (_gender == filled.gender) _gender = before.gender;
+      if (_dob == filled.dob && before.dob != filled.dob) {
+        if (before.dob == null) {
+          _dob = null;
+          _dobCtrl.clear();
+          _ageCtrl.clear();
+          _ageInYears = 0;
+          _ageUnit = '';
+          _ageSummary = null;
+        } else {
+          _applyDateOfBirth(before.dob);
+        }
+      }
+    });
   }
 
   /// Map a server gender string onto one of the segmented-button options,
@@ -857,7 +919,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       // NID-scan entry can arrive with neither — fall back to the worker's
       // hierarchy, then derive the missing level from the one we do have.
       if (subVillageId.isEmpty || villageId.isEmpty) {
-        await hierarchy.prefetch();
+        // Cache only: saving a member must never wait on the network.
+        await hierarchy.loadCachedOnly();
         final subs = <SubVillageRef>[
           ...(hierarchy.ssWorkers ?? []).expand((s) => s.subVillages),
           ...(hierarchy.subVillages ?? const <SubVillageRef>[]),
@@ -889,7 +952,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       // from VillageEntity / SubVillageEntity). The household row can hold no
       // names — the server never returns them — and the screen's fallback is
       // a display name, which for a household is its sub-village.
-      // Cache only: saving a member must never wait on the network.
       await hierarchy.loadCachedOnly();
       final names = VillageNames.fromHierarchy(hierarchy);
       villageName = names.village(villageId) ?? villageName;
@@ -925,6 +987,10 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           subVillageId: subVillageId.isEmpty ? null : subVillageId,
           subVillageName: subVillageName.isEmpty ? null : subVillageName,
           shasthyaShebikaId: household?.shasthyaShebikaId,
+          // The registering SK, stored so later pushes keep the registrar.
+          shasthyaKormiId: userId > 0 ? '$userId' : null,
+          createdBySpiceUserId: userId > 0 ? '$userId' : null,
+          createdByRoleName: userId > 0 ? HouseholdWireBuilder.skRole : null,
           maritalStatus: ids.maritalStatus(member.maritalStatus),
           disability: ids.disability(member.disabilityStatus),
           guardianId: member.guardianId,
@@ -1226,7 +1292,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                         inputFormatters: EnrollmentIdNumber.formatters(_idType),
                         onChanged: (value) {
                           _clearError('idNumber');
-                          if (value.length >= 10) _lookupExisting(value);
+                          _onIdNumberChanged(value);
                         },
                         errorText: _fieldErrors['idNumber'],
                       ),
@@ -1292,7 +1358,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                                   EnrollmentIdNumber.formatters(_idType),
                               onChanged: (value) {
                                 _clearError('idNumber');
-                                if (value.length >= 10) _lookupExisting(value);
+                                _onIdNumberChanged(value);
                               },
                               errorText: _fieldErrors['idNumber'],
                             ),
@@ -1765,3 +1831,11 @@ class _QuestionLabel extends StatelessWidget {
     );
   }
 }
+
+/// Form fields a patient lookup match can fill.
+typedef _MatchFields = ({
+  String name,
+  DateTime? dob,
+  String? gender,
+  String phone,
+});

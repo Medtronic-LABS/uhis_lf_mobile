@@ -81,13 +81,13 @@ class AssessmentRepository extends ChangeNotifier {
   final MemberAssessmentHistoryWriter? _assessmentHistoryWriter;
   final UserHierarchyService? _hierarchy;
 
-  /// Same builder Offline Sync uses, with the worker's village names.
-  late final HouseholdWireBuilder _memberWire =
-      HouseholdWireBuilder.fromFormConfig(
-    names: _hierarchy == null
-        ? VillageNames.none
-        : VillageNames.fromHierarchy(_hierarchy),
-  );
+  /// Same builder Offline Sync uses, with the worker's village names. Made
+  /// once per push, so the names are a snapshot of that moment.
+  HouseholdWireBuilder _newMemberWire() => HouseholdWireBuilder.fromFormConfig(
+        names: _hierarchy == null
+            ? VillageNames.none
+            : VillageNames.fromHierarchy(_hierarchy),
+      );
 
   bool _isSyncing = false;
   bool get isSyncing => _isSyncing;
@@ -507,12 +507,14 @@ class AssessmentRepository extends ChangeNotifier {
           includeFailed: includeFailedMembers,
         );
         if (pendingMembers.isNotEmpty) {
+          final memberWire = _newMemberWire();
           householdMemberPayloads = pendingMembers
               .map(
                 (m) => PregnancyOutcomeSideEffects.toHouseholdMemberWire(
                   entity: m,
                   provenance: provenance.toJson(),
-                  builder: _memberWire,
+                  builder: memberWire,
+                  skUserId: userId,
                 ),
               )
               .toList();

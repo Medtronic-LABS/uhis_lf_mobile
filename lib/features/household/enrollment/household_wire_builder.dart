@@ -370,76 +370,45 @@ class HouseholdWireBuilder {
   static bool _notEmpty(String? s) => s != null && s.isNotEmpty;
 }
 
-/// Village and sub-village names by id, read from the worker's hierarchy at
-/// lookup time (so a builder made before the hierarchy loaded still resolves
-/// names later). Never touches the network: an offline push uses whatever the
-/// hierarchy already holds, and falls back to the name stored on the row.
+/// Village and sub-village names by id: a snapshot of the worker's hierarchy,
+/// taken when the builder is made (once per save or push). Never touches the
+/// network: an offline push uses whatever the hierarchy already holds, and
+/// falls back to the name stored on the row.
 class VillageNames {
   const VillageNames._(this._villages, this._subVillages);
 
   /// No hierarchy available — the builder uses the names on the rows.
   static const none = VillageNames._(null, null);
 
-  /// The maps are built on first use and rebuilt only when the hierarchy's
-  /// lists change (a refresh replaces them), not on every lookup.
-  factory VillageNames.fromHierarchy(UserHierarchyService hierarchy) {
-    final villages = _Memo<Map<String, String>>(
-      () => [hierarchy.villages],
-      () => {for (final v in hierarchy.villages ?? const []) v.id: v.name},
-    );
-    final subVillages = _Memo<Map<String, String>>(
-      () => [hierarchy.subVillages, hierarchy.ssWorkers],
-      () => {
-        for (final s in [
-          ...?hierarchy.subVillages,
-          for (final w in hierarchy.ssWorkers ?? const <SsWorker>[])
-            ...w.subVillages,
-        ])
-          s.id: s.name,
-      },
-    );
-    return VillageNames._(villages.get, subVillages.get);
-  }
+  factory VillageNames.fromHierarchy(UserHierarchyService hierarchy) =>
+      VillageNames._(
+        {for (final v in hierarchy.villages ?? const []) v.id: v.name},
+        {
+          for (final s in [
+            ...?hierarchy.subVillages,
+            for (final w in hierarchy.ssWorkers ?? const <SsWorker>[])
+              ...w.subVillages,
+          ])
+            s.id: s.name,
+        },
+      );
 
   /// For tests: fixed id → name maps.
   factory VillageNames.of({
     Map<String, String> villages = const {},
     Map<String, String> subVillages = const {},
   }) =>
-      VillageNames._(() => villages, () => subVillages);
+      VillageNames._(villages, subVillages);
 
-  final Map<String, String> Function()? _villages;
-  final Map<String, String> Function()? _subVillages;
+  final Map<String, String>? _villages;
+  final Map<String, String>? _subVillages;
 
   String? village(String? id) => _lookup(_villages, id);
   String? subVillage(String? id) => _lookup(_subVillages, id);
 
-  static String? _lookup(Map<String, String> Function()? names, String? id) {
+  static String? _lookup(Map<String, String>? names, String? id) {
     if (names == null || id == null || id.trim().isEmpty) return null;
-    final name = names()[id.trim()];
+    final name = names[id.trim()];
     return (name == null || name.trim().isEmpty) ? null : name;
-  }
-}
-
-/// Caches [build]'s result until one of [sources] is a different object.
-class _Memo<T> {
-  _Memo(this._sources, this._build);
-
-  final List<Object?> Function() _sources;
-  final T Function() _build;
-  List<Object?>? _seen;
-  T? _value;
-
-  T get() {
-    final now = _sources();
-    final seen = _seen;
-    if (seen != null &&
-        seen.length == now.length &&
-        Iterable<int>.generate(now.length)
-            .every((i) => identical(seen[i], now[i]))) {
-      return _value as T;
-    }
-    _seen = now;
-    return _value = _build();
   }
 }

@@ -22,6 +22,7 @@ import 'enrollment_id_number.dart';
 import 'enrollment_mobile_number.dart';
 import 'enrollment_option_ids.dart';
 import 'enrollment_repository.dart';
+import 'household_wire_builder.dart';
 import 'models/household_enrollment_models.dart';
 
 /// Controller for managing household enrollment state across all screens.
@@ -398,6 +399,7 @@ class EnrollmentController extends ChangeNotifier {
         // 1) Persist first so referenceIds are stable local autoincrement PKs.
         final result = await _persistLocally(
           location: (latitude: location.latitude, longitude: location.longitude),
+          skUserId: userId,
         );
         if (result == null) {
           _error = EnrollmentStrings.saveLocallyFailedError;
@@ -563,6 +565,7 @@ class EnrollmentController extends ChangeNotifier {
   /// Returns the local ids used as create `referenceId`s.
   Future<EnrollmentResult?> _persistLocally({
     required ({double latitude, double longitude}) location,
+    required int skUserId,
   }) async {
     final householdDao = _householdDao;
     final memberDao = _memberDao;
@@ -575,6 +578,9 @@ class EnrollmentController extends ChangeNotifier {
     final hh = _household!;
     final head = _householdHead!;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
+    // The registering SK, stored on every row so later pushes (after the row
+    // has a server id) still say who registered it.
+    final registrar = skUserId > 0 ? '$skUserId' : null;
 
     // Keep the two levels apart on every row. spice-service resolves the
     // hierarchy from villageId + subVillageId, so collapsing them (which the
@@ -598,6 +604,7 @@ class EnrollmentController extends ChangeNotifier {
         id: '0',
         householdNo: hh.householdNumber,
         name: head.name,
+        createdBySpiceUserId: registrar,
         village: parentVillageName,
         villageId: parentVillageId,
         subVillageId: subVillageId,
@@ -654,6 +661,10 @@ class EnrollmentController extends ChangeNotifier {
           subVillageId: subVillageId,
           subVillageName: subVillageName,
           shasthyaShebikaId: _nonEmpty(hh.healthWorkerId),
+          shasthyaKormiId: registrar,
+          createdBySpiceUserId: registrar,
+          createdByRoleName:
+              registrar == null ? null : HouseholdWireBuilder.skRole,
           maritalStatus: _ids.maritalStatus(m.maritalStatus),
           disability: _ids.disability(m.disabilityStatus),
           guardianId: resolvedGuardianId,
