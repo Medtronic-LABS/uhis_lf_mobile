@@ -650,10 +650,9 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         setState(() {
           _nidScanned = true;
           _idType = 'National ID';
-          _existingPatient = null;
-          _matchedNid = null;
-          _beforeMatch = null;
-          _fromMatch = null;
+          // A new card replaces any earlier match, including what it filled
+          // in that this scan doesn't overwrite (e.g. the phone number).
+          _undoMatch();
           if (data.nidNumber != null) _brnCtrl.text = data.nidNumber!;
           if (data.name != null) _nameCtrl.text = data.name!;
           _applyDateOfBirth(EnrollmentDob.parse(data.dateOfBirth));
@@ -758,11 +757,19 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       }
     }
     // Answers that depend on the date of birth: put back what they were
-    // before the match unless the user has changed them since.
+    // before the match unless the user has changed them since — then apply
+    // the same age rules as entering a date of birth, so a value the current
+    // age hides (e.g. marital status under 14) is never kept and sent.
     if (_maritalStatus == filled.maritalStatus) {
       _maritalStatus = before.maritalStatus;
     }
     if (_guardianId == filled.guardianId) _guardianId = before.guardianId;
+    if (!EnrollmentDob.needsMaritalStatus(_dob, ageYears: _ageInYears)) {
+      _maritalStatus = null;
+    }
+    if (!EnrollmentDob.needsGuardian(_dob, ageYears: _ageInYears)) {
+      _guardianId = null;
+    }
   }
 
   /// Map a server gender string onto one of the segmented-button options,
