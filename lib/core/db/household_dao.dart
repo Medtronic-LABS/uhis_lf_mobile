@@ -318,7 +318,10 @@ class HouseholdEntity {
       village: str('villageName') ?? str('village'),
       villageId: str('villageId') ?? str('village_id'),
       subVillageId: str('subVillageId') ?? str('sub_village_id'),
-      subVillageName: str('subVillageName') ?? str('sub_village_name'),
+      // offline-service HouseholdDTO sends the name as `subVillage`.
+      subVillageName: str('subVillageName') ??
+          str('subVillage') ??
+          str('sub_village_name'),
       memberCount: memberCount,
       landmark: str('landmark'),
       headPhoneNumber: str('headPhoneNumber') ?? str('head_phone_number'),
@@ -357,6 +360,10 @@ class HouseholdEntity {
 
 /// Data-access for the `households` table — Spice-parity local cache.
 class HouseholdDao {
+  /// The server's value when it has one, else the value already stored.
+  static String? _keep(String? incoming, String? stored) =>
+      (incoming != null && incoming.trim().isNotEmpty) ? incoming : stored;
+
   HouseholdDao(this._db);
 
   final AppDatabase _db;
@@ -642,6 +649,13 @@ class HouseholdDao {
         syncStatus: entity.syncStatus.isNotEmpty ? entity.syncStatus : 'Success',
         fhirId: fhir ?? existing.fhirId,
         referenceId: entity.referenceId ?? existing.referenceId,
+        // The server's household never carries the village name, often not
+        // the sub-village name, and not the registrar — keep what this phone
+        // knows rather than blanking it on every pull.
+        village: _keep(entity.village, existing.village),
+        subVillageName: _keep(entity.subVillageName, existing.subVillageName),
+        createdBySpiceUserId: _keep(
+            entity.createdBySpiceUserId, existing.createdBySpiceUserId),
       );
       await tx.update(
         AppDatabase.tableHouseholds,

@@ -30,6 +30,7 @@ import 'enrollment_id_number.dart';
 import 'enrollment_mobile_number.dart';
 import 'enrollment_option_ids.dart';
 import 'enrollment_repository.dart';
+import 'household_wire_builder.dart';
 import 'nid_ocr_service.dart';
 import 'patient_lookup_repository.dart';
 import 'models/household_enrollment_models.dart';
@@ -137,6 +138,7 @@ Future<void> _pushMemberInBackground({
   required String userFhirId,
   required String organizationId,
   required String deviceId,
+  required UserHierarchyService hierarchy,
 }) async {
   try {
     // Built from the saved row — same as an Offline Sync retry of it.
@@ -148,6 +150,9 @@ Future<void> _pushMemberInBackground({
       userFhirId: userFhirId,
       organizationId: organizationId,
       deviceId: deviceId,
+      builder: HouseholdWireBuilder.fromFormConfig(
+        names: VillageNames.fromHierarchy(hierarchy),
+      ),
     );
     // Accepted by the server — park it so an Offline Sync started while we are
     // still polling cannot post the same member a second time.
@@ -977,6 +982,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
             userFhirId: userFhirId,
             organizationId: orgId,
             deviceId: deviceId,
+            hierarchy: hierarchy,
           ),
         );
       } else {

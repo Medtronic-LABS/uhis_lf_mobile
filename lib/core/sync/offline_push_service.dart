@@ -17,6 +17,7 @@ import 'shukhee_encounter_attach_service.dart';
 import 'sync_activity.dart';
 import '../../features/patient/followup_call_service.dart';
 import '../../features/household/enrollment/household_wire_builder.dart';
+import '../auth/user_hierarchy_service.dart';
 
 /// Pending-row counts shown on the Offline Sync screen (Spice parity).
 ///
@@ -108,6 +109,9 @@ class OfflinePushService extends ChangeNotifier {
     // ShukheeEncounterAttachService.attachForVisit.
     ShukheeEncounterAttachService? encounterAttach,
     HouseholdWireBuilder? wireBuilder,
+    // Village / sub-village names for the payload (rows pulled from the
+    // server can hold none) — see HouseholdWireBuilder.names.
+    UserHierarchyService? hierarchy,
   })  : _api = api,
         _auth = auth,
         _households = households,
@@ -115,7 +119,8 @@ class OfflinePushService extends ChangeNotifier {
         _assessments = assessments,
         _followUpCalls = followUpCalls,
         _encounterAttach = encounterAttach,
-        _wireBuilderOverride = wireBuilder;
+        _wireBuilderOverride = wireBuilder,
+        _hierarchy = hierarchy;
 
   final ApiClient _api;
   final AuthRepository _auth;
@@ -125,10 +130,15 @@ class OfflinePushService extends ChangeNotifier {
   final FollowUpCallService? _followUpCalls;
   final ShukheeEncounterAttachService? _encounterAttach;
   final HouseholdWireBuilder? _wireBuilderOverride;
+  final UserHierarchyService? _hierarchy;
 
   /// Same builder the first enrollment push uses — one source of truth.
-  late final HouseholdWireBuilder _wire =
-      _wireBuilderOverride ?? HouseholdWireBuilder.fromFormConfig();
+  late final HouseholdWireBuilder _wire = _wireBuilderOverride ??
+      HouseholdWireBuilder.fromFormConfig(
+        names: _hierarchy == null
+            ? VillageNames.none
+            : VillageNames.fromHierarchy(_hierarchy),
+      );
 
   /// Cross-caller lock so assessment auto-sync and enrollment do not race.
   static bool isPushInFlight = false;

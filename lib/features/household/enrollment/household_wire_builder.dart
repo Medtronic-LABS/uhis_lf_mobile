@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/auth/user_hierarchy_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/db/follow_up_dao.dart' show toOfflineOffsetDateTime;
 import '../../../core/db/household_dao.dart';
@@ -21,13 +22,22 @@ import 'enrollment_option_ids.dart';
 /// reached the server with different (and missing) values. Spice has the same
 /// single path: save to Room, then the sync worker builds from Room.
 class HouseholdWireBuilder {
-  HouseholdWireBuilder(this._ids);
+  HouseholdWireBuilder(this._ids, {this.names = VillageNames.none});
 
   /// Uses the option ids from the app-wide `FormConfig`.
-  factory HouseholdWireBuilder.fromFormConfig() =>
-      HouseholdWireBuilder(EnrollmentOptionIds.fromFormConfig());
+  factory HouseholdWireBuilder.fromFormConfig({
+    VillageNames names = VillageNames.none,
+  }) =>
+      HouseholdWireBuilder(EnrollmentOptionIds.fromFormConfig(), names: names);
 
   final EnrollmentOptionIds _ids;
+
+  /// Village / sub-village names from the worker's hierarchy. The server never
+  /// returns a household's village name (and only sometimes the sub-village),
+  /// so a row that came back from a pull can hold none — Spice joins its
+  /// VillageEntity / SubVillageEntity tables at push time for the same reason
+  /// (HouseholdDAO.getAllUnSyncedHouseHolds, MemberDAO.kt:101).
+  final VillageNames names;
 
   static const skRole = 'SHASTIYA_KORMI';
 
@@ -62,7 +72,7 @@ class HouseholdWireBuilder {
       'householdType': ?_ids.householdType(hh.householdType),
       'villageId': _int(hh.villageId) ?? 0,
       'subVillageId': ?subVillageId,
-      'village': hh.village ?? '',
+      'village': names.village(hh.villageId) ?? hh.village ?? '',
       'shasthyaShebikaId': ?ssId,
       'noOfPeople': hh.memberCount ?? members.length,
       'householdHeadOccupation': ?occupation,
@@ -160,6 +170,8 @@ class HouseholdWireBuilder {
     final dob = wireDateOfBirth(m.dob ?? '');
     final subVillageId = _distinctSubVillage(m.villageId, m.subVillageId);
     final ssId = _int(m.shasthyaShebikaId) ?? fallbackShasthyaShebikaId;
+    final subVillageName =
+        names.subVillage(m.subVillageId) ?? m.subVillageName;
     final householdRef = m.householdReferenceId ?? m.householdId ?? '';
     final serverHouseholdId = nestedUnderHousehold
         ? null
@@ -193,9 +205,9 @@ class HouseholdWireBuilder {
       if (!isBaby && disability != null) 'disability': disability,
       'villageId': _int(m.villageId) ?? 0,
       'subVillageId': ?subVillageId,
-      'village': m.villageName ?? '',
-      if (subVillageId != null && _notEmpty(m.subVillageName))
-        'subVillage': m.subVillageName,
+      'village': names.village(m.villageId) ?? m.villageName ?? '',
+      if (subVillageId != null && _notEmpty(subVillageName))
+        'subVillage': subVillageName,
       'phoneNumber': m.phone ?? '',
       'phoneNumberCategory': phoneCategory ?? '',
       'shasthyaShebikaId': ?ssId,
@@ -346,4 +358,47 @@ class HouseholdWireBuilder {
   static int? _int(String? s) => s == null ? null : int.tryParse(s.trim());
 
   static bool _notEmpty(String? s) => s != null && s.isNotEmpty;
+}
+
+/// Village and sub-village names by id, read from the worker's hierarchy at
+/// lookup time (so a builder made before the hierarchy loaded still resolves
+/// names later). Never touches the network: an offline push uses whatever the
+/// hierarchy already holds, and falls back to the name stored on the row.
+class VillageNames {
+  const VillageNames._(this._villages, this._subVillages);
+
+  /// No hierarchy available — the builder uses the names on the rows.
+  static const none = VillageNames._(null, null);
+
+  factory VillageNames.fromHierarchy(UserHierarchyService hierarchy) =>
+      VillageNames._(
+        () => {for (final v in hierarchy.villages ?? const []) v.id: v.name},
+        () => {
+          for (final s in [
+            ...?hierarchy.subVillages,
+            for (final w in hierarchy.ssWorkers ?? const <SsWorker>[])
+              ...w.subVillages,
+          ])
+            s.id: s.name,
+        },
+      );
+
+  /// For tests: fixed id → name maps.
+  factory VillageNames.of({
+    Map<String, String> villages = const {},
+    Map<String, String> subVillages = const {},
+  }) =>
+      VillageNames._(() => villages, () => subVillages);
+
+  final Map<String, String> Function()? _villages;
+  final Map<String, String> Function()? _subVillages;
+
+  String? village(String? id) => _lookup(_villages, id);
+  String? subVillage(String? id) => _lookup(_subVillages, id);
+
+  static String? _lookup(Map<String, String> Function()? names, String? id) {
+    if (names == null || id == null || id.trim().isEmpty) return null;
+    final name = names()[id.trim()];
+    return (name == null || name.trim().isEmpty) ? null : name;
+  }
 }

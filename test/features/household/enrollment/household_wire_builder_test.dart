@@ -432,4 +432,149 @@ void main() {
       expect(wire.containsKey('monthlyIncomeRange'), isFalse);
     },
   );
+
+  group('village names survive a pull (household 173 on DEV)', () {
+    /// Household + member registered on this phone and already synced.
+    Future<({String hhId, String memberId})> registeredAndSynced() async {
+      final hhId = await households.insertLocal(
+        HouseholdEntity(
+          id: '0',
+          fhirId: '959768',
+          referenceId: '173',
+          householdNo: 'HH173',
+          village: 'SREERAMPUR',
+          villageId: '34',
+          subVillageId: '204',
+          subVillageName: 'KHENGTI-02',
+          createdBySpiceUserId: '77',
+          syncStatus: 'Success',
+        ),
+      );
+      final memberId = await members.insertLocal(
+        HouseholdMemberEntity(
+          id: '0',
+          fhirId: '959762',
+          referenceId: '542',
+          householdId: hhId,
+          name: 'Prasad m',
+          villageId: '34',
+          villageName: 'SREERAMPUR',
+          subVillageId: '204',
+          subVillageName: 'KHENGTI-02',
+          isActive: true,
+          syncStatus: 'Success',
+        ),
+      );
+      return (hhId: hhId, memberId: memberId);
+    }
+
+    test(
+      'the pull reads the server\'s subVillage and keeps the rest',
+      () async {
+        final ids = await registeredAndSynced();
+
+        // What offline-service returns: no village name, no registrar, and
+        // the sub-village name under `subVillage`.
+        await households.insertOrUpdateFromBE(
+          HouseholdEntity.fromApiJson({
+            'id': '959768',
+            'referenceId': '173',
+            'householdNo': 'HH173',
+            'villageId': 34,
+            'subVillageId': 204,
+            'subVillage': 'KHENGTI-02',
+            'noOfPeople': 3,
+            'version': '2',
+          }),
+        );
+        await members.insertOrUpdateFromBE(
+          HouseholdMemberEntity.fromApiJson({
+            'id': '959762',
+            'referenceId': '542',
+            'householdId': '959768',
+            'name': 'Prasad m',
+            'villageId': 34,
+            'subVillageId': 204,
+          }),
+        );
+
+        final hh = (await households.getById(ids.hhId))!;
+        final m = (await members.getById(ids.memberId))!;
+        expect(hh.subVillageName, 'KHENGTI-02');
+        expect(hh.village, 'SREERAMPUR', reason: 'server never sends it');
+        expect(hh.createdBySpiceUserId, '77', reason: 'server never sends it');
+        expect(hh.memberCount, 3, reason: 'server values still win');
+        expect(m.villageName, 'SREERAMPUR');
+        expect(m.subVillageName, 'KHENGTI-02');
+
+        final wire = builder.householdWithMembers(
+          hh,
+          [m],
+          provenance: provenance,
+          skUserId: 5,
+        );
+        expect(wire['village'], 'SREERAMPUR');
+        final wm = (wire['householdMembers'] as List).single as Map;
+        expect(wm['village'], 'SREERAMPUR');
+        expect(wm['subVillage'], 'KHENGTI-02');
+        expect(wire['createdBySpiceUserId'], 77);
+      },
+    );
+
+    test('a row with no names gets them from the worker\'s village list', () {
+      final withNames = HouseholdWireBuilder(
+        ids,
+        names: VillageNames.of(
+          villages: {'34': 'SREERAMPUR'},
+          subVillages: {'204': 'KHENGTI-02'},
+        ),
+      );
+      // Registered on another device: this phone never had the names.
+      final hh = HouseholdEntity(
+        id: '9',
+        referenceId: '9',
+        householdNo: 'HH9',
+        villageId: '34',
+        subVillageId: '204',
+      );
+      final m = HouseholdMemberEntity(
+        id: '10',
+        referenceId: '10',
+        name: 'Rina',
+        villageId: '34',
+        subVillageId: '204',
+        isActive: true,
+      );
+
+      final wire = withNames.householdWithMembers(
+        hh,
+        [m],
+        provenance: provenance,
+        skUserId: 5,
+      );
+
+      expect(wire['village'], 'SREERAMPUR');
+      final wm = (wire['householdMembers'] as List).single as Map;
+      expect(wm['village'], 'SREERAMPUR');
+      expect(wm['subVillage'], 'KHENGTI-02');
+    });
+
+    test('without a village list the stored names are used', () {
+      final wire = builder.member(
+        HouseholdMemberEntity(
+          id: '11',
+          referenceId: '11',
+          villageId: '34',
+          villageName: 'SREERAMPUR',
+          subVillageId: '204',
+          subVillageName: 'KHENGTI-02',
+          isActive: true,
+        ),
+        provenance: null,
+        nestedUnderHousehold: false,
+      );
+      expect(wire['village'], 'SREERAMPUR');
+      expect(wire['subVillage'], 'KHENGTI-02');
+    });
+  });
 }

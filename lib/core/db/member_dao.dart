@@ -420,6 +420,10 @@ class HouseholdMemberEntity {
 /// Following spice-2.0-android pattern: all reads are from local SQLite,
 /// network sync populates the local cache.
 class MemberDao {
+  /// The server's value when it has one, else the value already stored.
+  static String? _keepName(String? incoming, String? stored) =>
+      (incoming != null && incoming.trim().isNotEmpty) ? incoming : stored;
+
   MemberDao(this._db);
 
   final AppDatabase _db;
@@ -659,6 +663,11 @@ class MemberDao {
         householdFhirId: entity.householdFhirId ?? existing.householdFhirId,
         referenceId: entity.referenceId ?? existing.referenceId,
         isHouseholdHead: entity.isHouseholdHead || existing.isHouseholdHead,
+        // The server's member carries no village name (FhirMapper sets only
+        // subVillage) — keep the names this phone already has.
+        villageName: _keepName(entity.villageName, existing.villageName),
+        subVillageName:
+            _keepName(entity.subVillageName, existing.subVillageName),
       );
       await tx.update(
         AppDatabase.tableMembers,

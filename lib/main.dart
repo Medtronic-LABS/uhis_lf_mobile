@@ -464,6 +464,7 @@ class _UhisNextAppState extends State<UhisNextApp>
     assessments: _localAssessmentDao,
     followUpCalls: _followUpCallService,
     encounterAttach: _shukheeEncounterAttach,
+    hierarchy: _userHierarchy,
   );
   /// Runs the Android dataSync foreground service for as long as any sync is
   /// in flight, so a pull that outlives the 30 s screen timeout is not frozen
