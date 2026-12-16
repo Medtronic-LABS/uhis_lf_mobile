@@ -302,9 +302,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   /// nor lets the previous card's lookup still match it.
   String? _scannedNid;
 
-  /// Counts NID lookups; only the newest one's reply is applied.
-  int _lookupSeq = 0;
-
   /// AppBar context for standalone link-member (batch flow reads controller).
   String _headerHouseholdLabel = '';
   String _headerPhoneRaw = '';
@@ -709,17 +706,17 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   /// duplicate. Offline / transport failures degrade silently to OCR-only.
   Future<void> _lookupExisting(String nid) async {
     final repo = context.read<PatientLookupRepository>();
-    final lookup = ++_lookupSeq;
     try {
       final patient = await repo.lookupByNid(nid);
       if (!mounted || patient == null) return;
-      // The reply can land long after the scan on a slow network. Only the
-      // newest lookup may apply: an older one for the same NID (card
-      // rescanned) would otherwise apply twice, recording the first reply's
-      // server values as the "before match" state. And drop it if the user
-      // has since changed the NID.
-      if (lookup != _lookupSeq) return;
+      // The reply can land long after the scan on a slow network. Apply it
+      // only if the form still holds this NID as a National ID, and no reply
+      // for it has been applied yet. Any successful reply may be the one
+      // applied (a later lookup for the same card may fail), but only once:
+      // a second would record the first's server values as "before match".
+      if (_idType != EnrollmentIdNumber.nationalId) return;
       if (_brnCtrl.text.trim() != nid.trim()) return;
+      if (_existingPatient != null && _matchedNid == nid.trim()) return;
       setState(() {
         _existingPatient = patient;
         _matchedNid = nid.trim();

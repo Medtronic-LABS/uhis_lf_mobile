@@ -66,8 +66,9 @@ void main() {
 
   test('the upgrade step never writes the old copy over a fresh one',
       () async {
-    // Round 7 #2: the app-start upgrade read is slow; the network load
-    // finishes first. Its save must wait, so the fresh copy is written last.
+    // Round 7 #2: the app-start upgrade read is slow; the network load saves
+    // its fresh copy first. The upgrade step must then skip its own write,
+    // so the old copy never overwrites the fresh one.
     final auth = _FakeAuth()..saveGate.complete();
     final api = await ApiClient.create();
     api.dio.httpClientAdapter = _JsonAdapter({'entity': entity('FRESH')});
