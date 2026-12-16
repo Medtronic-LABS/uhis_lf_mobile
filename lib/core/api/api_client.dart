@@ -18,6 +18,14 @@ const String _sessionCookieName = 'JSESSIONID';
 /// request knows how many attempts have already been spent.
 const String _kAttemptKey = 'uhisAttempt';
 
+/// `RequestOptions.extra` key marking an optional request whose 401 must not
+/// sign the user out. The gateway answers 401 both for an expired session and
+/// for a role that lacks the API (`AuthenticationFilter` throws the same
+/// Validation 20001), so a best-effort lookup like the NID search must not end
+/// the session on its own. A real expiry is still caught by the next normal
+/// call.
+const String kNoSessionExpiryKey = 'uhisNoSessionExpiry';
+
 /// Read-only POST endpoints that are safe to replay.
 ///
 /// Writes are excluded deliberately: `offline-sync/create` has no server-side
@@ -280,6 +288,9 @@ class ApiClient {
       return;
     }
     if (status == 401 &&
+        response.requestOptions.extra[kNoSessionExpiryKey] == true) {
+      debugPrint('[ApiClient] 401 on $path — optional request, session kept');
+    } else if (status == 401 &&
         !path.contains('/session') &&
         !path.contains('/authenticate')) {
       debugPrint(

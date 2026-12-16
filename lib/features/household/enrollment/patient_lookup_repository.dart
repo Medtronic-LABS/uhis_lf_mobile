@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+
+import '../../../core/api/api_client.dart';
 import '../../../core/api/api_repository.dart';
 import '../../../core/api/endpoints.dart';
 import '../../../core/models/patient.dart';
@@ -37,6 +40,9 @@ class PatientLookupRepository extends ApiRepository {
       Endpoints.patientSearch,
       data: body,
       action: 'Patient NID lookup',
+      // Optional lookup: a 401 here (e.g. the role lacks /patient/search) must
+      // not sign the user out mid-registration. It surfaces as ApiException.
+      options: Options(extra: {kNoSessionExpiryKey: true}),
     );
     return firstMatch(data);
   }

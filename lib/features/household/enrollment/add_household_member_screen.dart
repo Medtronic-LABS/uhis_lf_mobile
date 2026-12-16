@@ -671,6 +671,9 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     try {
       final patient = await repo.lookupByNid(nid);
       if (!mounted || patient == null) return;
+      // The reply can land long after the scan on a slow network. Drop it if
+      // the user has since changed the NID (or rescanned a different card).
+      if (_brnCtrl.text.trim() != nid.trim()) return;
       setState(() {
         _existingPatient = patient;
         final name = patient.name;
