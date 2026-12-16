@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import 'app_database.dart';
+import 'merge_values.dart';
 
 /// Entity representing a household stored locally.
 ///
@@ -360,10 +361,6 @@ class HouseholdEntity {
 
 /// Data-access for the `households` table — Spice-parity local cache.
 class HouseholdDao {
-  /// The server's value when it has one, else the value already stored.
-  static String? _keep(String? incoming, String? stored) =>
-      (incoming != null && incoming.trim().isNotEmpty) ? incoming : stored;
-
   HouseholdDao(this._db);
 
   final AppDatabase _db;
@@ -652,9 +649,10 @@ class HouseholdDao {
         // The server's household never carries the village name, often not
         // the sub-village name, and not the registrar — keep what this phone
         // knows rather than blanking it on every pull.
-        village: _keep(entity.village, existing.village),
-        subVillageName: _keep(entity.subVillageName, existing.subVillageName),
-        createdBySpiceUserId: _keep(
+        village: keepStoredIfMissing(entity.village, existing.village),
+        subVillageName:
+            keepStoredIfMissing(entity.subVillageName, existing.subVillageName),
+        createdBySpiceUserId: keepStoredIfMissing(
             entity.createdBySpiceUserId, existing.createdBySpiceUserId),
       );
       await tx.update(

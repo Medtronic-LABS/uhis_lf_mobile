@@ -2585,9 +2585,11 @@ class AppDatabase {
     if (from < 62) {
       // v62 — household registration fields on the row, so Offline Sync
       // retries send the same household the first push did (single source of
-      // truth for HouseholdWireBuilder), plus stored member labels → ids.
+      // truth for HouseholdWireBuilder). Member rows from before v62 may
+      // still hold English labels ("Male", "yes"); they need no rewrite —
+      // HouseholdWireBuilder maps labels to option ids at push time
+      // (EnrollmentOptionIds → FieldOption.matchId).
       await _addHouseholdRegistrationColumns(db);
-      await _normaliseLegacyMemberOptionLabels(db);
       await _addTxnIds(db);
     }
   }
@@ -2745,16 +2747,6 @@ class AppDatabase {
         "WHERE txn_id IS NULL AND COALESCE(sync_status, '') <> 'Success'",
       );
     }
-  }
-
-  /// Members enrolled before v62 stored the enrollment screen's English
-  /// labels ("Male", "Personal (Self)", "yes") instead of Spice option ids.
-  /// Rewrite them once so rows already queued for Offline Sync go out with
-  /// the same ids a fresh enrollment stores.
-  static Future<void> _normaliseLegacyMemberOptionLabels(Database db) async {
-    // TODO(human): rewrite legacy label values in $tableMembers to the
-    // field_library.json option ids (gender, phone_number_category,
-    // disability, marital_status, id_type).
   }
 
   // Single source of truth for "every table" — used by wipeAllData() so a

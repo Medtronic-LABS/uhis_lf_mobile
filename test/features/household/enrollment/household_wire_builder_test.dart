@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:flutter/foundation.dart';
+import 'package:uhis_next/core/auth/user_hierarchy_service.dart';
 import 'package:uhis_next/core/db/app_database.dart';
 import 'package:uhis_next/core/db/household_dao.dart';
 import 'package:uhis_next/core/db/member_dao.dart';
@@ -395,6 +397,56 @@ void main() {
     expect(m['shasthyaKormiId'], 5);
   });
 
+  test('pulled rows without a registrar never claim the current SK', () {
+    // PR #806 review: SK 5 edits (e.g. marks deceased) a member another SK
+    // registered, and the server's row carried no registrar identifiers. The
+    // server overwrites member-shasthya-kormi-id whenever it is sent, so
+    // falling back to SK 5 would hand the member to SK 5.
+    final wire = builder.householdWithMembers(
+      HouseholdEntity(
+        id: '12',
+        referenceId: 'hh-12',
+        fhirId: '9002',
+        householdNo: 'HH12',
+        villageId: '5',
+      ),
+      [
+        HouseholdMemberEntity(
+          id: '13',
+          referenceId: 'm-13',
+          fhirId: '9102',
+          name: 'Karim',
+          gender: 'male',
+          villageId: '5',
+          isActive: false,
+        ),
+      ],
+      provenance: provenance,
+      skUserId: 5,
+    );
+    expect(wire['id'], '9002');
+    expect(wire.containsKey('createdBySpiceUserId'), isFalse);
+    final m = (wire['householdMembers'] as List).single as Map;
+    expect(m.containsKey('shasthyaKormiId'), isFalse);
+    expect(m.containsKey('createdBySpiceUserId'), isFalse);
+    expect(m.containsKey('createdByRoleName'), isFalse);
+  });
+
+  test('village name maps are built once, and again after a refresh', () {
+    final hierarchy = _FakeHierarchy([_CountingVillage('5', 'SREERAMPUR')]);
+    final names = VillageNames.fromHierarchy(hierarchy);
+
+    for (var i = 0; i < 50; i++) {
+      expect(names.village('5'), 'SREERAMPUR');
+    }
+    expect(_CountingVillage.reads, 1, reason: 'map built once, not per lookup');
+
+    // A hierarchy refresh replaces the list; the next lookup sees it.
+    hierarchy.villageList = [_CountingVillage('5', 'SREERAMPUR NEW')];
+    expect(names.village('5'), 'SREERAMPUR NEW');
+    expect(_CountingVillage.reads, 2);
+  });
+
   test('new registration sends the income range only, never a made-up '
       'monthlyIncome', () {
     final wire = builder.household(
@@ -600,4 +652,38 @@ void main() {
     expect(wire['village'], 'SREERAMPUR');
     expect(wire['subVillage'], 'KHENGTI-02');
   });
+}
+
+/// Counts how often a village's name is read, i.e. how often the id → name
+/// map is rebuilt.
+class _CountingVillage extends VillageRef {
+  _CountingVillage(String id, this._name) : super(id: id, name: _name);
+
+  static int reads = 0;
+  final String _name;
+
+  @override
+  String get name {
+    reads++;
+    return _name;
+  }
+}
+
+class _FakeHierarchy extends ChangeNotifier implements UserHierarchyService {
+  _FakeHierarchy(this.villageList);
+
+  List<VillageRef> villageList;
+
+  @override
+  List<VillageRef>? get villages => villageList;
+
+  @override
+  List<SubVillageRef>? get subVillages => null;
+
+  @override
+  List<SsWorker>? get ssWorkers => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName} not faked');
 }

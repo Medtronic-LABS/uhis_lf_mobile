@@ -357,6 +357,17 @@ class UserHierarchyService extends ChangeNotifier {
   /// [refreshFeatureFlags] wherever that's called from.
   Future<void> refreshShukheeControls() => _fetchShukheeControls();
 
+  /// Make the village / sub-village lists available without touching the
+  /// network: no-op when already loaded, else read the disk cache. For save
+  /// paths that must not wait on a request (an offline save would otherwise
+  /// sit through the connect timeout and retries of [prefetch]).
+  Future<void> loadCachedOnly() async {
+    if (_ready) return;
+    final cache = await _auth.loadUserHierarchyCache();
+    if (cache == null) return;
+    _applyEntity(cache);
+  }
+
   Future<void> prefetch({bool forceRefresh = false}) async {
     if (!forceRefresh && _ready) {
       // Hierarchy data is cached — still fetch feature flags once per session.

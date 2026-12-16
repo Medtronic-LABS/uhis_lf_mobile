@@ -134,12 +134,8 @@ class PregnancyOutcomeSideEffects {
       );
       await _patients.upsertMany([patient]);
 
-      wireBabies.add(_babyWirePayload(
-        entity: persisted,
-        mother: mother,
-        provenance: provenance,
-        nowMs: nowMs,
-      ));
+      wireBabies.add(
+          toHouseholdMemberWire(entity: persisted, provenance: provenance));
 
       debugPrint(
           '[PregnancyOutcome] registered baby "$babyName" localId=$localId');
@@ -211,22 +207,13 @@ class PregnancyOutcomeSideEffects {
     return '${parsed.year}-$m-${d}T00:00:00+00:00';
   }
 
-  static Map<String, dynamic> _babyWirePayload({
-    required HouseholdMemberEntity entity,
-    required HouseholdMemberEntity mother,
-    required Map<String, dynamic>? provenance,
-    required int nowMs,
-  }) {
-    // Baby rows copy village / sub-village / SS worker from the mother when
-    // persisted above, so the row alone is enough for the shared builder.
-    return toHouseholdMemberWire(entity: entity, provenance: provenance);
-  }
-
   /// Wire DTO for offline-sync/create `householdMembers[]` (Spice shape).
   ///
   /// Delegates to [HouseholdWireBuilder] so babies, and any other pending
   /// member that rides an assessment push, serialise exactly like the
-  /// enrollment and Offline Sync paths.
+  /// enrollment and Offline Sync paths. The push itself passes a [builder]
+  /// with the worker's village names (AssessmentRepository); without one the
+  /// names stored on the row (copied from the mother) are used.
   static Map<String, dynamic> toHouseholdMemberWire({
     required HouseholdMemberEntity entity,
     Map<String, dynamic>? provenance,

@@ -57,6 +57,9 @@ class HouseholdWireBuilder {
     final subVillageId = _distinctSubVillage(hh.villageId, hh.subVillageId);
     final ssId = _int(hh.shasthyaShebikaId) ?? fallbackShasthyaShebikaId;
     final occupation = _ids.occupation(hh.householdHeadOccupation);
+    // Only a household created on this phone (no server id yet) is the SK's
+    // by default; a pulled one keeps what the server said, or sends nothing.
+    final creatorFallback = _notEmpty(hh.fhirId) ? null : skUserId;
     return {
       'referenceId': hh.referenceId ?? hh.id,
       // Existing household (edit / head-count bump): server identity, as
@@ -91,7 +94,8 @@ class HouseholdWireBuilder {
       'provenance': provenance,
       // Spice BaseEntity.created_by: the original registrar from the server,
       // else the SK creating the row now.
-      'createdBySpiceUserId': ?(_int(hh.createdBySpiceUserId) ?? skUserId),
+      'createdBySpiceUserId':
+          ?(_int(hh.createdBySpiceUserId) ?? creatorFallback),
       'householdMembers': members,
       'createdAt': hh.createdAt ?? nowMs,
       'updatedAt': hh.updatedAt ?? nowMs,
@@ -179,6 +183,11 @@ class HouseholdWireBuilder {
     final maritalStatus = _ids.maritalStatus(m.maritalStatus);
     final disability = _ids.disability(m.disability);
     final phoneCategory = _ids.phoneNumberCategory(m.phoneNumberCategory);
+    // The server overwrites member-shasthya-kormi-id whenever it is sent
+    // (RelatedPersonIdentifiers.applyShasthyaKormiIdIfAbsent → setOrAdd), so
+    // defaulting to this SK is only safe for a member created on this phone.
+    // A pulled member sends the server's value, or nothing.
+    final registrarFallback = _notEmpty(m.fhirId) ? null : skUserId;
 
     return {
       'referenceId': m.referenceId ?? m.id,
@@ -214,11 +223,12 @@ class HouseholdWireBuilder {
       // Registrar fields come from the server row when the member was pulled
       // (an FO/PO-registered member stays theirs); a member created on this
       // device is the SK's — Spice HouseholdMemberRepository.kt:205/270.
-      'shasthyaKormiId': ?(_int(m.shasthyaKormiId) ?? skUserId),
-      'createdBySpiceUserId': ?(_int(m.createdBySpiceUserId) ?? skUserId),
+      'shasthyaKormiId': ?(_int(m.shasthyaKormiId) ?? registrarFallback),
+      'createdBySpiceUserId':
+          ?(_int(m.createdBySpiceUserId) ?? registrarFallback),
       'createdByRoleName': ?(_notEmpty(m.createdByRoleName)
           ? m.createdByRoleName
-          : (skUserId != null ? skRole : null)),
+          : (registrarFallback != null ? skRole : null)),
       if (_notEmpty(m.motherReferenceId))
         'motherReferenceId': m.motherReferenceId,
       if (_notEmpty(m.guardianId)) 'guardianId': m.guardianId,
@@ -370,18 +380,26 @@ class VillageNames {
   /// No hierarchy available — the builder uses the names on the rows.
   static const none = VillageNames._(null, null);
 
-  factory VillageNames.fromHierarchy(UserHierarchyService hierarchy) =>
-      VillageNames._(
-        () => {for (final v in hierarchy.villages ?? const []) v.id: v.name},
-        () => {
-          for (final s in [
-            ...?hierarchy.subVillages,
-            for (final w in hierarchy.ssWorkers ?? const <SsWorker>[])
-              ...w.subVillages,
-          ])
-            s.id: s.name,
-        },
-      );
+  /// The maps are built on first use and rebuilt only when the hierarchy's
+  /// lists change (a refresh replaces them), not on every lookup.
+  factory VillageNames.fromHierarchy(UserHierarchyService hierarchy) {
+    final villages = _Memo<Map<String, String>>(
+      () => [hierarchy.villages],
+      () => {for (final v in hierarchy.villages ?? const []) v.id: v.name},
+    );
+    final subVillages = _Memo<Map<String, String>>(
+      () => [hierarchy.subVillages, hierarchy.ssWorkers],
+      () => {
+        for (final s in [
+          ...?hierarchy.subVillages,
+          for (final w in hierarchy.ssWorkers ?? const <SsWorker>[])
+            ...w.subVillages,
+        ])
+          s.id: s.name,
+      },
+    );
+    return VillageNames._(villages.get, subVillages.get);
+  }
 
   /// For tests: fixed id → name maps.
   factory VillageNames.of({
@@ -400,5 +418,28 @@ class VillageNames {
     if (names == null || id == null || id.trim().isEmpty) return null;
     final name = names()[id.trim()];
     return (name == null || name.trim().isEmpty) ? null : name;
+  }
+}
+
+/// Caches [build]'s result until one of [sources] is a different object.
+class _Memo<T> {
+  _Memo(this._sources, this._build);
+
+  final List<Object?> Function() _sources;
+  final T Function() _build;
+  List<Object?>? _seen;
+  T? _value;
+
+  T get() {
+    final now = _sources();
+    final seen = _seen;
+    if (seen != null &&
+        seen.length == now.length &&
+        Iterable<int>.generate(now.length)
+            .every((i) => identical(seen[i], now[i]))) {
+      return _value as T;
+    }
+    _seen = now;
+    return _value = _build();
   }
 }

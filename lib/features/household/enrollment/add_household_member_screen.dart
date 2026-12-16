@@ -889,7 +889,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       // from VillageEntity / SubVillageEntity). The household row can hold no
       // names — the server never returns them — and the screen's fallback is
       // a display name, which for a household is its sub-village.
-      await hierarchy.prefetch();
+      // Cache only: saving a member must never wait on the network.
+      await hierarchy.loadCachedOnly();
       final names = VillageNames.fromHierarchy(hierarchy);
       villageName = names.village(villageId) ?? villageName;
       subVillageName = names.subVillage(subVillageId) ?? subVillageName;
