@@ -882,6 +882,14 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           }
         }
       }
+      // Names come from the worker's village list by id (what Spice joins
+      // from VillageEntity / SubVillageEntity). The household row can hold no
+      // names — the server never returns them — and the screen's fallback is
+      // a display name, which for a household is its sub-village.
+      await hierarchy.prefetch();
+      final names = VillageNames.fromHierarchy(hierarchy);
+      villageName = names.village(villageId) ?? villageName;
+      subVillageName = names.subVillage(subVillageId) ?? subVillageName;
       debugPrint('[AddMember] village=$villageId/$villageName '
           'subVillage=$subVillageId/$subVillageName');
 
