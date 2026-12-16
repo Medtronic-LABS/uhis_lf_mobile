@@ -359,16 +359,26 @@ class UserHierarchyService extends ChangeNotifier {
 
   /// Make the village / sub-village lists available without touching the
   /// network: no-op when already loaded, else read the disk cache. For save
-  /// paths that must not wait on a request (an offline save would otherwise
-  /// sit through the connect timeout and retries of [prefetch]).
+  /// and push paths that must not wait on a request (an offline save would
+  /// otherwise sit through the connect timeout and retries of [prefetch]).
   ///
-  /// Once the disk copy is applied it is not read again this session, and a
-  /// network load that finishes while the disk read is in flight wins: the
-  /// older disk copy is then discarded rather than applied over it.
+  /// The disk copy is older than anything the network returns, so it is
+  /// never applied while a network load is running (`_doFetch` applies its
+  /// data, then awaits the disk and database writes before it sets
+  /// [_ready]) or after one finished. A sign-out during the read
+  /// ([invalidate]) also discards it, so one user's lists never load for
+  /// the next. Applied at most once per session.
   Future<void> loadCachedOnly() async {
-    if (_ready || _cacheApplied) return;
+    if (_ready || _cacheApplied || _loading) return;
+    final session = _session;
     final cache = await _auth.loadUserHierarchyCache();
-    if (cache == null || _ready || _cacheApplied) return;
+    if (cache == null ||
+        session != _session ||
+        _ready ||
+        _cacheApplied ||
+        _loading) {
+      return;
+    }
     _applyEntity(cache);
     _cacheApplied = true;
     notifyListeners();
@@ -377,6 +387,10 @@ class UserHierarchyService extends ChangeNotifier {
   /// The disk copy was applied by [loadCachedOnly]. Not [_ready]: a later
   /// [prefetch] must still fetch fresh data from the network.
   bool _cacheApplied = false;
+
+  /// Bumped by [invalidate] (sign-out), so a disk read started for the
+  /// previous user is dropped.
+  int _session = 0;
 
   Future<void> prefetch({bool forceRefresh = false}) async {
     if (!forceRefresh && _ready) {
@@ -737,6 +751,7 @@ class UserHierarchyService extends ChangeNotifier {
     _error = null;
     _ready = false;
     _cacheApplied = false;
+    _session++;
     _flagsFetched = false;
     _inflightFetch = null;
     // Disk cache survives logout (UHIS parity); [invalidate] clears memory only.

@@ -507,6 +507,8 @@ class AssessmentRepository extends ChangeNotifier {
           includeFailed: includeFailedMembers,
         );
         if (pendingMembers.isNotEmpty) {
+          // Offline cold start: the village names are only on disk.
+          await _hierarchy?.loadCachedOnly();
           final memberWire = _newMemberWire();
           householdMemberPayloads = pendingMembers
               .map(

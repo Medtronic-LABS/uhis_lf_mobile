@@ -580,7 +580,7 @@ class EnrollmentController extends ChangeNotifier {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     // The registering SK, stored on every row so later pushes (after the row
     // has a server id) still say who registered it.
-    final registrar = skUserId > 0 ? '$skUserId' : null;
+    final registrar = HouseholdWireBuilder.registrarFor(skUserId);
 
     // Keep the two levels apart on every row. spice-service resolves the
     // hierarchy from villageId + subVillageId, so collapsing them (which the
@@ -604,7 +604,7 @@ class EnrollmentController extends ChangeNotifier {
         id: '0',
         householdNo: hh.householdNumber,
         name: head.name,
-        createdBySpiceUserId: registrar,
+        createdBySpiceUserId: registrar.id,
         village: parentVillageName,
         villageId: parentVillageId,
         subVillageId: subVillageId,
@@ -661,10 +661,9 @@ class EnrollmentController extends ChangeNotifier {
           subVillageId: subVillageId,
           subVillageName: subVillageName,
           shasthyaShebikaId: _nonEmpty(hh.healthWorkerId),
-          shasthyaKormiId: registrar,
-          createdBySpiceUserId: registrar,
-          createdByRoleName:
-              registrar == null ? null : HouseholdWireBuilder.skRole,
+          shasthyaKormiId: registrar.id,
+          createdBySpiceUserId: registrar.id,
+          createdByRoleName: registrar.role,
           maritalStatus: _ids.maritalStatus(m.maritalStatus),
           disability: _ids.disability(m.disabilityStatus),
           guardianId: resolvedGuardianId,

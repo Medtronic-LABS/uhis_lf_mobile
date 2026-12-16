@@ -41,6 +41,14 @@ class HouseholdWireBuilder {
 
   static const skRole = 'SHASTIYA_KORMI';
 
+  /// The registrar stored on a household / member created on this phone by
+  /// [skUserId]: its id (as stored, a string) and role. Both null when the
+  /// SK is unknown. Every creation path uses this, so the rows agree.
+  static ({String? id, String? role}) registrarFor(int? skUserId) =>
+      (skUserId != null && skUserId > 0)
+          ? (id: '$skUserId', role: skRole)
+          : (id: null, role: null);
+
   /// `households[]` entry. [members] are already-built [member] maps nested
   /// under this household.
   ///

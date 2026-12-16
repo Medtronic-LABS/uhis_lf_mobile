@@ -68,8 +68,7 @@ class PregnancyOutcomeSideEffects {
         ? mother.name!.trim()
         : 'Mother';
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final registrar =
-        (skUserId != null && skUserId > 0) ? '$skUserId' : null;
+    final registrar = HouseholdWireBuilder.registrarFor(skUserId);
 
     final localHouseholdId = householdId ?? mother.householdId;
 
@@ -102,10 +101,9 @@ class PregnancyOutcomeSideEffects {
           subVillageId: mother.subVillageId,
           subVillageName: mother.subVillageName,
           shasthyaShebikaId: mother.shasthyaShebikaId,
-          shasthyaKormiId: registrar,
-          createdBySpiceUserId: registrar,
-          createdByRoleName:
-              registrar == null ? null : HouseholdWireBuilder.skRole,
+          shasthyaKormiId: registrar.id,
+          createdBySpiceUserId: registrar.id,
+          createdByRoleName: registrar.role,
           isActive: true,
           isHouseholdHead: false,
           motherReferenceId: mother.referenceId ?? mother.id,

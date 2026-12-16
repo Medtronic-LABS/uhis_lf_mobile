@@ -710,6 +710,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         dob: _dob,
         gender: _gender,
         phone: _mobileCtrl.text,
+        maritalStatus: _maritalStatus,
+        guardianId: _guardianId,
       );
 
   /// Typed / edited ID number. Drops a match made for a different NID, and
@@ -725,33 +727,42 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
   }
 
+  /// Undo what a lookup match filled in (see [_undoMatch]) and rebuild.
+  void _dropMatch() => setState(_undoMatch);
+
   /// Undo what a lookup match filled in, field by field, leaving any field
-  /// the user has changed since alone.
-  void _dropMatch() {
+  /// the user has changed since alone. Call inside `setState`. Every path that
+  /// discards a match (NID edited, ID type switched, scan cleared) uses this,
+  /// so another patient's details never stay on the new member.
+  void _undoMatch() {
     final before = _beforeMatch;
     final filled = _fromMatch;
-    setState(() {
-      _existingPatient = null;
-      _matchedNid = null;
-      _beforeMatch = null;
-      _fromMatch = null;
-      if (before == null || filled == null) return;
-      if (_nameCtrl.text == filled.name) _nameCtrl.text = before.name;
-      if (_mobileCtrl.text == filled.phone) _mobileCtrl.text = before.phone;
-      if (_gender == filled.gender) _gender = before.gender;
-      if (_dob == filled.dob && before.dob != filled.dob) {
-        if (before.dob == null) {
-          _dob = null;
-          _dobCtrl.clear();
-          _ageCtrl.clear();
-          _ageInYears = 0;
-          _ageUnit = '';
-          _ageSummary = null;
-        } else {
-          _applyDateOfBirth(before.dob);
-        }
+    _existingPatient = null;
+    _matchedNid = null;
+    _beforeMatch = null;
+    _fromMatch = null;
+    if (before == null || filled == null) return;
+    if (_nameCtrl.text == filled.name) _nameCtrl.text = before.name;
+    if (_mobileCtrl.text == filled.phone) _mobileCtrl.text = before.phone;
+    if (_gender == filled.gender) _gender = before.gender;
+    if (_dob == filled.dob && before.dob != filled.dob) {
+      if (before.dob == null) {
+        _dob = null;
+        _dobCtrl.clear();
+        _ageCtrl.clear();
+        _ageInYears = 0;
+        _ageUnit = '';
+        _ageSummary = null;
+      } else {
+        _applyDateOfBirth(before.dob);
       }
-    });
+    }
+    // Answers that depend on the date of birth: put back what they were
+    // before the match unless the user has changed them since.
+    if (_maritalStatus == filled.maritalStatus) {
+      _maritalStatus = before.maritalStatus;
+    }
+    if (_guardianId == filled.guardianId) _guardianId = before.guardianId;
   }
 
   /// Map a server gender string onto one of the segmented-button options,
@@ -915,12 +926,14 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       var subVillageName =
           household?.subVillageName ?? widget.existingSubVillageName ?? '';
 
+      // Village lists from memory or disk, never the network: saving a member
+      // must not wait on a request. Used by both lookups below.
+      await hierarchy.loadCachedOnly();
+
       // Households enrolled before v37 have no sub-village of their own, and a
       // NID-scan entry can arrive with neither — fall back to the worker's
       // hierarchy, then derive the missing level from the one we do have.
       if (subVillageId.isEmpty || villageId.isEmpty) {
-        // Cache only: saving a member must never wait on the network.
-        await hierarchy.loadCachedOnly();
         final subs = <SubVillageRef>[
           ...(hierarchy.ssWorkers ?? []).expand((s) => s.subVillages),
           ...(hierarchy.subVillages ?? const <SubVillageRef>[]),
@@ -952,7 +965,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       // from VillageEntity / SubVillageEntity). The household row can hold no
       // names — the server never returns them — and the screen's fallback is
       // a display name, which for a household is its sub-village.
-      await hierarchy.loadCachedOnly();
       final names = VillageNames.fromHierarchy(hierarchy);
       villageName = names.village(villageId) ?? villageName;
       subVillageName = names.subVillage(subVillageId) ?? subVillageName;
@@ -968,6 +980,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           subVillageName.isNotEmpty ? subVillageName : villageName;
 
       final ids = EnrollmentOptionIds.fromFormConfig();
+      final registrar = HouseholdWireBuilder.registrarFor(userId);
       final memberLocalId = await memberDao.insertLocal(
         HouseholdMemberEntity(
           id: '0',
@@ -988,9 +1001,9 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           subVillageName: subVillageName.isEmpty ? null : subVillageName,
           shasthyaShebikaId: household?.shasthyaShebikaId,
           // The registering SK, stored so later pushes keep the registrar.
-          shasthyaKormiId: userId > 0 ? '$userId' : null,
-          createdBySpiceUserId: userId > 0 ? '$userId' : null,
-          createdByRoleName: userId > 0 ? HouseholdWireBuilder.skRole : null,
+          shasthyaKormiId: registrar.id,
+          createdBySpiceUserId: registrar.id,
+          createdByRoleName: registrar.role,
           maritalStatus: ids.maritalStatus(member.maritalStatus),
           disability: ids.disability(member.disabilityStatus),
           guardianId: member.guardianId,
@@ -1223,7 +1236,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                           if (_nidScanned) _gaScanCleared = true;
                           _nidScanned = false;
                           _brnCtrl.clear();
-                          _existingPatient = null;
+                          _undoMatch();
                         }
                       }),
                     ),
@@ -1332,7 +1345,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                                     _gaScanCleared = true;
                                     _nidScanned = false;
                                     _brnCtrl.clear();
-                                    _existingPatient = null;
+                                    _undoMatch();
                                   }),
                                   child: Text(
                                     EnrollmentStrings.clearNidScan,
@@ -1838,4 +1851,6 @@ typedef _MatchFields = ({
   DateTime? dob,
   String? gender,
   String phone,
+  String? maritalStatus,
+  String? guardianId,
 });
