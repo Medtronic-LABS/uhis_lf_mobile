@@ -154,7 +154,17 @@ void main() {
     );
     final before = await householdTxn(hhId);
 
-    await households.setMemberCount(hhId, 3);
+    for (final name in ['A', 'B', 'C']) {
+      await members.insertLocal(
+        HouseholdMemberEntity(
+          id: '0',
+          name: name,
+          householdId: hhId,
+          villageId: '5',
+        ),
+      );
+    }
+    await households.queueUndercountedHouseholds(householdId: hhId);
 
     expect(await householdTxn(hhId), isNot(before));
   });

@@ -454,18 +454,53 @@ class HouseholdDao {
     );
   }
 
-  /// Keep [member_count] in sync with the local members table after link /
-  /// enroll (Android bumps `noOfPeople` when actual headcount grows).
-  Future<void> setMemberCount(String householdId, int count) async {
-    await _db.db.update(
-      AppDatabase.tableHouseholds,
-      {
-        'member_count': count,
-        'updated_at': DateTime.now().millisecondsSinceEpoch,
-      },
-      where: 'id = ?',
-      whereArgs: [int.tryParse(householdId) ?? householdId],
-    );
+  /// Spice `updateHeadCountIfUnderCounted` + `updateDisabilityPersonsCount
+  /// IfUnderCounted` (HouseholdDAO.kt): when a household now has more members
+  /// — or more members with a disability — than it records, raise the count
+  /// and queue the household so the server learns the new number.
+  ///
+  /// Counts only ever go up (an under-count is the only thing corrected), so
+  /// a household whose count already covers its members is left untouched.
+  /// [householdId] limits it to one household (member added); omit it to
+  /// sweep all of them (after a pull, like Spice's
+  /// `updateUndercountedHouseholds`). A household mid-push (InProgress) keeps
+  /// its status. The txnId trigger gives every changed household a new id.
+  ///
+  /// Returns the number of count corrections made (0 = nothing to send).
+  Future<int> queueUndercountedHouseholds({String? householdId}) async {
+    final members = AppDatabase.tableMembers;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final only = householdId == null ? '' : 'AND id = ?';
+    final args = [
+      nowMs,
+      if (householdId != null) int.tryParse(householdId) ?? householdId,
+    ];
+    const status = "CASE WHEN sync_status = 'InProgress' THEN sync_status "
+        "ELSE 'NotSynced' END";
+    final people =
+        '(SELECT COUNT(*) FROM $members m WHERE m.household_id = '
+        '${AppDatabase.tableHouseholds}.id)';
+    // 'yes' covers member rows saved before v62 stored option ids.
+    final disabled = '(SELECT COUNT(*) FROM $members m WHERE m.household_id = '
+        "${AppDatabase.tableHouseholds}.id AND LOWER(m.disability) IN "
+        "('present', 'yes'))";
+
+    return _db.db.transaction((tx) async {
+      final a = await tx.rawUpdate(
+        'UPDATE ${AppDatabase.tableHouseholds} '
+        'SET member_count = $people, sync_status = $status, updated_at = ? '
+        'WHERE COALESCE(member_count, 0) < $people $only',
+        args,
+      );
+      final b = await tx.rawUpdate(
+        'UPDATE ${AppDatabase.tableHouseholds} '
+        'SET disability_persons_count = $disabled, sync_status = $status, '
+        'updated_at = ? '
+        'WHERE COALESCE(disability_persons_count, 0) < $disabled $only',
+        args,
+      );
+      return a + b;
+    });
   }
 
   /// Resolve many server FHIR ids → local PKs in one query (member sync link).

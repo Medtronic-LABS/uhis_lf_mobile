@@ -950,10 +950,11 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         ),
       ]);
       debugPrint('[AddMember] standalone saved localId=$memberLocalId');
-      // Select Household (and other HH cards) read households.member_count —
-      // bump it to the live members-table headcount after each link.
-      final liveCount = await memberDao.countByHousehold(localHhId);
-      await hhDao.setMemberCount(localHhId, liveCount);
+      // Raise the household's member / disability counts to the live roster
+      // and queue the household, so the server's noOfPeople follows (Spice
+      // HouseholdMemberRepository: updateHeadCountIfUnderCounted). Household
+      // cards read households.member_count, so this also refreshes them.
+      await hhDao.queueUndercountedHouseholds(householdId: localHhId);
       bumpRosterRevision();
 
       // The member is safely on disk, so the save is already done as far as the
