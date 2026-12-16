@@ -208,6 +208,13 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   /// ANC sections and the header's ANC visit badge until eligible.
   bool _step2AncSuppressed = false;
 
+  /// Programmes Step 2 did not save (LMP under 6 weeks). Step 3 summarises,
+  /// recommends and schedules only what was saved.
+  Set<Programme> _withheldProgrammes = const {};
+
+  Set<Programme> get _savedProgrammes =>
+      _confirmedProgrammes.difference(_withheldProgrammes);
+
   /// After immunization on a combined Child Health + Vaccination visit, show
   /// the childhood visit form next (immunization timeline itself is unchanged).
   final bool _childhoodFormAfterVaccination = false;
@@ -600,7 +607,9 @@ class _VisitFlowState extends State<VisitFlowScreen> {
     if (_step == 0) {
       return _step1LiveProgrammes.map((p) => p.name).toList();
     }
-    final tags = _confirmedProgrammes.map((p) => p.name).toList();
+    // Step 3 shows only what Step 2 saved (no too-early PW / ANC).
+    final programmes = _step >= 2 ? _savedProgrammes : _confirmedProgrammes;
+    final tags = programmes.map((p) => p.name).toList();
     if (_step == 1 && _step2AncSuppressed) {
       return tags.where((t) => t != 'anc').toList();
     }
@@ -609,8 +618,12 @@ class _VisitFlowState extends State<VisitFlowScreen> {
 
   int? _headerVisitNumber() {
     if (_step == 1 && _step2AncSuppressed) return null;
-    return _visitNumber;
+    return _step3VisitNumber;
   }
+
+  /// The ANC visit number is not shown for an ANC visit that was not saved.
+  int? get _step3VisitNumber =>
+      _withheldProgrammes.contains(Programme.anc) ? null : _visitNumber;
 
   void _onStep2AncSuppressedChanged(bool suppressed) {
     if (_step2AncSuppressed == suppressed) return;
@@ -779,6 +792,7 @@ class _VisitFlowState extends State<VisitFlowScreen> {
             setState(() {
               _step = 1;
               _step2AncSuppressed = false;
+              _withheldProgrammes = const {};
             });
           },
         );
@@ -805,7 +819,8 @@ class _VisitFlowState extends State<VisitFlowScreen> {
               confirmedSymptoms: _confirmedSymptoms.toList(),
               aiPickedSymptoms: _aiPickedSymptoms,
               enrolledProgrammes: const {},
-              onAdvance: (prog, referred, reasons, facility, pwRisks, nabaAssessments) {
+              onAdvance: (prog, referred, reasons, facility, pwRisks,
+                  nabaAssessments, _) {
                 setState(() {
                   _primaryProgramme = Programme.imci;
                   _referralRecommended = referred || _referralRecommended;
@@ -918,9 +933,11 @@ class _VisitFlowState extends State<VisitFlowScreen> {
           isDeliveryVisit: _isDeliveryVisit,
           origin: widget.origin,
           onAncSuppressedForEarlyLmpChanged: _onStep2AncSuppressedChanged,
-          onAdvance: (programme, referral, reasons, facility, pwRisks, nabaAssessments) {
+          onAdvance: (programme, referral, reasons, facility, pwRisks,
+              nabaAssessments, withheld) {
             debugPrint('[ReferralFacility] flow captured — facility=$facility referral=$referral');
             setState(() {
+              _withheldProgrammes = withheld;
               _primaryProgramme = programme;
               _referralRecommended = referral;
               _referredReasons = reasons;
@@ -961,11 +978,15 @@ class _VisitFlowState extends State<VisitFlowScreen> {
           patientGender: _patientGender,
           patientDob: _patientDob,
           gestationalWeeks: _effectiveGestationalWeeks,
-          visitNumber: _visitNumber,
+          visitNumber: _step3VisitNumber,
           lmpMs: _resolvedLmpMs,
           eddMs: _resolvedEddMs,
           confirmedSymptoms: _confirmedSymptoms,
-          confirmedProgrammes: _confirmedProgrammes,
+          confirmedProgrammes: _savedProgrammes,
+          // Every programme on the visit was withheld: nothing was saved,
+          // so there is no visit to follow up (Spice saves nothing either).
+          followUpAllowed: _withheldProgrammes.isEmpty ||
+              _savedProgrammes.isNotEmpty,
           primaryProgramme: _primaryProgramme,
           referralRecommended: _referralRecommended,
           referredReasons: _referredReasons,
@@ -1245,6 +1266,7 @@ class _Step2VitalsForm extends StatelessWidget {
     String? referralFacility,
     List<String> pwRiskFactors,
     List<NabaReferralAssessment> nabaReferralAssessments,
+    Set<Programme> withheldProgrammes,
   ) onAdvance;
 
   @override
@@ -1439,6 +1461,7 @@ class _Step2ProgrammesThenForm extends StatelessWidget {
     String? referralFacility,
     List<String> pwRiskFactors,
     List<NabaReferralAssessment> nabaReferralAssessments,
+    Set<Programme> withheldProgrammes,
   ) onAdvance;
 
   @override
@@ -1497,6 +1520,7 @@ class _Step3AiReco extends StatefulWidget {
     required this.confirmedProgrammes,
     this.pwRiskFactors = const [],
     this.nabaReferralAssessments = const [],
+    this.followUpAllowed = true,
     this.patientLabel,
     this.patientAge,
     this.patientGender,
@@ -1537,6 +1561,9 @@ class _Step3AiReco extends StatefulWidget {
   final List<String> pwRiskFactors;
   /// Per-assessment referral inputs for `naba/generate`.
   final List<NabaReferralAssessment> nabaReferralAssessments;
+
+  /// False when Step 2 saved nothing — no follow-up is scheduled then.
+  final bool followUpAllowed;
   final String? memberId;
   final String? householdId;
   final String origin;
@@ -2425,7 +2452,8 @@ class _Step3AiRecoState extends State<_Step3AiReco>
       ),
       assessmentTypes: _submittedAssessmentTypes,
     );
-    final scheduleFollowUp = VisitSummaryDetails.shouldScheduleStep3FollowUp(
+    final scheduleFollowUp = widget.followUpAllowed &&
+        VisitSummaryDetails.shouldScheduleStep3FollowUp(
       programmes: widget.confirmedProgrammes,
       primaryProgramme: widget.primaryProgramme,
       isReferred: isReferred,

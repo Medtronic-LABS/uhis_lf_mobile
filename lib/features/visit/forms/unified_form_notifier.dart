@@ -267,25 +267,26 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Read by [visit_form_screen] after submit to propagate to the Step-3 card.
   bool get lastIsReferred => _lastIsReferred;
 
-  /// True when the last [submit] had an LMP under the 6-week threshold, so
-  /// no PW registration or ANC visit was saved — the caller must not enrol
-  /// the woman in `pw` / `anc` either.
-  bool get lastPregnancyTooEarly => _lastPregnancyTooEarly;
-  bool _lastPregnancyTooEarly = false;
+  /// Form types on this visit that the last [submit] did not save because
+  /// the LMP is under 6 weeks (see [FieldVisibilityRules.savableFormTypes]).
+  /// The caller must not enrol, schedule or summarise them either.
+  Set<String> get lastWithheldFormTypes => _lastWithheldFormTypes;
+  Set<String> _lastWithheldFormTypes = const {};
 
-  /// An LMP under 6 weeks is "too early to assess": Android shows the notice
-  /// and saves nothing (AssessmentPregnantWomenRegistrationFragment
-  /// .onFormSubmit → updateSummaryNoOtherDetails), so neither the PW
-  /// registration nor an ANC visit may reach the server — the server would
-  /// count it as a pregnancy registration.
-  @visibleForTesting
-  static List<ProgrammePayload> withoutTooEarlyPregnancy(
-    List<ProgrammePayload> payloads,
-  ) =>
-      payloads
-          .where((p) => p.assessmentType != 'PWPROFILE' &&
-              p.assessmentType != 'ANC')
-          .toList();
+  /// Number of assessments the last [submit] saved — 0 when, for example,
+  /// a PW-only visit had a too-early LMP. Nothing to schedule then.
+  int get lastSavedCount => _lastSavedCount;
+  int _lastSavedCount = 0;
+
+  /// The form types a submit may save. Everything on the save path reads
+  /// this, never [_activeFormTypes] directly, so a too-early pregnancy is
+  /// left out of payloads, referral, NABA and the pregnancy episode alike.
+  /// (Rendering, the draft and form telemetry keep [_activeFormTypes].)
+  List<String> get _savedFormTypes => FieldVisibilityRules.savableFormTypes(
+    activeFormTypes: _activeFormTypes,
+    data: _data,
+  );
+
   List<String> get lastReferredReasons => _lastReferredReasons;
   String? get lastReferralFacility => _lastReferralFacility;
 
@@ -2386,13 +2387,26 @@ class UnifiedFormNotifier extends ChangeNotifier {
     _submitError = null;
     notifyListeners();
 
+    // What this submit may save — computed once, used by every step below.
+    final formTypes = _savedFormTypes;
+    _lastWithheldFormTypes = Set.unmodifiable(
+      _activeFormTypes.toSet().difference(formTypes.toSet()),
+    );
+    _lastSavedCount = 0;
+    if (_lastWithheldFormTypes.isNotEmpty) {
+      debugPrint(
+        '[SubmitBlocked] $_lastWithheldFormTypes not saved — LMP is under '
+        'the 6-week threshold',
+      );
+    }
+
     try {
       // Spice: pregnancyDetail.ancVisitNo / pncVisitNo → next = counter + 1,
       // stamped onto the payload before save, then written back.
       // Always key the snapshot by local patients.id (same as persist).
       final localId = await _localPatientId();
       int? assignedAncVisitNo;
-      if (_activeFormTypes.contains('anc') &&
+      if (formTypes.contains('anc') &&
           _data.getValue('ancVisitNumber') == null &&
           _data.getValue('visitNo') == null) {
         assignedAncVisitNo = await _pregnancySnapshotDao.nextAncVisitNo(
@@ -2407,8 +2421,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
       }
 
       final willEmitPnc =
-          _activeFormTypes.contains('pncMother') &&
-          (!_activeFormTypes.contains('pregnancyOutcome') ||
+          formTypes.contains('pncMother') &&
+          (!formTypes.contains('pregnancyOutcome') ||
               _data.getValue('deliveryOutcomeType')?.toString() == 'liveBirth');
       int? assignedPncVisitNo;
       if (willEmitPnc && _data.getValue('pncVisitNumber') == null) {
@@ -2441,8 +2455,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
       // Facility type is "Community Clinic" / "Upazila Health Complex" — never
       // the org FHIR id (that belongs in summary.referredSiteId for CC only).
       final isNcdFollowUp =
-          (_activeFormTypes.contains('ncd') ||
-              (_activeFormTypes.contains('cataract') &&
+          (formTypes.contains('ncd') ||
+              (formTypes.contains('cataract') &&
                   _data
                           .getValue('ncdServiceProvided')
                           ?.toString()
@@ -2454,27 +2468,29 @@ class UnifiedFormNotifier extends ChangeNotifier {
       // ANC AI BP-trend: same analyzer as the Step 2 trend card. When
       // systolic/diastolic rise ≥5 across last 2 priors + today, auto-refer
       // even if today's reading is still below 140/90.
-      final risingBpTrend = _activeFormTypes.contains('anc')
+      final risingBpTrend = formTypes.contains('anc')
           ? VitalsTrendAnalyzer.hasRisingBpTrend(
               priorVisits: await ancVitalsHistory(),
               today: _todayAncVisitVitals(),
             )
           : false;
 
-      final (isReferred, referredReasons) = _computeReferral(
+      final (isReferred, referredReasons, referredBy) = _computeReferral(
+        formTypes: formTypes,
         isNcdFollowUp: isNcdFollowUp,
         risingBpTrend: risingBpTrend,
       );
       _lastNabaReferralAssessments = _buildNabaReferralAssessments(
+        formTypes: formTypes,
         isNcdFollowUp: isNcdFollowUp,
       );
 
       Map<String, dynamic>? ncdOtherDetails;
       final cataractNcdProvided =
-          _activeFormTypes.contains('cataract') &&
+          formTypes.contains('cataract') &&
           _data.getValue('ncdServiceProvided')?.toString().toLowerCase() ==
               'yes';
-      if ((_activeFormTypes.contains('ncd') || cataractNcdProvided) &&
+      if ((formTypes.contains('ncd') || cataractNcdProvided) &&
           isReferred) {
         final avg = UnifiedPayloadMapper.ncdAvgBp(_data);
         final glVal =
@@ -2505,7 +2521,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       // Childhood visit: Spice stamps summary.nextVisitDate from birth + age
       // band (AssessmentViewModel, ChildHood_Visit menu).
       Map<String, dynamic>? childhoodOtherDetails;
-      if (_activeFormTypes.contains('pncChild')) {
+      if (formTypes.contains('pncChild')) {
         if (_data.getValue('childVisitNumber') == null) {
           // Spice pregnancyDetail.childVisitNo + 1 → pncChild.visitNo.
           final prior = await _assessmentRepo.priorChildhoodVisitCount(
@@ -2534,26 +2550,15 @@ class UnifiedFormNotifier extends ChangeNotifier {
         }
       }
 
-      var payloads = UnifiedPayloadMapper.decompose(
+      final payloads = UnifiedPayloadMapper.decompose(
         _withWireOptionValues(_data),
-        _activeFormTypes.toSet(),
+        formTypes.toSet(),
         risingBpTrend: risingBpTrend,
       );
-      _lastPregnancyTooEarly = FieldVisibilityRules.isPregnancyTooEarly(_data);
-      if (_lastPregnancyTooEarly) {
-        final before = payloads.length;
-        payloads = withoutTooEarlyPregnancy(payloads);
-        if (payloads.length != before) {
-          debugPrint(
-            '[SubmitBlocked] PW/ANC dropped — LMP is under the 6-week '
-            'threshold',
-          );
-        }
-      }
       if (payloads.isEmpty) {
         debugPrint(
           '[SubmitBlocked] no assessment payloads produced for form types '
-          '${_activeFormTypes.toList()} — nothing will be saved or synced',
+          '$formTypes — nothing will be saved or synced',
         );
       }
 
@@ -2567,8 +2572,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
       );
 
       final savedIds = <String>[];
-      // The referral belongs to the first referred assessment, never PW.
-      ({String id, String type})? firstReferable;
+      // The local referral belongs to the assessment whose programme raised
+      // it ([referredBy]); failing that, the first saved one other than PW.
+      ({String id, String type})? referralOwner;
+      ({String id, String type})? firstNonPw;
       final pwPayload = payloads
           .where((p) => p.assessmentType == 'PWPROFILE')
           .firstOrNull;
@@ -2652,6 +2659,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       if (sharedPregnancyEpisodeId == null) {
         try {
           sharedPregnancyEpisodeId = await _persistPregnancyEpisodeAfterSubmit(
+            formTypes: formTypes,
             payloads: payloads,
             assignedAncVisitNo: assignedAncVisitNo,
             assignedPncVisitNo: assignedPncVisitNo,
@@ -2718,15 +2726,19 @@ class UnifiedFormNotifier extends ChangeNotifier {
           },
         );
         savedIds.add(id);
-        if (payload.assessmentType != 'PWPROFILE') {
-          firstReferable ??= (id: id, type: payload.assessmentType);
+        _lastSavedCount = savedIds.length;
+        final saved = (id: id, type: payload.assessmentType);
+        if (referredBy.contains(payload.assessmentType)) {
+          referralOwner ??= saved;
         }
+        if (payload.assessmentType != 'PWPROFILE') firstNonPw ??= saved;
       }
+      final referralTarget = referralOwner ?? firstNonPw;
 
       // Childhood: stamp/clear patients.next_due_at from the age-band
       // nextVisitDate on this submit so Home does not keep an older visit's
       // due date when this visit has none (or a newer stamp).
-      if (_activeFormTypes.contains('pncChild') && _patientId.isNotEmpty) {
+      if (formTypes.contains('pncChild') && _patientId.isNotEmpty) {
         try {
           final localId = await _localPatientId();
           final nextStr = childhoodOtherDetails?['nextVisitDate']?.toString();
@@ -2770,11 +2782,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
       // CCE: bridge referred assessments into the local referrals table so
       // the dashboard bell / drawer see the case without waiting for sync.
-      if (isReferred && firstReferable != null) {
+      if (isReferred && referralTarget != null) {
         await _ensureLocalReferral(
-          assessmentId: firstReferable.id,
+          assessmentId: referralTarget.id,
           reasons: referredReasons,
-          assessmentType: firstReferable.type,
+          assessmentType: referralTarget.type,
         );
       }
       // Report telemetry last: every clinical write above has succeeded by
@@ -3482,6 +3494,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// (previously a fresh random UUID per visit that never actually linked
   /// sequential visits to the same pregnancy).
   Future<String?> _persistPregnancyEpisodeAfterSubmit({
+    required List<String> formTypes,
     required List<ProgrammePayload> payloads,
     int? assignedAncVisitNo,
     int? assignedPncVisitNo,
@@ -3492,7 +3505,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
     final hasPw =
         types.contains('PWPROFILE') ||
         types.contains('PW_PROFILE') ||
-        _activeFormTypes.contains('pwProfile');
+        formTypes.contains('pwProfile');
     final hasAnc = types.contains('ANC');
     final hasPnc = types.contains('PNC_MOTHER') || types.contains('PNC');
     final localId = await _localPatientId();
@@ -3874,6 +3887,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// PWPROFILE / FAMILY_PLANNING form context (those programmes have no Step 2
   /// referral card, but NABA still needs the assessment details).
   List<NabaReferralAssessment> _buildNabaReferralAssessments({
+    required List<String> formTypes,
     required bool isNcdFollowUp,
   }) {
     final out = <NabaReferralAssessment>[];
@@ -3928,8 +3942,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
     }
 
     final includeNcd =
-        _activeFormTypes.contains('ncd') ||
-        (_activeFormTypes.contains('cataract') &&
+        formTypes.contains('ncd') ||
+        (formTypes.contains('cataract') &&
             _data.getValue('ncdServiceProvided')?.toString().toLowerCase() ==
                 'yes');
     if (includeNcd) {
@@ -3949,7 +3963,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       );
     }
 
-    if (_activeFormTypes.contains('pwProfile')) {
+    if (formTypes.contains('pwProfile')) {
       out.add(
         NabaReferralAssessment(
           assessmentType: 'PWPROFILE',
@@ -3975,8 +3989,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
     }
 
     // Same fields as UnifiedPayloadMapper._toFamilyPlanning (wire assessment).
-    if (_activeFormTypes.contains('familyPlanning') ||
-        _activeFormTypes.contains('family_planning')) {
+    if (formTypes.contains('familyPlanning') ||
+        formTypes.contains('family_planning')) {
       out.add(
         NabaReferralAssessment(
           assessmentType: 'FAMILY_PLANNING',
@@ -3998,7 +4012,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       );
     }
 
-    if (_activeFormTypes.contains('anc')) {
+    if (formTypes.contains('anc')) {
       out.add(
         NabaReferralAssessment(
           assessmentType: 'ANC',
@@ -4059,9 +4073,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
       );
     }
 
-    if (_activeFormTypes.contains('pncMother')) {
+    if (formTypes.contains('pncMother')) {
       final willEmitPnc =
-          !_activeFormTypes.contains('pregnancyOutcome') ||
+          !formTypes.contains('pregnancyOutcome') ||
           _data.getValue('deliveryOutcomeType')?.toString() == 'liveBirth';
       if (willEmitPnc) {
         out.add(
@@ -4121,7 +4135,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       }
     }
 
-    if (_activeFormTypes.contains('pncChild')) {
+    if (formTypes.contains('pncChild')) {
       out.add(
         NabaReferralAssessment(
           assessmentType: 'CHILDHOOD_VISIT',
@@ -4132,7 +4146,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       );
     }
 
-    if (_activeFormTypes.contains('pregnancyOutcome')) {
+    if (formTypes.contains('pregnancyOutcome')) {
       out.add(
         NabaReferralAssessment(
           assessmentType: 'PREGNANCYOUTCOME',
@@ -4149,7 +4163,19 @@ class UnifiedFormNotifier extends ChangeNotifier {
   @visibleForTesting
   List<NabaReferralAssessment> buildNabaReferralAssessmentsForTesting({
     required bool isNcdFollowUp,
-  }) => _buildNabaReferralAssessments(isNcdFollowUp: isNcdFollowUp);
+  }) => _buildNabaReferralAssessments(
+    formTypes: _savedFormTypes,
+    isNcdFollowUp: isNcdFollowUp,
+  );
+
+  /// The referral [submit] would compute, from the same save list.
+  @visibleForTesting
+  (bool, List<String>, Set<String>) computeReferralForTesting({
+    bool isNcdFollowUp = false,
+  }) => _computeReferral(
+    formTypes: _savedFormTypes,
+    isNcdFollowUp: isNcdFollowUp,
+  );
 
   /// Today's ANC vitals snapshot from the in-progress form (for AI-trend).
   VisitVitals _todayAncVisitVitals() {
@@ -4170,14 +4196,19 @@ class UnifiedFormNotifier extends ChangeNotifier {
     );
   }
 
-  /// `(isReferred, referredReasons)`.  Called inside [submit] so every
-  /// saved [LocalAssessmentEntity] carries the correct referral flag.
-  (bool, List<String>) _computeReferral({
+  /// `(isReferred, referredReasons, referredBy)`. Called inside [submit] so
+  /// every saved [LocalAssessmentEntity] carries the correct referral flag.
+  /// [formTypes] is the submit's save list, so a too-early ANC raises
+  /// nothing; [referredBy] holds the assessment types whose rules raised the
+  /// referral, so the local referral is filed under the right programme.
+  (bool, List<String>, Set<String>) _computeReferral({
+    required List<String> formTypes,
     bool isNcdFollowUp = false,
     bool risingBpTrend = false,
   }) {
     bool referred = false;
     final reasons = <String>[];
+    final referredBy = <String>{};
 
     double? asDouble(String k) => _asDoubleField(k);
 
@@ -4208,11 +4239,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
     final isFbs = glucoseType == 'fbs';
 
     debugPrint(
-      '[Referral] inputs: sys=$sys dia=$dia glVal=$glVal glucoseType=$glucoseType isFbs=$isFbs activeTypes=$_activeFormTypes',
+      '[Referral] inputs: sys=$sys dia=$dia glVal=$glVal glucoseType=$glucoseType isFbs=$isFbs activeTypes=$formTypes',
     );
 
-    if (_activeFormTypes.contains('ncd') ||
-        (_activeFormTypes.contains('cataract') &&
+    if (formTypes.contains('ncd') ||
+        (formTypes.contains('cataract') &&
             _data.getValue('ncdServiceProvided')?.toString().toLowerCase() ==
                 'yes')) {
       final symptoms = _ncdSymptomIds(_data.getValue('ncdSymptoms'));
@@ -4233,10 +4264,12 @@ class UnifiedFormNotifier extends ChangeNotifier {
       if (result.isReferralRequired) {
         referred = true;
         reasons.addAll(result.referralReasons);
+        // A cataract visit carries its NCD answers in the CATARACT payload.
+        referredBy.add(formTypes.contains('ncd') ? 'NCD' : 'CATARACT');
       }
     }
 
-    if (_activeFormTypes.contains('anc')) {
+    if (formTypes.contains('anc')) {
       // Spice calculateRMNCHReferralResult: refer when summary has high-risk
       // and/or gaps; referredReasons use LABEL_* + " - ANC Visit N".
       final ancAssessment = AncAssessment(
@@ -4309,7 +4342,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
         'emergency=${result.emergencyConditions} '
         'nonEmergency=${result.nonEmergencyConditions} gapsList=${gaps.gaps}',
       );
-      if (hasHighRisk || hasGaps) referred = true;
+      if (hasHighRisk || hasGaps) {
+        referred = true;
+        referredBy.add('ANC');
+      }
       reasons.addAll(
         AncStatus.referredReasons(
           hasHighRisk: hasHighRisk,
@@ -4325,11 +4361,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
       }
     }
 
-    if (_activeFormTypes.contains('pncMother')) {
+    if (formTypes.contains('pncMother')) {
       // Combined delivery visit: PNC referral only applies on live birth
       // (same gate as payload emit). Abortion/maternal death skip PNC.
       final willEmitPnc =
-          !_activeFormTypes.contains('pregnancyOutcome') ||
+          !formTypes.contains('pregnancyOutcome') ||
           _data.getValue('deliveryOutcomeType')?.toString() == 'liveBirth';
       if (willEmitPnc) {
         bool? isYes(Object? v) {
@@ -4401,7 +4437,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
           'urgent=${result.urgentConditions} '
           'nonUrgent=${result.nonUrgentConditions} gapsList=${gaps.gaps}',
         );
-        if (hasHighRisk || hasGaps) referred = true;
+        if (hasHighRisk || hasGaps) {
+          referred = true;
+          referredBy.add('PNC_MOTHER');
+        }
         // Spice labels only — detailed risks travel in motherRisks / pncGaps.
         reasons.addAll(
           PncStatus.referredReasons(
@@ -4415,19 +4454,24 @@ class UnifiedFormNotifier extends ChangeNotifier {
     }
 
     // Childhood visit: SK-selected childReferral (Spice anyIllness → referral).
-    if (_activeFormTypes.contains('pncChild')) {
+    if (formTypes.contains('pncChild')) {
       final childRef = _data
           .getValue('childReferral')
           ?.toString()
           .toLowerCase();
       if (childRef == 'yes') {
         referred = true;
+        referredBy.add('CHILDHOOD_VISIT');
         reasons.add('Child illness referral');
       }
     }
 
     debugPrint('[Referral] RESULT: isReferred=$referred  reasons=$reasons');
-    return (referred, List<String>.unmodifiable(reasons));
+    return (
+      referred,
+      List<String>.unmodifiable(reasons),
+      Set<String>.unmodifiable(referredBy),
+    );
   }
 
   /// Debounced — schedules [_persistDraftNow], coalescing rapid keystrokes

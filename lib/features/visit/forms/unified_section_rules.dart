@@ -1068,6 +1068,37 @@ abstract final class FieldVisibilityRules {
     return activeFormTypes.where((t) => t != 'anc').toList(growable: false);
   }
 
+  /// Pregnancy form types the too-early rule withholds from saving.
+  static const tooEarlyPregnancyFormTypes = {'pwProfile', 'anc'};
+
+  /// Programme form types a submit may save, and the only list the save path
+  /// (payloads, referral, NABA, pregnancy episode, enrolment, scheduling)
+  /// may read.
+  ///
+  /// An LMP under 6 weeks is "too early to assess": Android shows the notice
+  /// and saves nothing on the PW screen
+  /// (AssessmentPregnantWomenRegistrationFragment.onFormSubmit), and the
+  /// server would count any PW or ANC assessment as a pregnancy registration.
+  /// So PW and ANC are left out — but only when one of them is on the visit;
+  /// an LMP alone (e.g. left in the data from another form) changes nothing.
+  ///
+  /// Rendering keeps [effectiveActiveFormTypes], which still shows the PW
+  /// section: the LMP field lives there and must stay editable.
+  static List<String> savableFormTypes({
+    required List<String> activeFormTypes,
+    required CanonicalVisitData data,
+    DateTime? now,
+  }) {
+    final hasPregnancyForm =
+        activeFormTypes.any(tooEarlyPregnancyFormTypes.contains);
+    if (!hasPregnancyForm || !isPregnancyTooEarly(data, now)) {
+      return List.unmodifiable(activeFormTypes);
+    }
+    return List.unmodifiable(
+      activeFormTypes.where((t) => !tooEarlyPregnancyFormTypes.contains(t)),
+    );
+  }
+
   /// Android AssessmentPregnantWomenRegistrationFragment LMP callback.
   ///
   /// Returns `null` when [fieldId] is not gated here (caller continues).

@@ -113,6 +113,9 @@ class VisitFormScreen extends StatefulWidget {
     String? referralFacility,
     List<String> pwRiskFactors,
     List<NabaReferralAssessment> nabaReferralAssessments,
+    // Programmes on the visit that were not saved (too-early pregnancy);
+    // Step 3 must not summarise or schedule them.
+    Set<Programme> withheldProgrammes,
   )? onAdvance;
 
   /// Programmes the patient is already enrolled in (from [PatientProgrammesDao]).
@@ -235,9 +238,15 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
     return out;
   }
 
+  /// Programmes the last submit withheld (too-early pregnancy) — not
+  /// enrolled, scheduled or summarised.
+  Set<Programme> _withheldProgrammes = const {};
+
   Programme _getPrimaryProgramme() {
     final fromPathways = ServiceSelectionResolver.primaryFrom(
-      widget.activatedPathways ?? const [],
+      (widget.activatedPathways ?? const <String>[])
+          .where((p) => !_withheldProgrammes.contains(Programme.fromString(p)))
+          .toList(),
     );
     if (fromPathways != Programme.unknown) return fromPathways;
     // Outcome-only delivery visit (PNC deselected) still needs a primary
@@ -415,6 +424,14 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
     // Read referral result computed by UnifiedFormNotifier.submit() so
     // _referralRecommended propagates correctly to Step-3's onAdvance callback.
     setState(() => _sectionedReferralTriggered = formNotifier.lastIsReferred);
+    _withheldProgrammes = formNotifier.lastWithheldFormTypes
+        .map(Programme.fromString)
+        .where((p) => p != Programme.unknown)
+        .toSet();
+    // Nothing saved (e.g. a PW-only visit with an LMP under 6 weeks): like
+    // Spice, no visit is recorded — no follow-up date for a woman who is not
+    // enrolled. The draft is still cleared: Spice keeps nothing either.
+    final savedAnything = formNotifier.lastSavedCount > 0;
     try {
       final draft = await draftDao.getDraft(widget.visitId);
       debugPrint('[VisitForm] draft=${draft != null ? "found" : "null"}');
@@ -431,11 +448,10 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
               .map(Programme.fromString)
               .where((p) => p != Programme.unknown)
               .toSet();
-          // LMP under 6 weeks saved no PW / ANC — enrolling would hide the
-          // pregnancy section on the next visit and block registration.
-          if (formNotifier.lastPregnancyTooEarly) {
-            newProgs.removeAll({Programme.pw, Programme.anc});
-          }
+          // A withheld PW / ANC (LMP under 6 weeks) was not saved —
+          // enrolling would hide the pregnancy section on the next visit and
+          // block registration.
+          newProgs.removeAll(_withheldProgrammes);
           // Enrolment must live under patients.id (member PK), not the route
           // server id — otherwise the next visit cannot see it.
           final local =
@@ -537,7 +553,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                 '[VisitForm] sync deferred until Step 3 Accept (Spice parity)',
               );
             }
-            if (patientId != null) {
+            if (patientId != null && savedAnything) {
               // PO-only (Spice pregnancy-outcome summary) has no follow-up;
               // defer next_due_at until a PNC visit or Step 3 PNC accept.
               final poOnly = hasPregnancyOutcome &&
@@ -579,6 +595,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
             formNotifier.lastReferralFacility,
             formNotifier.lastPwRiskFactors,
             formNotifier.lastNabaReferralAssessments,
+            _withheldProgrammes,
           );
         } else {
           ctx.go(

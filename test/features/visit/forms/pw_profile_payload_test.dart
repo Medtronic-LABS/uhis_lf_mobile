@@ -3,14 +3,28 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uhis_next/core/db/local_assessment_dao.dart';
+import 'package:uhis_next/core/i18n/app_date_format.dart';
 import 'package:uhis_next/features/visit/forms/canonical_visit_data.dart';
-import 'package:uhis_next/features/visit/forms/unified_form_notifier.dart';
 import 'package:uhis_next/features/visit/forms/unified_payload_mapper.dart';
+import 'package:uhis_next/features/visit/forms/unified_section_rules.dart';
+
+import '../../../helpers/fake_form_deps.dart';
 
 /// PW registration (`PWPROFILE`) against Spice's
 /// AssessmentPregnantWomenRegistrationFragment / pregnancy_woman_profile.json
 /// and the UHIS fixtures 02 / 14 / 15 (LEAP-281).
 void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    // An LMP change formats the EDD with the app's date formats.
+    await AppDateFormat.ensureInitialised();
+  });
+
+  String daysAgo(int days) => DateTime.now()
+      .subtract(Duration(days: days))
+      .toIso8601String()
+      .substring(0, 10);
+
   ProgrammePayload pw(Map<String, dynamic> values) =>
       UnifiedPayloadMapper.decompose(CanonicalVisitData(values), {
         'pwProfile',
@@ -59,18 +73,91 @@ void main() {
   });
 
   group('LMP under 6 weeks ("too early")', () {
-    test('drops the PW registration and ANC, keeps other programmes', () {
-      const payloads = [
-        ProgrammePayload(assessmentType: 'PWPROFILE', details: {}),
-        ProgrammePayload(assessmentType: 'ANC', details: {}),
-        ProgrammePayload(assessmentType: 'NCD', details: {}),
-      ];
+    List<String> savable(List<String> active, String? lmp) =>
+        FieldVisibilityRules.savableFormTypes(
+          activeFormTypes: active,
+          data: CanonicalVisitData({'lmp': ?lmp}),
+        );
+
+    test('PW and ANC are not saved; other programmes are', () {
+      expect(savable(['pwProfile', 'anc', 'ncd'], daysAgo(21)), ['ncd']);
+    });
+
+    test('an LMP of 6 weeks or more saves everything', () {
       expect(
-        UnifiedFormNotifier.withoutTooEarlyPregnancy(
-          payloads,
-        ).map((p) => p.assessmentType),
-        ['NCD'],
+        savable(['pwProfile', 'anc', 'ncd'], daysAgo(42)),
+        ['pwProfile', 'anc', 'ncd'],
       );
+    });
+
+    test('an LMP only matters when PW or ANC is on the visit', () {
+      // Review: the old flag was set from any LMP in the data.
+      expect(savable(['ncd'], daysAgo(21)), ['ncd']);
+      expect(savable(['pwProfile', 'anc'], null), ['pwProfile', 'anc']);
+    });
+
+    test('the PW section is still drawn so the LMP stays editable', () {
+      expect(
+        FieldVisibilityRules.effectiveActiveFormTypes(
+          activeFormTypes: const ['pwProfile', 'anc'],
+          data: CanonicalVisitData({'lmp': daysAgo(21)}),
+        ),
+        contains('pwProfile'),
+      );
+    });
+
+    // High enough for ANC (and NCD) to refer on its own.
+    void severeBp(dynamic n) => n
+      ..updateField('systolic', 165)
+      ..updateField('diastolic', 112);
+
+    test('a too-early ANC raises no referral (Step 3, other assessments)', () {
+      // Review #1: LMP 3 weeks + high BP used to refer via ANC although
+      // ANC was never saved, and FP went out referred with ANC's reasons.
+      final n = buildTestNotifier(
+        draftDao: FakeAssessmentDraftDao(),
+        activeFormTypes: const ['pwProfile', 'anc', 'family_planning'],
+      );
+      n.updateField('lmp', daysAgo(21));
+      severeBp(n);
+
+      final (referred, reasons, referredBy) = n.computeReferralForTesting();
+      expect(referred, isFalse);
+      expect(reasons, isEmpty);
+      expect(referredBy, isEmpty);
+    });
+
+    test('with a valid LMP the same visit refers, owned by ANC', () {
+      // Review #6: the local referral is filed under the programme that
+      // raised it, not the first assessment saved (e.g. FAMILY_PLANNING).
+      final n = buildTestNotifier(
+        draftDao: FakeAssessmentDraftDao(),
+        activeFormTypes: const ['pwProfile', 'anc', 'family_planning'],
+      );
+      n.updateField('lmp', daysAgo(14 * 7));
+      severeBp(n);
+
+      final (referred, _, referredBy) = n.computeReferralForTesting();
+      expect(referred, isTrue);
+      expect(referredBy, {'ANC'});
+    });
+
+    test('NABA gets no PW or ANC for a too-early pregnancy', () {
+      // Review #2: the AI recommendation and counselling were written for
+      // a pregnancy that was never registered.
+      final n = buildTestNotifier(
+        draftDao: FakeAssessmentDraftDao(),
+        activeFormTypes: const ['pwProfile', 'anc', 'ncd'],
+      );
+      n.updateField('lmp', daysAgo(21));
+      severeBp(n);
+
+      final types = n
+          .buildNabaReferralAssessmentsForTesting(isNcdFollowUp: false)
+          .map((a) => a.assessmentType);
+      expect(types, isNot(contains('PWPROFILE')));
+      expect(types, isNot(contains('ANC')));
+      expect(types, contains('NCD'));
     });
   });
 
