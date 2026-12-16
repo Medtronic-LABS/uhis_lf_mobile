@@ -24,7 +24,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 62;
+  static const int schemaVersion = 63;
   static const String _fileName = 'uhis_offline.db';
 
   static const String tableHouseholds = 'households';
@@ -179,6 +179,7 @@ class AppDatabase {
         disability_persons_count INTEGER,
         shasthya_shebika_id TEXT,
         created_by_spice_user_id TEXT,
+        registered_on_device INTEGER DEFAULT 0,
         txn_id TEXT,
         version TEXT,
         last_updated TEXT,
@@ -2591,6 +2592,18 @@ class AppDatabase {
       // (EnrollmentOptionIds → FieldOption.matchId).
       await _addHouseholdRegistrationColumns(db);
       await _addTxnIds(db);
+    }
+    if (from < 63) {
+      // v63 — mark households registered on this phone from now on. Every
+      // existing row stays 0: pulled rows and rows from older builds lack
+      // fields the server holds, and the server's household update blanks
+      // any field it is not sent, so they are never re-sent as updates.
+      try {
+        await db.execute('ALTER TABLE $tableHouseholds '
+            'ADD COLUMN registered_on_device INTEGER DEFAULT 0');
+      } catch (_) {
+        /* column already present — no-op */
+      }
     }
   }
 

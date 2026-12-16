@@ -69,8 +69,8 @@ void main() {
     await db.close();
   });
 
-  test('schema is version 62', () {
-    expect(AppDatabase.schemaVersion, 62);
+  test('schema is version 63', () {
+    expect(AppDatabase.schemaVersion, 63);
   });
 
   test('upsert then read back every field', () async {

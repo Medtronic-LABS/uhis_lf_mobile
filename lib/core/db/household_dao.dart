@@ -38,6 +38,7 @@ class HouseholdEntity {
     this.disabilityPersonsCount,
     this.shasthyaShebikaId,
     this.createdBySpiceUserId,
+    this.registeredOnDevice = false,
     this.txnId,
     this.version,
     this.lastUpdated,
@@ -86,6 +87,12 @@ class HouseholdEntity {
   final String? shasthyaShebikaId;
   final String? createdBySpiceUserId;
 
+  /// Registered on this phone by this build (v63+), so the row holds every
+  /// field the household was created with. Only such a household may be
+  /// re-sent as an update: the server's household update blanks every field
+  /// it is not sent, and a pulled or older row lacks some of them.
+  final bool registeredOnDevice;
+
   /// Offline-sync idempotency key. Owned by SQLite triggers
   /// (AppDatabase._createTxnIdTriggers): read here, never written by [toDb].
   final String? txnId;
@@ -126,6 +133,7 @@ class HouseholdEntity {
       'disability_persons_count': disabilityPersonsCount,
       'shasthya_shebika_id': shasthyaShebikaId,
       'created_by_spice_user_id': createdBySpiceUserId,
+      'registered_on_device': registeredOnDevice ? 1 : 0,
       'version': version,
       'last_updated': lastUpdated,
       'created_at': createdAt,
@@ -167,6 +175,7 @@ class HouseholdEntity {
     int? disabilityPersonsCount,
     String? shasthyaShebikaId,
     String? createdBySpiceUserId,
+    bool? registeredOnDevice,
     String? version,
     String? lastUpdated,
     int? createdAt,
@@ -208,6 +217,7 @@ class HouseholdEntity {
           disabilityPersonsCount ?? this.disabilityPersonsCount,
       shasthyaShebikaId: shasthyaShebikaId ?? this.shasthyaShebikaId,
       createdBySpiceUserId: createdBySpiceUserId ?? this.createdBySpiceUserId,
+      registeredOnDevice: registeredOnDevice ?? this.registeredOnDevice,
       txnId: txnId,
       version: version ?? this.version,
       lastUpdated: lastUpdated ?? this.lastUpdated,
@@ -249,6 +259,7 @@ class HouseholdEntity {
       disabilityPersonsCount: row['disability_persons_count'] as int?,
       shasthyaShebikaId: row['shasthya_shebika_id']?.toString(),
       createdBySpiceUserId: row['created_by_spice_user_id']?.toString(),
+      registeredOnDevice: (row['registered_on_device'] as int?) == 1,
       txnId: row['txn_id'] as String?,
       version: row['version'] as String?,
       lastUpdated: row['last_updated'] as String?,
@@ -479,8 +490,16 @@ class HouseholdDao {
       nowMs,
       if (householdId != null) int.tryParse(householdId) ?? householdId,
     ];
+    // Only a household the server will take as a create (never pushed) or
+    // one this phone registered (holds every field) may be re-sent. The
+    // server's household update blanks any field it is not sent, so pulled
+    // rows and rows from older builds get the corrected count locally but
+    // keep their status, as before this PR (setMemberCount); their new
+    // members still go out on their own.
+    const queueable =
+        "(fhir_id IS NULL OR fhir_id = '' OR registered_on_device = 1)";
     const status = "CASE WHEN sync_status = 'InProgress' THEN sync_status "
-        "ELSE 'NotSynced' END";
+        "WHEN $queueable THEN 'NotSynced' ELSE sync_status END";
     final people =
         '(SELECT COUNT(*) FROM $members m WHERE m.household_id = '
         '${AppDatabase.tableHouseholds}.id)';
@@ -500,7 +519,10 @@ class HouseholdDao {
         'UPDATE ${AppDatabase.tableHouseholds} '
         'SET disability_persons_count = $disabled, sync_status = $status, '
         'updated_at = ? '
-        'WHERE COALESCE(disability_persons_count, 0) < $disabled $only',
+        // Spice: `disability_persons_count < count` — a household that never
+        // recorded the count (NULL, e.g. every row before v62) is not an
+        // under-count, so it is left alone rather than queued en masse.
+        'WHERE disability_persons_count < $disabled $only',
         args,
       );
       return a + b;
@@ -658,6 +680,21 @@ class HouseholdDao {
         // send no SS, or (for an old local row) the SK's id.
         shasthyaShebikaId: keepStoredIfMissing(
             entity.shasthyaShebikaId, existing.shasthyaShebikaId),
+        // Registration fields this phone holds stay when a pull omits them,
+        // so a later update of a household registered here still sends them.
+        householdType:
+            keepStoredIfMissing(entity.householdType, existing.householdType),
+        householdHeadOccupation: keepStoredIfMissing(
+            entity.householdHeadOccupation, existing.householdHeadOccupation),
+        otherOccupation: keepStoredIfMissing(
+            entity.otherOccupation, existing.otherOccupation),
+        monthlyIncomeRange: keepStoredIfMissing(
+            entity.monthlyIncomeRange, existing.monthlyIncomeRange),
+        monthlyIncome: entity.monthlyIncome ?? existing.monthlyIncome,
+        disabilityPersonsCount:
+            entity.disabilityPersonsCount ?? existing.disabilityPersonsCount,
+        // Where the row came from never changes with a pull.
+        registeredOnDevice: existing.registeredOnDevice,
       );
       await tx.update(
         AppDatabase.tableHouseholds,
@@ -671,12 +708,15 @@ class HouseholdDao {
       return existing.id;
     }
 
+    // A row first seen in a pull was not registered on this phone.
+    final fresh =
+        entity.copyWith(syncStatus: 'Success', registeredOnDevice: false);
     final id = await tx.insert(
       AppDatabase.tableHouseholds,
-      entity.copyWith(syncStatus: 'Success').toDb(includeId: false),
+      fresh.toDb(includeId: false),
     );
     final localId = id.toString();
-    final inserted = entity.copyWith(id: localId, syncStatus: 'Success');
+    final inserted = fresh.copyWith(id: localId);
     if (fhir != null && fhir.isNotEmpty) {
       index.byFhir[fhir] = inserted;
     }

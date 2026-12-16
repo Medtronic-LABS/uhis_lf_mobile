@@ -43,15 +43,18 @@ void main() {
       );
 
   /// A household already on the server with [count] people, all present.
+  /// [registeredOnDevice] false = pulled, or registered by an older build.
   Future<String> syncedHousehold({
     int count = 1,
     int disabled = 0,
     String status = 'Success',
+    bool registeredOnDevice = true,
   }) async {
     final hhId = await households.insertLocal(
       HouseholdEntity(
         id: '0',
         fhirId: 'fhir-${DateTime.now().microsecondsSinceEpoch}',
+        registeredOnDevice: registeredOnDevice,
         householdNo: 'HH1',
         villageId: '5',
         memberCount: count,
@@ -197,4 +200,139 @@ void main() {
     ]);
     expect((await households.getById(hhId))?.shasthyaShebikaId, '77');
   });
+
+  test(
+    'a pulled household gets the count locally but is never re-sent',
+    () async {
+      // The server's household update blanks every field it is not sent, and
+      // a pulled row lacks type / occupation / income / createdAt.
+      final hhId = await syncedHousehold(registeredOnDevice: false);
+
+      await addMember(hhId, disability: 'present');
+      await households.queueUndercountedHouseholds(householdId: hhId);
+
+      final hh = (await households.getById(hhId))!;
+      expect(hh.memberCount, 2);
+      expect(hh.disabilityPersonsCount, 1);
+      expect(hh.syncStatus, 'Success', reason: 'not queued for push');
+    },
+  );
+
+  test(
+    'the sweep queues only unpushed and phone-registered households',
+    () async {
+      final pulled = await syncedHousehold(registeredOnDevice: false);
+      final mine = await syncedHousehold();
+      final unpushed = await households.insertLocal(
+        HouseholdEntity(
+          id: '0',
+          fhirId: '',
+          householdNo: 'U',
+          villageId: '5',
+          memberCount: 0,
+          syncStatus: 'NetworkError',
+        ),
+      );
+      for (final id in [pulled, mine, unpushed]) {
+        await addMember(id);
+      }
+
+      await households.queueUndercountedHouseholds();
+
+      expect((await households.getById(pulled))!.syncStatus, 'Success');
+      expect((await households.getById(mine))!.syncStatus, 'NotSynced');
+      expect((await households.getById(unpushed))!.syncStatus, 'NotSynced');
+    },
+  );
+
+  test('a NULL disability count (pre-v62 row) is not an under-count', () async {
+    final hhId = await syncedHousehold(disabled: 1);
+    await raw.update(
+      AppDatabase.tableHouseholds,
+      {'disability_persons_count': null},
+      where: 'id = ?',
+      whereArgs: [int.parse(hhId)],
+    );
+
+    expect(await households.queueUndercountedHouseholds(), 0);
+    expect((await households.getById(hhId))!.syncStatus, 'Success');
+  });
+
+  test(
+    'a pull keeps the registered flag and the registration fields',
+    () async {
+      final hhId = await households.insertLocal(
+        HouseholdEntity(
+          id: '0',
+          fhirId: 'fhir-reg',
+          householdNo: 'HH1',
+          villageId: '5',
+          householdType: 'rural',
+          householdHeadOccupation: 'farmer',
+          otherOccupation: 'x',
+          monthlyIncomeRange: 'r2',
+          monthlyIncome: 5000,
+          disabilityPersonsCount: 1,
+          registeredOnDevice: true,
+          syncStatus: 'Success',
+        ),
+      );
+      await households.upsertManyFromBE([
+        HouseholdEntity(
+          id: '0',
+          fhirId: 'fhir-reg',
+          householdNo: 'HH1',
+          villageId: '5',
+        ),
+      ]);
+
+      final hh = (await households.getById(hhId))!;
+      expect(hh.registeredOnDevice, isTrue);
+      expect(hh.householdType, 'rural');
+      expect(hh.householdHeadOccupation, 'farmer');
+      expect(hh.otherOccupation, 'x');
+      expect(hh.monthlyIncomeRange, 'r2');
+      expect(hh.monthlyIncome, 5000);
+      expect(hh.disabilityPersonsCount, 1);
+    },
+  );
+
+  test('a household first seen in a pull is not marked registered', () async {
+    await households.upsertManyFromBE([
+      HouseholdEntity(
+        id: '0',
+        fhirId: 'fhir-new',
+        householdNo: 'HH9',
+        villageId: '5',
+        registeredOnDevice: true,
+      ),
+    ]);
+    final row = (await raw.query(
+      AppDatabase.tableHouseholds,
+      where: 'fhir_id = ?',
+      whereArgs: ['fhir-new'],
+    )).single;
+    expect(row['registered_on_device'], 0);
+  });
+
+  test(
+    'upgrading to v63 adds the column and leaves old rows unregistered',
+    () async {
+      final db = await databaseFactory.openDatabase(
+        inMemoryDatabasePath,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      await db.execute(
+        'CREATE TABLE ${AppDatabase.tableHouseholds} '
+        '(id INTEGER PRIMARY KEY, fhir_id TEXT)',
+      );
+      await db.insert(AppDatabase.tableHouseholds, {'id': 1, 'fhir_id': 'f'});
+
+      await AppDatabase.onUpgrade(db, 62, AppDatabase.schemaVersion);
+
+      final row = (await db.query(AppDatabase.tableHouseholds)).single;
+      expect(row['registered_on_device'], 0);
+      await db.close();
+    },
+  );
 }

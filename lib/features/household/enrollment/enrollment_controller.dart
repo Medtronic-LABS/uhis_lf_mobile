@@ -606,6 +606,7 @@ class EnrollmentController extends ChangeNotifier {
         householdNo: hh.householdNumber,
         name: head.name,
         createdBySpiceUserId: registrar.id,
+        registeredOnDevice: true,
         village: parentVillageName,
         villageId: parentVillageId,
         subVillageId: subVillageId,

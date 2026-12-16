@@ -458,6 +458,21 @@ void main() {
       skUserId: 5,
     );
     expect(legacyLocal['shasthyaShebikaId'], 5);
+
+    // Registered on this build with no SS chosen: the choice stands, nothing
+    // is sent (Spice parity), even before the first push.
+    final registered = builder.householdWithMembers(
+      HouseholdEntity(
+        id: '15',
+        householdNo: 'HH15',
+        villageId: '5',
+        registeredOnDevice: true,
+      ),
+      const [],
+      provenance: provenance,
+      skUserId: 5,
+    );
+    expect(registered.containsKey('shasthyaShebikaId'), isFalse);
   });
 
   test('a row registered on this phone keeps its SK after its first push',
