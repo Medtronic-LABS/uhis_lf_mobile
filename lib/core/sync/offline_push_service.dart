@@ -612,6 +612,17 @@ class OfflinePushService extends ChangeNotifier {
             if (deviceId.isNotEmpty) 'deviceId': deviceId,
           },
         );
+        // The client admits any status below 500, so a 4xx (auth, missing
+        // route) arrives here with an error body and no entityList. That is
+        // no evidence about the batch — Spice only reopens on a successful
+        // reply (response.isSuccessful) — so keep polling instead of
+        // reopening every row for a resend.
+        final code = res.statusCode ?? 0;
+        if (code < 200 || code >= 300) {
+          debugPrint('[OfflinePush] status poll $attempt/$maxAttempts '
+              'HTTP $code — no verdict');
+          continue;
+        }
         final entities = res.data?['entityList'];
         debugPrint(
           '[OfflinePush] status poll $attempt/$maxAttempts '

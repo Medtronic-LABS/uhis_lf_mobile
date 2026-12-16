@@ -32,8 +32,8 @@ class PatientLookupRepository extends ApiRepository {
     final body = <String, dynamic>{
       'searchText': trimmed,
       'skip': 0,
-      'limit': _maxResults,
-      'count': _maxResults,
+      'limit': _searchLimit,
+      'count': _searchLimit,
     };
 
     final data = await postOk(
@@ -69,5 +69,8 @@ class PatientLookupRepository extends ApiRepository {
     return null;
   }
 
-  static const int _maxResults = 5;
+  /// The server search is a *contains* match, so other patients whose NID or
+  /// phone merely contains these digits come back too, and the exact match
+  /// can sit past them. Fetch enough hits for [firstMatch] to find it.
+  static const int _searchLimit = 50;
 }
