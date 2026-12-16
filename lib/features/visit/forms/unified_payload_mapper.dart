@@ -1413,7 +1413,9 @@ abstract final class UnifiedPayloadMapper {
     final raw = value.toString().trim();
     if (raw.isEmpty) return null;
     final years = num.tryParse(raw);
-    if (years == null) return raw;
+    // A picked date ("yyyy-MM-dd" from the AgeOrDob widget) goes out in the
+    // DatePicker format too — Android sends "yyyy-MM-dd'T'00:00:00+00:00".
+    if (years == null) return _asDateWire(raw) ?? raw;
     return '${DateTime.now().year - years.round()}-01-01T00:00:00+00:00';
   }
 

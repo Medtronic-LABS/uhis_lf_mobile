@@ -100,6 +100,27 @@ void main() {
       expect(patch, isEmpty);
     });
 
+    test('PWPROFILE gets no referral keys on a referred visit', () {
+      // PW + NCD visit where NCD refers: Step 3 Accept passes the visit's
+      // referral to every row, but PW is never referred.
+      final patch = VisitSummaryDetails.patchFor(
+        assessmentType: 'PWPROFILE',
+        isReferred: true,
+        referralFacilityType: 'Community Clinic',
+        referredSiteId: '42',
+      );
+      expect(patch, isEmpty);
+      expect(
+        VisitSummaryDetails.patchFor(
+          assessmentType: 'NCD',
+          isReferred: true,
+          referralFacilityType: 'Community Clinic',
+          referredSiteId: '42',
+        ),
+        containsPair('referredSiteId', '42'),
+      );
+    });
+
     test('PWPROFILE does not stamp nextVisitDate', () {
       final patch = VisitSummaryDetails.patchFor(
         assessmentType: 'PWPROFILE',
