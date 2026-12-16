@@ -71,6 +71,8 @@ class HouseholdWireBuilder {
         'otherOccupation': hh.otherOccupation,
       if (hh.monthlyIncomeRange?.isNotEmpty ?? false)
         'monthlyIncomeRange': hh.monthlyIncomeRange,
+      // Only an exact income the server already holds (legacy households
+      // pulled from fetch-synced-data); new registrations send the range.
       if (hh.monthlyIncome != null) 'monthlyIncome': hh.monthlyIncome,
       if (hh.disabilityPersonsCount != null)
         'disabilityPersonsCount': hh.disabilityPersonsCount,
@@ -275,23 +277,6 @@ class HouseholdWireBuilder {
     }
     // Last resort so the field is never empty/null on the wire.
     return '1970-01-01T00:00:00+00:00';
-  }
-
-  /// Midpoint of a Spice `monthlyIncomeRange` id, for the legacy numeric
-  /// `monthlyIncome` field. Mirrors the brackets in
-  /// `HouseHoldRegistration.rangeFromExactValue`.
-  static double incomeMidpoint(String range) {
-    return switch (range) {
-      '<5000' => 5000,
-      '5001–10000' => 7500,
-      '10001–15000' => 12500,
-      '15001–20000' => 17500,
-      '20001–30000' => 25000,
-      '30001–40000' => 35000,
-      '40001–70000' => 55000,
-      '>70000' => 70000,
-      _ => double.tryParse(range) ?? 0,
-    };
   }
 
   /// Under 18 on [wireDob] (already normalised by [wireDateOfBirth]).

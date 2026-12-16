@@ -22,7 +22,6 @@ import 'enrollment_id_number.dart';
 import 'enrollment_mobile_number.dart';
 import 'enrollment_option_ids.dart';
 import 'enrollment_repository.dart';
-import 'household_wire_builder.dart';
 import 'models/household_enrollment_models.dart';
 
 /// Controller for managing household enrollment state across all screens.
@@ -606,11 +605,11 @@ class EnrollmentController extends ChangeNotifier {
         householdHeadOccupation: _ids.occupation(hh.occupation),
         otherOccupation:
             hh.otherOccupation.trim().isEmpty ? null : hh.otherOccupation.trim(),
+        // Spice registration stores only the range
+        // (HouseHoldRepository.kt:139); monthlyIncome stays null so no exact
+        // income the SK never entered reaches the server.
         monthlyIncomeRange:
             hh.monthlyIncomeRange.isEmpty ? null : hh.monthlyIncomeRange,
-        monthlyIncome: hh.monthlyIncomeRange.isEmpty
-            ? null
-            : HouseholdWireBuilder.incomeMidpoint(hh.monthlyIncomeRange),
         disabilityPersonsCount: hh.disabilityPersonsCount,
         shasthyaShebikaId: _nonEmpty(hh.healthWorkerId),
         latitude: location.latitude,

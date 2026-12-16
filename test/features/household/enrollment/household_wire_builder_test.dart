@@ -393,4 +393,43 @@ void main() {
     expect(m['createdByRoleName'], HouseholdWireBuilder.skRole);
     expect(m['shasthyaKormiId'], 5);
   });
+
+  test('new registration sends the income range only, never a made-up '
+      'monthlyIncome', () {
+    final wire = builder.household(
+      HouseholdEntity(
+        id: '5',
+        referenceId: '5',
+        householdNo: 'HH5',
+        villageId: '5',
+        monthlyIncomeRange: '5001–10000',
+      ),
+      members: const [],
+      provenance: provenance,
+    );
+    expect(wire['monthlyIncomeRange'], '5001–10000');
+    expect(wire.containsKey('monthlyIncome'), isFalse);
+  });
+
+  test(
+    'legacy household from the server keeps its exact monthlyIncome',
+    () async {
+      final hhId = await households.insertOrUpdateFromBE(
+        HouseholdEntity.fromApiJson({
+          'id': '9002',
+          'referenceId': 'hh-9002',
+          'householdNo': 'HH10',
+          'villageId': 5,
+          'monthlyIncome': 1500.0,
+        }),
+      );
+      final wire = builder.household(
+        (await households.getById(hhId))!,
+        members: const [],
+        provenance: provenance,
+      );
+      expect(wire['monthlyIncome'], 1500.0);
+      expect(wire.containsKey('monthlyIncomeRange'), isFalse);
+    },
+  );
 }
