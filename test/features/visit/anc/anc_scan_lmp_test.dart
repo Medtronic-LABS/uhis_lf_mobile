@@ -4,7 +4,6 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:uhis_next/core/config/app_config.dart';
 import 'package:uhis_next/features/visit/anc/anc_visit_extraction_models.dart';
 import 'package:uhis_next/features/visit/anc/scanned_lmp_skip.dart';
 import 'package:uhis_next/features/visit/forms/unified_form_notifier.dart';
@@ -94,29 +93,49 @@ void main() {
     expect(notifier!.data.getValue('lmp'), isNull);
   });
 
-  test('strict: 42-day boundary: 41 days is skipped, 42 days is applied', () {
-    notifier = build(const ['pwProfile', 'anc'], strict: true);
-    notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(41), weight: 55));
-    expect(notifier!.data.getValue('lmp'), isNull);
+  // A too-recent LMP is rejected whatever the switch says: filling it in
+  // would clear the pregnancy details the SK typed.
+  for (final strict in [false, true]) {
+    final mode = strict ? 'strict' : 'default';
 
-    final lmp = _isoDaysAgo(42);
-    notifier!.applyScannedAncVisit(_visit(lmp: lmp, weight: 55));
-    expect(notifier!.data.getValue('lmp'), lmp);
-  });
-
-  test(
-    'strict: a recent (misread) LMP does not clear pregnancy details the SK typed',
-    () {
-      notifier = build(const ['pwProfile', 'anc'], strict: true);
-      notifier!.updateField('gravida', 2);
-      expect(notifier!.data.getValue('gravida'), 2);
-
-      notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(20), weight: 55));
-
+    test('$mode: 42-day boundary: 41 days is skipped, 42 days is applied', () {
+      notifier = build(const ['pwProfile', 'anc'], strict: strict);
+      notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(41), weight: 55));
       expect(notifier!.data.getValue('lmp'), isNull);
-      expect(notifier!.data.getValue('gravida'), 2);
-    },
-  );
+      expect(notifier!.lastScanLmpSkip, ScannedLmpSkip.tooRecent);
+      expect(notifier!.lastScanLmpWarnings, isEmpty);
+
+      final lmp = _isoDaysAgo(42);
+      notifier!.applyScannedAncVisit(_visit(lmp: lmp, weight: 55));
+      expect(notifier!.data.getValue('lmp'), lmp);
+      expect(notifier!.lastScanLmpSkip, isNull);
+    });
+
+    test(
+      '$mode: a recent (misread) LMP does not clear pregnancy details the SK typed',
+      () {
+        notifier = build(const ['pwProfile', 'anc'], strict: strict);
+        notifier!.updateField('gravida', 2);
+        expect(notifier!.data.getValue('gravida'), 2);
+
+        notifier!.applyScannedAncVisit(
+          _visit(lmp: _isoDaysAgo(20), weight: 55),
+        );
+
+        expect(notifier!.data.getValue('lmp'), isNull);
+        expect(notifier!.data.getValue('gravida'), 2);
+        expect(notifier!.lastScanLmpSkip, ScannedLmpSkip.tooRecent);
+      },
+    );
+
+    test('$mode: a future LMP is skipped as too recent', () {
+      notifier = build(const ['pwProfile', 'anc'], strict: strict);
+      notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(-5), weight: 55));
+      expect(notifier!.data.getValue('lmp'), isNull);
+      expect(notifier!.lastScanLmpSkip, ScannedLmpSkip.tooRecent);
+      expect(notifier!.lastScanLmpWarnings, isEmpty);
+    });
+  }
 
   test('LMP is applied when the card EDD agrees with LMP + 280 days', () {
     notifier = build(const ['pwProfile', 'anc']);
@@ -181,13 +200,15 @@ void main() {
   });
 
   test(
-    'strict: skip reason reported: not read, out of range, EDD mismatch',
+    'strict: skip reason reported: not read, too recent, too old, EDD mismatch',
     () {
       notifier = build(const ['pwProfile', 'anc'], strict: true);
       notifier!.applyScannedAncVisit(_visit(weight: 55));
       expect(notifier!.lastScanLmpSkip, ScannedLmpSkip.notRead);
+      notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(20)));
+      expect(notifier!.lastScanLmpSkip, ScannedLmpSkip.tooRecent);
       notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(400)));
-      expect(notifier!.lastScanLmpSkip, ScannedLmpSkip.outOfRange);
+      expect(notifier!.lastScanLmpSkip, ScannedLmpSkip.tooOld);
       final lmp = _isoDaysAgo(100);
       notifier!.applyScannedAncVisit(
         _visit(lmp: lmp, edd: _isoPlusDays(lmp, 280 + 40)),
@@ -207,14 +228,9 @@ void main() {
     notifier!.applyScannedAncVisit(_visit(weight: 55));
     expect(notifier!.lastScanLmpSkip, isNull);
   });
-  test('rejecting an implausible scanned LMP is off by default', () {
+  test('default: an LMP older than 294 days is filled in with a warning', () {
     notifier = null; // the previous test's tearDown already disposed it
-    expect(AppConfig.ancScanRejectImplausibleLmp, isFalse);
-  });
-
-  test('default: an LMP outside 42-294 days is filled in with a warning', () {
-    notifier = null;
-    for (final days in [-5, 20, 41, 295, 400]) {
+    for (final days in [295, 400]) {
       notifier?.dispose();
       notifier = build(const ['pwProfile', 'anc']);
       final lmp = _isoDaysAgo(days);
@@ -222,7 +238,7 @@ void main() {
       expect(notifier!.data.getValue('lmp'), lmp, reason: '$days days');
       expect(notifier!.lastScanLmpSkip, isNull, reason: '$days days');
       expect(notifier!.lastScanLmpWarnings, [
-        ScannedLmpWarning.outOfRange,
+        ScannedLmpWarning.tooOld,
       ], reason: '$days days');
     }
   });
@@ -249,7 +265,7 @@ void main() {
     );
     expect(notifier!.data.getValue('lmp'), lmp);
     expect(notifier!.lastScanLmpWarnings, [
-      ScannedLmpWarning.outOfRange,
+      ScannedLmpWarning.tooOld,
       ScannedLmpWarning.eddMismatch,
     ]);
   });
@@ -257,16 +273,27 @@ void main() {
   test(
     'default: a plausible LMP has no warning, and a later scan clears an earlier warning',
     () {
+      // One notifier throughout. The scans that clear the warning return
+      // before the warnings are recomputed (LMP not read, too recent), so
+      // only the reset at the top of the LMP step can clear it.
       notifier = build(const ['pwProfile', 'anc']);
       notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(400)));
       expect(notifier!.lastScanLmpWarnings, isNotEmpty);
-      notifier!.dispose();
-      notifier = build(const ['pwProfile', 'anc']);
-      notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(100), weight: 55));
-      expect(notifier!.lastScanLmpWarnings, isEmpty);
       notifier!.applyScannedAncVisit(_visit(weight: 55));
       expect(notifier!.lastScanLmpWarnings, isEmpty);
       expect(notifier!.lastScanLmpSkip, ScannedLmpSkip.notRead);
+
+      notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(400)));
+      expect(notifier!.lastScanLmpWarnings, isNotEmpty);
+      notifier!.applyScannedAncVisit(_visit(lmp: _isoDaysAgo(20)));
+      expect(notifier!.lastScanLmpWarnings, isEmpty);
+      expect(notifier!.lastScanLmpSkip, ScannedLmpSkip.tooRecent);
+
+      final lmp = _isoDaysAgo(100);
+      notifier!.applyScannedAncVisit(_visit(lmp: lmp, weight: 55));
+      expect(notifier!.data.getValue('lmp'), lmp);
+      expect(notifier!.lastScanLmpWarnings, isEmpty);
+      expect(notifier!.lastScanLmpSkip, isNull);
     },
   );
 

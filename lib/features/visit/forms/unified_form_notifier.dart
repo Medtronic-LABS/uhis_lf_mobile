@@ -161,8 +161,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// empty when it passed them or was not filled in.
   List<ScannedLmpWarning> get lastScanLmpWarnings => _lastScanLmpWarnings;
 
-  /// Whether a scanned LMP that fails its checks is rejected rather than
-  /// filled in with a warning ([AppConfig.ancScanRejectImplausibleLmp]).
+  /// Whether a scanned LMP that is too old or disagrees with the card's EDD is
+  /// rejected rather than filled in with a warning
+  /// ([AppConfig.ancScanRejectImplausibleLmp]). A too-recent LMP is always
+  /// rejected.
   final bool _rejectImplausibleScannedLmp;
 
   /// Estimated delivery date (LMP + 280 days).
@@ -2236,15 +2238,16 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
   /// Applies the card header's LMP to the PW Profile's `lmp` field — only
   /// when PW Profile is part of this visit (a new woman registered with
-  /// PW + ANC together) and the SK hasn't set it. The date is then checked:
-  /// at least [FieldVisibilityRules.lmpThresholdDays] old (a real ANC card
-  /// cannot carry a more recent LMP, and [_applyPwProfileLmpChange] treats
-  /// it as "too early" and clears the SK's pregnancy details), at most
-  /// [FieldVisibilityRules.lmpMinDaysBefore] old, and, when the card also
-  /// prints an EDD, consistent with it (see [_lmpAgreesWithEdd]). A failed
-  /// check rejects the LMP ([lastScanLmpSkip]) only while
-  /// [_rejectImplausibleScannedLmp] is on; otherwise the LMP is applied and
-  /// each failed check is reported in [lastScanLmpWarnings]. Goes through
+  /// PW + ANC together) and the SK hasn't set it. The date is then checked.
+  /// An LMP under [FieldVisibilityRules.lmpThresholdDays] old, or in the
+  /// future, is always rejected ([ScannedLmpSkip.tooRecent]): a real ANC card
+  /// cannot carry one, and [_applyPwProfileLmpChange] would treat it as "too
+  /// early" and clear the SK's pregnancy details. An LMP older than
+  /// [FieldVisibilityRules.lmpMinDaysBefore], or one that disagrees with the
+  /// card's EDD (see [_lmpAgreesWithEdd]), only leaves a wrong date the SK can
+  /// correct: it is rejected ([lastScanLmpSkip]) while
+  /// [_rejectImplausibleScannedLmp] is on, and otherwise applied with each
+  /// failed check reported in [lastScanLmpWarnings]. Goes through
   /// [_applyPwProfileLmpChange] so EDD, gestational age and ANC visibility
   /// update exactly as if the SK had picked the date. Returns whether the
   /// field was applied.
@@ -2264,27 +2267,32 @@ class UnifiedFormNotifier extends ChangeNotifier {
       return false;
     }
     final days = CalendarDay.daysBetween(lmp, DateTime.now());
-    final outOfRange =
-        days < FieldVisibilityRules.lmpThresholdDays ||
-        days > FieldVisibilityRules.lmpMinDaysBefore;
+    if (days < FieldVisibilityRules.lmpThresholdDays) {
+      _lastScanLmpSkip = ScannedLmpSkip.tooRecent;
+      debugPrint('[AncScan] SKIPPED [lmp] $lmp too recent or in the future');
+      return false;
+    }
+    final tooOld = days > FieldVisibilityRules.lmpMinDaysBefore;
     final eddMismatch = !_lmpAgreesWithEdd(lmp, edd);
-    if (_rejectImplausibleScannedLmp && (outOfRange || eddMismatch)) {
-      _lastScanLmpSkip = outOfRange
-          ? ScannedLmpSkip.outOfRange
+    if (_rejectImplausibleScannedLmp && (tooOld || eddMismatch)) {
+      _lastScanLmpSkip = tooOld
+          ? ScannedLmpSkip.tooOld
           : ScannedLmpSkip.eddMismatch;
       debugPrint(
-        outOfRange
-            ? '[AncScan] SKIPPED [lmp] $lmp outside plausible window'
+        tooOld
+            ? '[AncScan] SKIPPED [lmp] $lmp older than the LMP field allows'
             : '[AncScan] SKIPPED [lmp] $lmp disagrees with card EDD',
       );
       return false;
     }
     _lastScanLmpWarnings = [
-      if (outOfRange) ScannedLmpWarning.outOfRange,
+      if (tooOld) ScannedLmpWarning.tooOld,
       if (eddMismatch) ScannedLmpWarning.eddMismatch,
     ];
-    if (outOfRange) {
-      debugPrint('[AncScan] WARNING [lmp] $lmp outside plausible window');
+    if (tooOld) {
+      debugPrint(
+        '[AncScan] WARNING [lmp] $lmp older than the LMP field allows',
+      );
     }
     if (eddMismatch) {
       debugPrint('[AncScan] WARNING [lmp] $lmp disagrees with card EDD');
