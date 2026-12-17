@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/analytics/analytics_events.dart';
 import '../../../core/analytics/visit_analytics.dart';
+import '../../../core/clinical/anc_spice_labels.dart';
 import '../../../core/clinical/assessment_thresholds.dart';
 import '../../../core/clinical/pnc_mandatory_rules.dart';
 import '../../../core/widgets/gestational_age_card.dart';
@@ -318,6 +319,12 @@ class _UnifiedFormScreenState extends State<UnifiedFormScreen> {
   int? _effectiveGestationalWeeks(UnifiedFormNotifier notifier) =>
       notifier.gestationalWeeks ?? widget.gestationalWeeks;
 
+  /// GA for ANC field visibility and the fundal-height hint: exactly the
+  /// value the ANC rules use (one source, as in Spice). The route's weeks
+  /// reach it through loadPregnancyData(seedWeeks:), not a fallback here.
+  double? _effectiveGestationalAgeWeeks(UnifiedFormNotifier notifier) =>
+      notifier.ancGestationalAgeWeeks;
+
   /// 1-based ANC visit number: Spice pregnancyDetail.ancVisitNo + 1.
   int _ancVisitNumber() => (_ancVisitNoFromSnapshot ?? 0) + 1;
 
@@ -333,7 +340,8 @@ class _UnifiedFormScreenState extends State<UnifiedFormScreen> {
       field: field,
       data: notifier.data,
       rulesByTargetId: _config!.visibilityRulesByTargetId,
-      gestationalWeeks: _effectiveGestationalWeeks(notifier),
+      // One GA source with the ANC rules (no whole-week fallback).
+      gestationalAgeWeeks: _effectiveGestationalAgeWeeks(notifier),
       ancVisitNumber: _ancVisitNumber(),
       pncVisitNumber: _pncVisitNumber(),
       formType: formType,
@@ -624,6 +632,7 @@ class _UnifiedFormScreenState extends State<UnifiedFormScreen> {
             // visit 2+ already hides via visit-number rules). Weight stays.
             heightReadOnly: notifier.isHeightLockedFromPrior,
             gestationalWeeks: effectiveGa,
+            gestationalAgeWeeks: _effectiveGestationalAgeWeeks(notifier),
             ancVisitNumber: _ancVisitNumber(),
             pncVisitNumber: _pncVisitNumber(),
             ageInMonths: widget.ageInMonths,
@@ -2126,6 +2135,7 @@ class _SectionCard extends StatelessWidget {
     this.previousWeight,
     this.heightReadOnly = false,
     this.gestationalWeeks,
+    this.gestationalAgeWeeks,
     this.ancVisitNumber = 1,
     this.pncVisitNumber = 1,
     this.ageInMonths,
@@ -2157,6 +2167,11 @@ class _SectionCard extends StatelessWidget {
   /// Patient's current gestational age in weeks — used to compute the
   /// fundal-height expected value and lag/ahead badge.  `null` when unknown.
   final int? gestationalWeeks;
+
+  /// The same GA with the part week kept, for field visibility and the
+  /// fundal-height hint — the value the ANC rules use (36w3d is past the
+  /// 36-week fundal limit; 12w3d shows IFA, not folic acid).
+  final double? gestationalAgeWeeks;
 
   /// 1-based ANC visit count for Android visit-number field gates.
   final int ancVisitNumber;
@@ -2240,7 +2255,7 @@ class _SectionCard extends StatelessWidget {
       field: def,
       data: data,
       rulesByTargetId: config.visibilityRulesByTargetId,
-      gestationalWeeks: gestationalWeeks,
+      gestationalAgeWeeks: gestationalAgeWeeks,
       ancVisitNumber: ancVisitNumber,
       pncVisitNumber: pncVisitNumber,
       formType: section.formType,
@@ -2364,7 +2379,7 @@ class _SectionCard extends StatelessWidget {
         field: def,
         data: data,
         rulesByTargetId: config.visibilityRulesByTargetId,
-        gestationalWeeks: gestationalWeeks,
+        gestationalAgeWeeks: gestationalAgeWeeks,
         ancVisitNumber: ancVisitNumber,
         pncVisitNumber: pncVisitNumber,
         formType: section.formType,
@@ -3278,7 +3293,8 @@ class _SectionCard extends StatelessWidget {
 
           case 'fundalHeight':
             final fh = _VitalStatusEval.asDouble(currentValue);
-            vitalStatus = _VitalStatusEval.fundalHeight(fh, gestationalWeeks);
+            vitalStatus =
+                _VitalStatusEval.fundalHeight(fh, gestationalAgeWeeks);
             if (gestationalWeeks != null) {
               subParts = [
                 if (unit != null && unit.isNotEmpty) unit,
@@ -3883,17 +3899,22 @@ abstract final class _VitalStatusEval {
   }
 
   // ── Fundal height ────────────────────────────────────────────────────────
-  // Bartholomew's rule: FH (cm) ≈ gestational age (weeks).
-  static _VitalStatus? fundalHeight(double? measured, int? gestWeeks) {
-    if (measured == null || gestWeeks == null || gestWeeks <= 0) return null;
-    final diff = (measured - gestWeeks).round();
-    if (diff <= -2) {
+  // Bartholomew's rule: FH (cm) ≈ gestational age (weeks). Same rule as
+  // the referral (AncSpiceRules): only at 24–36 weeks, 0 = not measured,
+  // and only more than 2 cm off is flagged.
+  static _VitalStatus? fundalHeight(double? measured, double? gestWeeks) {
+    if (measured == null || measured == 0) return null;
+    if (!AncSpiceRules.fundalHeightApplies(gestWeeks)) return null;
+    final off = measured - gestWeeks!;
+    final abnormal = AncSpiceRules.isFundalHeightAbnormal(measured, gestWeeks);
+    final diff = off.round();
+    if (abnormal && off < 0) {
       return _VitalStatus(
         label: UnifiedFormStrings.vsFhLag(diff.abs()),
         color: AppColors.statusWarning,
       );
     }
-    if (diff >= 2) {
+    if (abnormal) {
       return _VitalStatus(
         label: UnifiedFormStrings.vsFhAhead(diff),
         color: AppColors.navy,

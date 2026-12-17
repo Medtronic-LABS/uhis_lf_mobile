@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/analytics/analytics_events.dart';
 import '../../../core/analytics/visit_analytics.dart';
+import '../../../core/clinical/anc_spice_labels.dart';
 import '../../../core/clinical/assessment_thresholds.dart';
 import '../../../core/clinical/pnc_mandatory_rules.dart';
 import '../../../core/clinical/referral_evaluator.dart';
@@ -160,6 +161,28 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Gestational weeks loaded from patient raw JSON at init.
   int? get gestationalWeeks => _gestationalWeeks;
 
+  /// Gestational age for the ANC rules, with the part week kept (Spice).
+  /// The form stores GA only as display text (`gestationalWeek`), so the
+  /// value comes from the LMP; form ids are a last fallback.
+  double? get ancGestationalAgeWeeks =>
+      AncSpiceRules.gestationalAgeWeeks(
+        lmp: _lmpDate,
+        wholeWeeks: _gestationalWeeks,
+      ) ??
+      _toDouble(_data.getValue('gestationalAge')) ??
+      _toDouble(_data.getValue('gestationalWeeks'));
+
+  /// This ANC visit's 1-based number, once assigned.
+  int? get _ancVisitNumber => _toDouble(
+        _data.getValue('ancVisitNumber') ?? _data.getValue('visitNo'),
+      )?.toInt();
+
+  /// ANC visits saved before this one (Spice `pregnancyDetail.ancVisitNo`).
+  int? get _previousAncVisits => switch (_ancVisitNumber) {
+        final n? => n - 1,
+        null => null,
+      };
+
   CanonicalVisitData _data = const CanonicalVisitData();
   bool _submitting = false;
   String? _submitError;
@@ -271,19 +294,22 @@ class UnifiedFormNotifier extends ChangeNotifier {
   static const neverReferredAssessmentTypes =
       VisitSummaryDetails.neverReferredAssessmentTypes;
 
-  /// The referral one saved assessment carries: the visit's referral, except
-  /// for [VisitSummaryDetails.neverReferredAssessmentTypes] (PW, FP).
+  /// The referral one saved assessment carries: only what its own programme
+  /// raised, as on Android, where each assessment is saved with its own
+  /// referral result — another programme's referral on the same visit must
+  /// not mark it referred (the server would open a referral ticket for it).
+  /// [neverReferredAssessmentTypes] (PW, FP) are never referred.
   static ({bool isReferred, List<String>? reasons}) referralForAssessment({
     required String assessmentType,
-    required bool visitReferred,
-    required List<String> visitReasons,
+    required VisitReferral referral,
   }) {
     if (neverReferredAssessmentTypes.contains(assessmentType)) {
       return (isReferred: false, reasons: null);
     }
+    final reasons = referral.reasonsByType[assessmentType];
     return (
-      isReferred: visitReferred,
-      reasons: visitReasons.isEmpty ? null : visitReasons,
+      isReferred: referral.referredBy.contains(assessmentType),
+      reasons: reasons == null || reasons.isEmpty ? null : reasons,
     );
   }
 
@@ -2214,12 +2240,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
     // own options are "Present"/"Absent"/"yes"/"no" — never show the
     // raw card symbol in the UI, only map to the form's existing wire
     // ids (field_library.json's `optionsList[].id`, not its display
-    // label — note urinaryAlbumin and urinaryBilirubin use different
-    // casing for the same concept ("Present" vs "present"), a
-    // pre-existing inconsistency in that data, not something to "fix"
-    // here).
+    // label — Spice's `present` / `absent`).
     if (visit.urinaryAlbuminPresent != null)
-      'urinaryAlbumin': visit.urinaryAlbuminPresent! ? 'Present' : 'Absent',
+      'urinaryAlbumin': visit.urinaryAlbuminPresent! ? 'present' : 'absent',
     if (visit.urinaryBilirubinPresent != null)
       'urinaryBilirubin': visit.urinaryBilirubinPresent! ? 'present' : 'absent',
     if (visit.edemaPresent != null)
@@ -2495,11 +2518,27 @@ class UnifiedFormNotifier extends ChangeNotifier {
             )
           : false;
 
-      final (isReferred, referredReasons, referredBy) = _computeReferral(
+      // Her date of birth, once: ANC's high-risk age rule (Spice
+      // isHighRiskPregnancy) and PW's risk factors.
+      final memberDob =
+          formTypes.contains('anc') || formTypes.contains('pwProfile')
+          ? await _patientDateOfBirth()
+          : null;
+      final referral = _computeReferral(
         formTypes: formTypes,
         isNcdFollowUp: isNcdFollowUp,
         risingBpTrend: risingBpTrend,
+        memberDateOfBirth: memberDob,
       );
+      // Visit level: Step 3, NABA and the local referral alert.
+      final isReferred = referral.referred;
+      final referredReasons = referral.reasons;
+      final referredBy = referral.referredBy;
+      // NCD's own referral: a cataract visit carries its NCD answers in the
+      // CATARACT payload.
+      final ncdOwner = formTypes.contains('ncd') ? 'NCD' : 'CATARACT';
+      final ncdReferred = referredBy.contains(ncdOwner);
+      final ncdReasons = referral.reasonsByType[ncdOwner] ?? const <String>[];
       _lastNabaReferralAssessments = _buildNabaReferralAssessments(
         formTypes: formTypes,
         isNcdFollowUp: isNcdFollowUp,
@@ -2511,7 +2550,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
           _data.getValue('ncdServiceProvided')?.toString().toLowerCase() ==
               'yes';
       if ((formTypes.contains('ncd') || cataractNcdProvided) &&
-          isReferred) {
+          ncdReferred) {
         final avg = UnifiedPayloadMapper.ncdAvgBp(_data);
         final glVal =
             _asDoubleField('glucoseValue') ??
@@ -2520,7 +2559,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
             _asDoubleField('randomBloodSugar');
         final facilityType = NcdStatus.resolveFacilityType(
           isFollowUpVisit: isNcdFollowUp,
-          referredReasons: referredReasons,
+          referredReasons: ncdReasons,
           avgSystolic: avg.systolic,
           avgDiastolic: avg.diastolic,
           glucoseMmol: glVal,
@@ -2574,6 +2613,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
         _withWireOptionValues(_data),
         formTypes.toSet(),
         risingBpTrend: risingBpTrend,
+        memberDateOfBirth: memberDob,
+        gestationalAgeWeeks: ancGestationalAgeWeeks,
+        previousAncVisits: _previousAncVisits,
       );
       if (payloads.isEmpty) {
         debugPrint(
@@ -2602,12 +2644,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
           .firstOrNull;
       List<String>? pwStatus;
       if (pwPayload != null) {
-        final dob = await _patientDateOfBirth();
         final riskScreening = _pwRiskScreeningFromData();
         _lastPwRiskFactors = PwRiskFactors.compute(
           pregnancyHistory: pwPayload.details,
           riskScreening: riskScreening,
-          dateOfBirth: dob,
+          dateOfBirth: memberDob,
         );
         pwStatus = [
           _lastPwRiskFactors.isEmpty
@@ -2639,8 +2680,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
       final ncdStatus = payloads.any((p) => p.assessmentType == 'NCD')
           ? [
               ...NcdStatus.status(
-                isReferred: isReferred,
-                referredReasons: referredReasons,
+                isReferred: ncdReferred,
+                referredReasons: ncdReasons,
               ),
               ...EyeCareStatus.status(
                 _eyeCareCardOf(payloads, 'NCD'),
@@ -2654,7 +2695,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
       final cataractStatus = payloads.any((p) => p.assessmentType == 'CATARACT')
           ? CataractStatus.status(
               _cataractCardOf(payloads),
-              referredReasons: referredReasons,
+              // UNCONTROLLED_BP / _BG come from NCD's reasons.
+              referredReasons: ncdReasons,
             )
           : null;
       final ancStatus = payloads.any((p) => p.assessmentType == 'ANC')
@@ -2700,8 +2742,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
         );
         final rowReferral = referralForAssessment(
           assessmentType: payload.assessmentType,
-          visitReferred: isReferred,
-          visitReasons: referredReasons,
+          referral: referral,
         );
         final id = await _assessmentRepo.saveAssessment(
           assessmentType: payload.assessmentType,
@@ -3715,7 +3756,12 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// `"shortnessOfBreath"`) rather than the numeric option ids the widgets
   /// store. Translation happens only on the way to the payload so form
   /// visibility rules keyed on option ids/names keep working.
-  static const Set<String> _wireOptionValueFields = {'ncdSymptoms'};
+  static const Set<String> _wireOptionValueFields = {
+    'ncdSymptoms',
+    'dangerSignsExperienced12',
+    'dangerSignsExperienced13To27',
+    'dangerSignsExperienced28To40',
+  };
 
   CanonicalVisitData _withWireOptionValues(CanonicalVisitData data) {
     var out = data;
@@ -4192,11 +4238,13 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
   /// The referral [submit] would compute, from the same save list.
   @visibleForTesting
-  (bool, List<String>, Set<String>) computeReferralForTesting({
+  VisitReferral computeReferralForTesting({
     bool isNcdFollowUp = false,
+    DateTime? memberDateOfBirth,
   }) => _computeReferral(
     formTypes: _savedFormTypes,
     isNcdFollowUp: isNcdFollowUp,
+    memberDateOfBirth: memberDateOfBirth,
   );
 
   /// Today's ANC vitals snapshot from the in-progress form (for AI-trend).
@@ -4218,19 +4266,27 @@ class UnifiedFormNotifier extends ChangeNotifier {
     );
   }
 
-  /// `(isReferred, referredReasons, referredBy)`. Called inside [submit] so
-  /// every saved [LocalAssessmentEntity] carries the correct referral flag.
+  /// Runs every programme's referral rules for this visit and returns a
+  /// [VisitReferral]. Called inside [submit] so each saved
+  /// [LocalAssessmentEntity] carries its own programme's referral.
   /// [formTypes] is the submit's save list, so a too-early ANC raises
-  /// nothing; [referredBy] holds the assessment types whose rules raised the
-  /// referral, so the local referral is filed under the right programme.
-  (bool, List<String>, Set<String>) _computeReferral({
+  /// nothing; [VisitReferral.referredBy] also files the local referral under
+  /// the programme that raised it.
+  VisitReferral _computeReferral({
     required List<String> formTypes,
     bool isNcdFollowUp = false,
     bool risingBpTrend = false,
+    DateTime? memberDateOfBirth,
   }) {
     bool referred = false;
     final reasons = <String>[];
     final referredBy = <String>{};
+    final reasonsByType = <String, List<String>>{};
+    // Every reason belongs to the programme whose rule produced it.
+    void addReasons(String type, Iterable<String> r) {
+      reasons.addAll(r);
+      (reasonsByType[type] ??= <String>[]).addAll(r);
+    }
 
     double? asDouble(String k) => _asDoubleField(k);
 
@@ -4284,10 +4340,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
         'reasons=${result.referralReasons}',
       );
       if (result.isReferralRequired) {
-        referred = true;
-        reasons.addAll(result.referralReasons);
         // A cataract visit carries its NCD answers in the CATARACT payload.
-        referredBy.add(formTypes.contains('ncd') ? 'NCD' : 'CATARACT');
+        final owner = formTypes.contains('ncd') ? 'NCD' : 'CATARACT';
+        referred = true;
+        addReasons(owner, result.referralReasons);
+        referredBy.add(owner);
       }
     }
 
@@ -4313,35 +4370,58 @@ class UnifiedFormNotifier extends ChangeNotifier {
           bloodSugarRandom: !isFbs ? glVal : null,
         ),
         dangerSignsRiskIdentification: DangerSignsRiskIdentification(
-          dangerSignsExperienced12:
-              (_data.getValue('dangerSignsExperienced12') as List?)
-                  ?.map((e) => e.toString())
-                  .toList() ??
-              const [],
-          dangerSignsExperienced13To27:
-              (_data.getValue('dangerSignsExperienced13To27') as List?)
-                  ?.map((e) => e.toString())
-                  .toList() ??
-              const [],
-          dangerSignsExperienced28To40:
-              (_data.getValue('dangerSignsExperienced28To40') as List?)
-                  ?.map((e) => e.toString())
-                  .toList() ??
-              const [],
+          dangerSignsExperienced12: AncSpiceRules.dangerSignTokens(
+            _data.getValue('dangerSignsExperienced12'),
+          ),
+          dangerSignsExperienced13To27: AncSpiceRules.dangerSignTokens(
+            _data.getValue('dangerSignsExperienced13To27'),
+          ),
+          dangerSignsExperienced28To40: AncSpiceRules.dangerSignTokens(
+            _data.getValue('dangerSignsExperienced28To40'),
+          ),
         ),
-        gestationalWeeks:
-            asDouble('gestationalAge')?.toInt() ??
-            asDouble('gestationalWeeks')?.toInt(),
+      );
+      final ga = ancGestationalAgeWeeks;
+      final chronic = AncSpiceRules.chronicIllness(
+        existingIllness: _data.getValue('pregnantWomanExistingIllness'),
+        onTreatment: _data.getValue('pregnantWomanOnTreatment'),
+      );
+      // Pre-filled from the PW profile on every visit, but the ANC form
+      // shows it only on visit 1 with gravida > 1 — read it only then.
+      bool shown(String id) => FieldVisibilityRules.isAncFieldShown(
+        id,
+        _data,
+        gestationalAgeWeeks: ga,
+        ancVisitNumber: _ancVisitNumber,
+      );
+      final history = AncSpiceRules.pregnancyHistory(
+        shown('previousPregnancyComplications')
+            ? _data.getValue('previousPregnancyComplications')
+            : null,
+      );
+      final risk = AncSpiceRules.highRiskPregnancyInputs(
+        dateOfBirth: memberDateOfBirth,
+        parity: _data.getValue('parity'),
+        ageOfLastChild: _data.getValue('ageOfLastChild'),
       );
       final result = AncReferralEvaluator.evaluate(
         ancAssessment,
         temperatureCelsius: temperatureCelsius(),
         pulseBpm: asDouble('pulse')?.toInt(),
+        gestationalAgeWeeks: ga,
+        patientAgeYears: risk.ageYears,
+        parityCount: risk.parity,
+        yearsFromLastBirth: risk.yearsFromLastBirth,
+        chronicIllnessUntreated: chronic.untreated,
+        chronicIllnessTreated: chronic.treated,
+        historyOfConvulsions: history.convulsions,
+        historyOfPph: history.pph,
+        historyOfSevereAnaemia: history.severeAnaemia,
+        historyOfGdm: history.gdm,
         risingBpTrend: risingBpTrend,
       );
       final gaps = AncReferralEvaluator.evaluateGaps(
-        gestationalAgeWeeks:
-            asDouble('gestationalAge') ?? asDouble('gestationalWeeks'),
+        gestationalAgeWeeks: ga,
         ttTdCompleted: _data.getValue('ttTdCompleted') as String?,
         ultrasound: _data.getValue('ultrasound') as String?,
         ancFromMedicalDoctor: _data.getValue('ancFromMedicalDoctor') as String?,
@@ -4353,8 +4433,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
         calciumTotalConsumed:
             asDouble('calciumTotalConsumed')?.toInt() ??
             asDouble('calciumTabletsConsumed')?.toInt(),
-        ancVisitCount:
-            asDouble('ancVisitNumber')?.toInt() ?? asDouble('visitNo')?.toInt(),
+        previousAncVisits: _previousAncVisits,
+        ifaShown: shown('ifaTotalConsumed'),
+        calciumShown: shown('calciumTotalConsumed'),
       );
       final hasHighRisk = result.isReferralRequired;
       final hasGaps = gaps.hasGaps;
@@ -4368,7 +4449,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
         referred = true;
         referredBy.add('ANC');
       }
-      reasons.addAll(
+      addReasons(
+        'ANC',
         AncStatus.referredReasons(
           hasHighRisk: hasHighRisk,
           hasGaps: hasGaps,
@@ -4379,7 +4461,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       // Surface the AI-trend wire reason for timeline / detail localization
       // (Spice LABEL_* reasons stay first; this is an extra display token).
       if (risingBpTrend && !reasons.contains(kAncRisingBpTrendCondition)) {
-        reasons.add(kAncRisingBpTrendCondition);
+        addReasons('ANC', const [kAncRisingBpTrendCondition]);
       }
     }
 
@@ -4464,7 +4546,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
           referredBy.add('PNC_MOTHER');
         }
         // Spice labels only — detailed risks travel in motherRisks / pncGaps.
-        reasons.addAll(
+        addReasons(
+          'PNC_MOTHER',
           PncStatus.referredReasons(
             hasHighRisk: hasHighRisk,
             hasGaps: hasGaps,
@@ -4484,15 +4567,19 @@ class UnifiedFormNotifier extends ChangeNotifier {
       if (childRef == 'yes') {
         referred = true;
         referredBy.add('CHILDHOOD_VISIT');
-        reasons.add('Child illness referral');
+        addReasons('CHILDHOOD_VISIT', const ['Child illness referral']);
       }
     }
 
     debugPrint('[Referral] RESULT: isReferred=$referred  reasons=$reasons');
-    return (
-      referred,
-      List<String>.unmodifiable(reasons),
-      Set<String>.unmodifiable(referredBy),
+    return VisitReferral(
+      referred: referred,
+      reasons: List<String>.unmodifiable(reasons),
+      referredBy: Set<String>.unmodifiable(referredBy),
+      reasonsByType: Map<String, List<String>>.unmodifiable({
+        for (final e in reasonsByType.entries)
+          e.key: List<String>.unmodifiable(e.value),
+      }),
     );
   }
 
@@ -4540,4 +4627,29 @@ class UnifiedFormNotifier extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+/// Referral computed for one visit by [UnifiedFormNotifier]'s referral rules.
+///
+/// [referred] / [reasons] are the visit's (Step 3, NABA, the local referral
+/// alert); each saved assessment carries only its own programme's part —
+/// [referredBy] and [reasonsByType], keyed by assessment type
+/// (`NCD` / `CATARACT`, `ANC`, `PNC_MOTHER`, `CHILDHOOD_VISIT`).
+class VisitReferral {
+  const VisitReferral({
+    required this.referred,
+    required this.reasons,
+    required this.referredBy,
+    required this.reasonsByType,
+  });
+
+  final bool referred;
+  final List<String> reasons;
+
+  /// Assessment types whose rules raised the referral.
+  final Set<String> referredBy;
+
+  /// Reasons each assessment type produced — sent even when not referred
+  /// (Android's ANC / PNC visit label, e.g. `"ANC Visit  2"`).
+  final Map<String, List<String>> reasonsByType;
 }

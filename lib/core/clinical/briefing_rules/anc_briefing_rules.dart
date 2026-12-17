@@ -11,6 +11,7 @@
 library;
 
 import '../../../features/visit/forms/form_config.dart';
+import '../anc_spice_labels.dart';
 import '../assessment_thresholds.dart';
 import '../referral_evaluator.dart';
 import '../../constants/app_strings.dart';
@@ -46,11 +47,13 @@ List<ClinicalFinding> evaluateAncFindings({
   // Skip Spice "None" tokens (≤12 → id 6; 13–40 → id 7; legacy "none").
   for (final fieldId in _ancDangerSignFieldIds) {
     final noneId = fieldId == 'dangerSignsExperienced12' ? '6' : '7';
-    final codes = (dangerSigns?[fieldId] as List?)?.cast<String>() ?? const [];
+    final codes = AncSpiceRules.dangerSignTokens(dangerSigns?[fieldId]);
     for (final code in codes) {
       final token = code.trim().toLowerCase();
       if (token.isEmpty || token == 'none' || token == noneId) continue;
-      final label = _resolveOptionLabel(_ancDangerSignFieldIds, code);
+      // Own field only: ids and codes repeat across the GA bands with
+      // different wording (e.g. `0` / `vaginalBleeding`).
+      final label = _resolveOptionLabel([fieldId], code);
       findings.add(ClinicalFinding(
         code: 'anc.dangerSign',
         message: ClinicalFindingStrings.dangerSignReported(label),
@@ -104,9 +107,12 @@ List<ClinicalFinding> evaluateAncFindings({
   }
 
   // ── IFA/Calcium consumption below expected rate ──
+  // Answered fields only: a past row without them tells us nothing.
   final gaps = AncReferralEvaluator.evaluateGaps(
-    ifaTotalConsumed: _int(vaccination?['ifaTotalConsumed']),
-    calciumTotalConsumed: _int(vaccination?['calciumTotalConsumed']),
+    ifaTotalConsumed:
+        _int(vaccination?['ifaTotalConsumed']) ?? ancTabletConsumptionMin,
+    calciumTotalConsumed:
+        _int(vaccination?['calciumTotalConsumed']) ?? ancTabletConsumptionMin,
   );
   final hasSupplementGap = gaps.gaps.any((g) =>
       g.contains('IFA consumption') || g.contains('Calcium consumption'));

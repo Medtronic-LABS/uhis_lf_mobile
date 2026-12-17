@@ -144,6 +144,13 @@ const double bmiObese = 30.0;
 const double ncdUncontrolledSystolic = 141.0;  // systolic >= 141 → uncontrolled
 const double ncdUncontrolledDiastolic = 91.0;  // diastolic >= 91 → uncontrolled
 
+// ── Maternal fever: compare in °F, as Spice does ──
+/// °C back to °F at the form's 0.1° precision, so 102.0°F entered (stored
+/// as 38.888…°C) compares as exactly 102.0 — a rounded °C cut-off (38.9)
+/// would miss it.
+double fahrenheitFromCelsius(double celsius) =>
+    ((celsius * 9 / 5 + 32) * 10).round() / 10;
+
 // ── High-risk pregnancy ──
 const int pregnancyAgeMin = 18;
 const int pregnancyAgeMax = 35;
@@ -186,6 +193,10 @@ const double cvdMediumHighRisk = 30.0;
 const double ancGestationalAgeWeek20 = 20.0;
 // USG / doctor-visit / ANC-count gap: evaluated at 36 weeks.
 const double ancGestationalAgeWeek36 = 36.0;
+// Fundal height is checked only from 24 weeks (to 36 weeks).
+const double ancGestationalAgeWeek24 = 24.0;
+// Facility-not-identified gap from 13 weeks.
+const double ancGestationalAgeWeek13 = 13.0;
 // Minimum ANC visits required by 36 weeks before flagging as a gap.
 const int ancMinVisitsRequired = 3;
 // Minimum tablet doses consumed (IFA / Calcium) to not flag as inadequate.

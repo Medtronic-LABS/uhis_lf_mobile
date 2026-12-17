@@ -6867,6 +6867,13 @@ abstract final class ClinicalStatusStrings {
     return switch (key) {
       'HIGH_RISK_PW' => getTranslatedString(
           'ClinicalStatus.highRiskPw', 'High-risk pregnancy'),
+      // Spice high_risk_pw_emergency / high_risk_pw_non_emergency.
+      'HIGH_RISK_PW_EMERGENCY' => getTranslatedString(
+          'ClinicalStatus.highRiskPwEmergency',
+          'High Risk PW - Emergency Referral'),
+      'HIGH_RISK_PW_NON_EMERGENCY' => getTranslatedString(
+          'ClinicalStatus.highRiskPwNonEmergency',
+          'High Risk PW - Non-Emergency Referral'),
       'HIGH_RISK_PNC' => getTranslatedString(
           'ClinicalStatus.highRiskPnc', 'High-risk PNC'),
       'NORMAL_PNC' => getTranslatedString(
@@ -7089,6 +7096,15 @@ abstract final class PatientDetailStrings {
   static String get ancVisitNo => getTranslatedString('PatientDetail.ancVisitNo', 'ANC visit no.');
   static String get highRisk => getTranslatedString('PatientDetail.highRisk', 'High risk');
   static String get ancGaps => getTranslatedString('PatientDetail.ancGaps', 'ANC gaps');
+  // Spice emergency_referral / non_emergency_referral.
+  static String get emergencyReferral => getTranslatedString(
+        'PatientDetail.emergencyReferral',
+        'Emergency referral',
+      );
+  static String get nonEmergencyReferral => getTranslatedString(
+        'PatientDetail.nonEmergencyReferral',
+        'Non-Emergency referral',
+      );
   static String get dangerSigns => getTranslatedString('PatientDetail.dangerSigns', 'Danger signs');
   static String get followUpVisit => getTranslatedString('PatientDetail.followUpVisit', 'Follow-up visit');
   static String get pncVisitNo => getTranslatedString('PatientDetail.pncVisitNo', 'PNC visit no.');

@@ -4,7 +4,19 @@
 abstract final class AncStatus {
   AncStatus._();
 
+  /// PW registration's high-risk status (PwRiskFactors). An ANC visit
+  /// never sends it — it reports [highRiskPwEmergency] /
+  /// [highRiskPwNonEmergency] instead.
   static const String highRiskPw = 'HIGH_RISK_PW';
+  static const String highRiskPwEmergency = 'HIGH_RISK_PW_EMERGENCY';
+  static const String highRiskPwNonEmergency = 'HIGH_RISK_PW_NON_EMERGENCY';
+
+  /// Any high-risk pregnancy status: PW's, or either ANC one (this device's
+  /// or synced from UHIS Spice).
+  static bool isHighRiskPw(String token) =>
+      token == highRiskPw ||
+      token == highRiskPwEmergency ||
+      token == highRiskPwNonEmergency;
   static const String normalPregnancy = 'NORMAL_PREGNANCY';
   static const String gapsInAnc = 'GAPS_IN_ANC';
 
@@ -12,20 +24,25 @@ abstract final class AncStatus {
   static const String reasonHighRisk = 'High risk pregnant woman';
   static const String reasonGaps = 'Gaps in ANC';
 
-  /// Visit-label prefix used by Spice `RMNCH.ANC_VISIT_NO`.
-  static const String visitLabelPrefix = 'ANC Visit';
+  /// Spice `RMNCH.ANC_VISIT_NO` — its trailing space plus the one
+  /// `updateVisitCount` adds give `"ANC Visit  2"` (two spaces) on the wire.
+  static const String visitLabelPrefix = 'ANC Visit ';
 
   /// Builds ANC customStatus from the mapper's (unwrapped) details map.
   ///
-  /// Spice rules:
-  /// - `HIGH_RISK_PW` when `summary.highRiskPregnantWoman` is present,
+  /// Spice AssessmentStatusGenerator (ANC):
+  /// - `HIGH_RISK_PW_EMERGENCY` when `summary.highRiskPregnantWoman` has
+  ///   `URGENT`, else `HIGH_RISK_PW_NON_EMERGENCY` when it has `NON_URGENT`,
   ///   otherwise `NORMAL_PREGNANCY`
   /// - `GAPS_IN_ANC` when `summary.gapsInAnc` is present
   static List<String> status(Map<String, dynamic> details) {
     final summary = _summaryOf(details);
     final out = <String>[];
-    if (summary != null && summary.containsKey('highRiskPregnantWoman')) {
-      out.add(highRiskPw);
+    final highRisk = summary?['highRiskPregnantWoman'];
+    if (highRisk is Map && highRisk.containsKey('URGENT')) {
+      out.add(highRiskPwEmergency);
+    } else if (highRisk is Map && highRisk.containsKey('NON_URGENT')) {
+      out.add(highRiskPwNonEmergency);
     } else {
       out.add(normalPregnancy);
     }

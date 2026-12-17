@@ -185,7 +185,10 @@ class AncPointerSelector implements ProgrammePointerSelector {
       dangerSignsExperienced13To27: options('dangerSignsExperienced13To27'),
       dangerSignsExperienced28To40: options('dangerSignsExperienced28To40'),
     );
-    if (!signs.hasDangerSigns && !reasons.contains(AncConditions.dangerSigns)) {
+    // NABA pointer 7.9 covers "Other" too, though Spice refers it non-urgent.
+    if (!signs.hasDangerSigns &&
+        !signs.hasOtherDangerSign &&
+        !reasons.contains(AncConditions.dangerSigns)) {
       return;
     }
     final ids = [
@@ -309,11 +312,18 @@ class AncPointerSelector implements ProgrammePointerSelector {
       ttTdCompleted: inputs['ttTdCompleted']?.toString(),
       ultrasound: inputs['ultrasound']?.toString(),
       ancFromMedicalDoctor: inputs['ancFromMedicalDoctor']?.toString(),
-      ifaTotalConsumed: _number(inputs['ifaTotalConsumed'])?.toInt(),
-      calciumTotalConsumed: _number(inputs['calciumTotalConsumed'])?.toInt(),
+      // Answered fields only: advice needs a recorded low count.
+      ifaTotalConsumed: _number(inputs['ifaTotalConsumed'])?.toInt() ??
+          ancTabletConsumptionMin,
+      calciumTotalConsumed:
+          _number(inputs['calciumTotalConsumed'])?.toInt() ??
+              ancTabletConsumptionMin,
       facilityIdentifiedForDelivery: inputs['facilityIdentifiedForDelivery']
           ?.toString(),
-      ancVisitCount: _number(inputs['ancVisitNumber'])?.toInt(),
+      previousAncVisits: switch (_number(inputs['ancVisitNumber'])) {
+        final n? => n.toInt() - 1,
+        null => null,
+      },
     ).gaps;
     const week = ActionUrgency.thisWeek;
     for (final gap in gaps) {

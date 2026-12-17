@@ -12599,6 +12599,14 @@
     "bn": "উচ্চ ঝুঁকিপূর্ণ গর্ভাবস্থা",
     "en": "High-risk pregnancy"
   },
+  "ClinicalStatus.highRiskPwEmergency": {
+    "bn": "উচ্চ ঝুঁকিপূর্ণ - জরুরি রেফারেল",
+    "en": "High Risk PW - Emergency Referral"
+  },
+  "ClinicalStatus.highRiskPwNonEmergency": {
+    "bn": "উচ্চ ঝুঁকিপূর্ণ - জরুরি নয় এমন রেফারেল",
+    "en": "High Risk PW - Non-Emergency Referral"
+  },
   "ClinicalStatus.highRiskPnc": {
     "bn": "উচ্চ ঝুঁকিপূর্ণ প্রসব-পরবর্তী সেবা",
     "en": "High-risk PNC"
@@ -13190,6 +13198,14 @@
   "PatientDetail.ancGaps": {
     "bn": "গর্ভকালীন পরিচর্যায় অসম্পূর্ণতা",
     "en": "ANC gaps"
+  },
+  "PatientDetail.emergencyReferral": {
+    "bn": "জরুরি ভিত্তিতে রেফার করুন",
+    "en": "Emergency referral"
+  },
+  "PatientDetail.nonEmergencyReferral": {
+    "bn": "নিয়মিত চেকআপের পরামর্শ",
+    "en": "Non-Emergency referral"
   },
   "PatientDetail.dangerSigns": {
     "bn": "বিপদচিহ্ন",

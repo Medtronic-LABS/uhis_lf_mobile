@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../clinical/anc_spice_labels.dart';
 import '../models/risk.dart';
 
 /// Builds [ClinicalVitals] from a synced assessment-history row.
@@ -109,8 +110,8 @@ class ClinicalVitalsFromHistory {
         flat['urineProtein'] == true ||
         (flat['urineProtein'] is String &&
             (flat['urineProtein'] as String).toLowerCase() == 'positive') ||
-        flat['urinaryAlbumin'] != null ||
-        flat['urinarySugar'] == 'Present';
+        AncSpiceRules.isPresent(flat['urinaryAlbumin']) ||
+        AncSpiceRules.isPresent(flat['urinarySugar']);
 
     final diabetesRaw = flat['diabetes'] ?? flat['hasDiabetes'];
     final hasDiabetes = diabetesRaw == true ||

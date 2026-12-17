@@ -2491,7 +2491,6 @@ class _Step3AiRecoState extends State<_Step3AiReco>
       await assessmentRepo.applyStep3Summary(
         encounterId: widget.visitId,
         nextVisitDate: followUpDate,
-        isReferred: isReferred,
         referralFacilityType: referralFacilityType,
         referredSiteId: referredSiteId,
       );

@@ -5,6 +5,7 @@
 library;
 
 import 'anc_conditions.dart';
+import 'anc_spice_labels.dart';
 import 'assessment_thresholds.dart';
 import '../../features/visit/models/anc_assessment.dart';
 import '../risk/ncd_status.dart';
@@ -288,8 +289,14 @@ class AncReferralEvaluator {
     double? yearsFromLastBirth,
     double? temperatureCelsius,
     int? pulseBpm,
-    bool? hasChronicIllness,
-    bool? chronicIllnessOnTreatment,
+    /// Gestational age in weeks with the part week kept
+    /// ([AncSpiceRules.gestationalAgeWeeks]); overrides the whole weeks on
+    /// [assessment].
+    double? gestationalAgeWeeks,
+    /// Spice hasChronicIllnessNotOnTreatment / WithTreatment — see
+    /// [AncSpiceRules.chronicIllness]; both can hold on one visit.
+    bool chronicIllnessUntreated = false,
+    bool chronicIllnessTreated = false,
     double? previousWeightKg,
     int? daysSinceLastVisit,
     bool? historyOfConvulsions,
@@ -305,7 +312,9 @@ class AncReferralEvaluator {
 
     final sys = exam?.bloodPressureSystolic?.toDouble();
     final dia = exam?.bloodPressureDiastolic?.toDouble();
-    final hb = poci?.hemoglobin;
+    // Spice ignores 0 (not measured) for pulse, Hb, height and weight.
+    double? measured(num? v) => v == null || v <= 0 ? null : v.toDouble();
+    final hb = measured(poci?.hemoglobin);
     final fbs = poci?.bloodSugarFasting;
     final rbs = poci?.bloodSugarRandom;
     final urineAlbumin = poci?.urinaryAlbumin;
@@ -313,11 +322,13 @@ class AncReferralEvaluator {
     final urineSugar = poci?.urinarySugar;
     final edema = exam?.oedema;
     final fh = exam?.fundalHeight;
-    final ga = assessment.gestationalWeeks?.toDouble();
+    final ga =
+        gestationalAgeWeeks ?? assessment.gestationalWeeks?.toDouble();
+    final pulse = measured(pulseBpm);
     final hasDangerSigns =
         assessment.dangerSignsRiskIdentification?.hasDangerSigns ?? false;
-    final weight = exam?.weight;
-    final height = exam?.height;
+    final weight = measured(exam?.weight);
+    final height = measured(exam?.height);
 
     final emergency = <String>[];
     final nonEmergency = <String>[];
@@ -335,19 +346,23 @@ class AncReferralEvaluator {
       emergency.add(AncConditions.suspectedPreEclampsia);
     }
 
-    // High fever ≥ 102°F — stored as °C; 102°F ≈ 38.9°C
-    if (temperatureCelsius != null && temperatureCelsius >= 38.9) {
+    final tempF = temperatureCelsius == null
+        ? null
+        : fahrenheitFromCelsius(temperatureCelsius);
+
+    // High fever ≥ 102°F (Spice compares in °F)
+    if (tempF != null && tempF >= tempHighFeverF) {
       emergency.add(AncConditions.highFever);
     }
 
-    // Fundal height deviation ± 2 cm from gestational weeks
-    if (fh != null && ga != null && (fh - ga).abs() > fundalHeightToleranceCm) {
+    // Fundal height more than 2 cm from GA — only at 24–36 weeks.
+    if (AncSpiceRules.isFundalHeightAbnormal(fh, ga)) {
       emergency.add(AncConditions.abnormalFundalHeight);
     }
 
     // Abnormal pulse: outside 60–90 bpm
-    if (pulseBpm != null &&
-        (pulseBpm > pulseHigh.toInt() || pulseBpm < pulseLow.toInt())) {
+    if (pulse != null &&
+        (pulse > pulseHigh.toInt() || pulse < pulseLow.toInt())) {
       emergency.add(AncConditions.abnormalPulse);
     }
 
@@ -362,7 +377,7 @@ class AncReferralEvaluator {
     }
 
     // Chronic illness NOT on treatment
-    if (hasChronicIllness == true && chronicIllnessOnTreatment == false) {
+    if (chronicIllnessUntreated) {
       emergency.add(AncConditions.chronicIllnessUntreated);
     }
 
@@ -414,11 +429,20 @@ class AncReferralEvaluator {
       nonEmergency.add(AncConditions.suspectedDiabetes);
     }
 
-    // Mild fever: 100–101.9°F — 37.8–38.8°C
-    if (temperatureCelsius != null &&
-        temperatureCelsius >= 37.8 &&
-        temperatureCelsius < 38.9) {
+    // Mild fever: 100–101.9°F
+    if (tempF != null && tempF >= tempMildFeverMinF && tempF < tempHighFeverF) {
       nonEmergency.add(AncConditions.mildFever);
+    }
+
+    // Spice: chronic illness on treatment is non-urgent.
+    if (chronicIllnessTreated) {
+      nonEmergency.add(AncConditions.chronicIllnessTreated);
+    }
+
+    // Spice: the danger sign "Other" is non-urgent (hasOtherSelected).
+    if (assessment.dangerSignsRiskIdentification?.hasOtherDangerSign ??
+        false) {
+      nonEmergency.add(AncConditions.otherDangerSign);
     }
 
     // Low height or weight
@@ -462,9 +486,12 @@ class AncReferralEvaluator {
   /// Returns [AncGapsResult] whose [AncGapsResult.gaps] list is written into
   /// `summary.gapsInAnc` in the offline-sync payload.
   ///
-  /// [ifaTotalConsumed] and [calciumTotalConsumed] are only checked when
-  /// non-null — absence means the field wasn't filled in, not that zero were
-  /// consumed, matching Android's `isViewVisible` guard.
+  /// IFA and calcium are judged only when the form shows their fields
+  /// (Spice `isViewVisible`); a shown field left empty is a gap. Callers
+  /// pass the form's own decision in [ifaShown] / [calciumShown]
+  /// (FieldVisibilityRules.isAncFieldShown), so the two cannot disagree.
+  /// [previousAncVisits] is the number of ANC visits saved before this one
+  /// (Spice `pregnancyDetail.ancVisitNo`).
   static AncGapsResult evaluateGaps({
     double? gestationalAgeWeeks,
     String? ttTdCompleted,
@@ -473,10 +500,13 @@ class AncReferralEvaluator {
     int? ifaTotalConsumed,
     int? calciumTotalConsumed,
     String? facilityIdentifiedForDelivery,
-    int? ancVisitCount,
+    int? previousAncVisits,
+    bool ifaShown = true,
+    bool calciumShown = true,
   }) {
     final gaps = <String>[];
     final ga = gestationalAgeWeeks ?? 0.0;
+    final gaKnown = gestationalAgeWeeks != null;
 
     // 1. TT/TD incomplete > 20 gestational weeks.
     if (ga > ancGestationalAgeWeek20) {
@@ -489,6 +519,7 @@ class AncReferralEvaluator {
     // 2. Ultrasound not done > 36 weeks.
     if (ultrasound != null &&
         ultrasound.toLowerCase() == 'notdone' &&
+        gaKnown &&
         ga > ancGestationalAgeWeek36) {
       gaps.add(AncConditions.gapUsgNotDone);
     }
@@ -496,31 +527,36 @@ class AncReferralEvaluator {
     // 3. No ANC from medical doctor > 36 weeks.
     if (ancFromMedicalDoctor != null &&
         ancFromMedicalDoctor.toLowerCase() == 'no' &&
+        gaKnown &&
         ga > ancGestationalAgeWeek36) {
       gaps.add(AncConditions.gapNoDoctorAnc);
     }
 
     // 4. Fewer than 3 ANC visits completed by 36 weeks.
-    if (ancVisitCount != null &&
-        ancVisitCount < ancMinVisitsRequired &&
+    if ((previousAncVisits ?? 0) < ancMinVisitsRequired &&
+        gaKnown &&
         ga >= ancGestationalAgeWeek36) {
       gaps.add(AncConditions.gapFewAncVisits);
     }
 
     // 5. Inadequate IFA tablet consumption (< 30).
-    if (ifaTotalConsumed != null &&
-        ifaTotalConsumed < ancTabletConsumptionMin) {
+    if (ifaShown &&
+        (ifaTotalConsumed == null ||
+            ifaTotalConsumed < ancTabletConsumptionMin)) {
       gaps.add(AncConditions.gapInadequateIfa);
     }
 
     // 6. Inadequate Calcium tablet consumption (< 30).
-    if (calciumTotalConsumed != null &&
-        calciumTotalConsumed < ancTabletConsumptionMin) {
+    if (calciumShown &&
+        (calciumTotalConsumed == null ||
+            calciumTotalConsumed < ancTabletConsumptionMin)) {
       gaps.add(AncConditions.gapInadequateCalcium);
     }
 
-    // 7. Delivery facility not yet identified.
-    if (facilityIdentifiedForDelivery?.toLowerCase() == 'notidentified') {
+    // 7. Delivery facility not yet identified, from 13 weeks.
+    if (facilityIdentifiedForDelivery?.toLowerCase() == 'notidentified' &&
+        gaKnown &&
+        ga >= ancGestationalAgeWeek13) {
       gaps.add(AncConditions.gapDeliveryFacilityNotIdentified);
     }
 
@@ -532,11 +568,8 @@ class AncReferralEvaluator {
     return AncGapsResult(gaps: gaps);
   }
 
-  static bool _isPresent(String? value) {
-    if (value == null) return false;
-    final v = value.toLowerCase();
-    return v != 'absent' && v != 'negative' && v != 'none' && v != 'no';
-  }
+  /// Spice VALUE_PRESENT: only `present` counts (`absent` / `NA` don't).
+  static bool _isPresent(String? value) => AncSpiceRules.isPresent(value);
 }
 
 // ─── PNC Referral Evaluator ───────────────────────────────────────────────────
@@ -584,8 +617,12 @@ class PncReferralEvaluator {
       urgent.add('Suspected pre-eclampsia');
     }
 
-    // High fever ≥ 102°F (38.9°C)
-    if (temperatureCelsius != null && temperatureCelsius >= 38.9) {
+    final tempF = temperatureCelsius == null
+        ? null
+        : fahrenheitFromCelsius(temperatureCelsius);
+
+    // High fever ≥ 102°F (Spice compares in °F)
+    if (tempF != null && tempF >= tempHighFeverF) {
       urgent.add('High fever (≥102°F)');
     }
 
@@ -636,10 +673,8 @@ class PncReferralEvaluator {
       nonUrgent.add('Mild anaemia (Hb 10–11 g/dL)');
     }
 
-    // Mild fever: 100–101.9°F (37.8–38.8°C)
-    if (temperatureCelsius != null &&
-        temperatureCelsius >= 37.8 &&
-        temperatureCelsius < 38.9) {
+    // Mild fever: 100–101.9°F
+    if (tempF != null && tempF >= tempMildFeverMinF && tempF < tempHighFeverF) {
       nonUrgent.add('Mild fever (100–101.9°F)');
     }
 
@@ -732,7 +767,14 @@ class PncReferralEvaluator {
 
   static bool _isPresent(String? value) {
     if (value == null) return false;
-    final v = value.toLowerCase();
-    return v != 'absent' && v != 'negative' && v != 'none' && v != 'no';
+    final v = value.trim().toLowerCase();
+    // Spice's "N/A" (`NA` / `na`) means not tested.
+    return v.isNotEmpty &&
+        v != 'absent' &&
+        v != 'negative' &&
+        v != 'none' &&
+        v != 'no' &&
+        v != 'na' &&
+        v != 'n/a';
   }
 }

@@ -149,6 +149,11 @@ class FieldOption {
     for (final o in options) {
       if (o.id == raw) return o.id;
     }
+    // Spice wire code (`"value"`) — what synced rows and payloads store for
+    // multi-selects such as ANC danger signs.
+    for (final o in options) {
+      if (o.value != null && o.value == raw) return o.id;
+    }
     final trimmed = raw.trim();
     for (final o in options) {
       // Bangla culture labels are compared case-sensitively (trim only).

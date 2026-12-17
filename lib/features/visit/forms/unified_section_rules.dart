@@ -716,6 +716,8 @@ abstract final class FieldVisibilityRules {
   /// 7. The field's own declared base `visibility` ("visible"/"gone").
   ///
   /// [gestationalWeeks] — current GA from LMP/snapshot; null when unknown.
+  /// [gestationalAgeWeeks] — the same GA with the part week kept (Spice);
+  /// used instead of [gestationalWeeks] when given.
   /// [ancVisitNumber] — 1-based ANC visit count; null treated as visit 1 for
   /// BMI / previous-pregnancy-complications / height gates. Height is visit-1
   /// only when no prior height is locked (Spice AssessmentRMNCHFragment); the
@@ -735,6 +737,7 @@ abstract final class FieldVisibilityRules {
     required CanonicalVisitData data,
     required Map<String, List<FieldVisibilityRule>> rulesByTargetId,
     int? gestationalWeeks,
+    double? gestationalAgeWeeks,
     int? ancVisitNumber,
     int? pncVisitNumber,
     String? formType,
@@ -742,6 +745,7 @@ abstract final class FieldVisibilityRules {
     bool priorHeightLocked = false,
     bool isNcdFollowUp = false,
   }) {
+    final ga = gestationalAgeWeeks ?? gestationalWeeks?.toDouble();
     if (field.isSummary &&
         formType != null &&
         _rmnchSummaryOnlyFormTypes.contains(formType)) {
@@ -823,7 +827,7 @@ abstract final class FieldVisibilityRules {
         final ancGate = _ancConditionalVisibility(
           fieldId: field.id,
           data: data,
-          gestationalWeeks: gestationalWeeks,
+          gestationalAgeWeeks: ga,
           ancVisitNumber: ancVisitNumber,
         );
         if (ancGate != null) return ancGate;
@@ -860,7 +864,7 @@ abstract final class FieldVisibilityRules {
       final ancGate = _ancConditionalVisibility(
         fieldId: field.id,
         data: data,
-        gestationalWeeks: gestationalWeeks,
+        gestationalAgeWeeks: ga,
         ancVisitNumber: ancVisitNumber,
       );
       if (ancGate != null) return ancGate;
@@ -1134,16 +1138,44 @@ abstract final class FieldVisibilityRules {
     return null;
   }
 
+  /// Whether the ANC form shows [fieldId], for rules that read a field's
+  /// value: a hidden field must not count (Spice reads only what is
+  /// shown). Same decision the form makes; true for a field with no
+  /// ANC gate.
+  static bool isAncFieldShown(
+    String fieldId,
+    CanonicalVisitData data, {
+    double? gestationalAgeWeeks,
+    int? ancVisitNumber,
+  }) =>
+      _ancConditionalVisibility(
+        fieldId: fieldId,
+        data: data,
+        gestationalAgeWeeks: gestationalAgeWeeks,
+        ancVisitNumber: ancVisitNumber,
+      ) ??
+      true;
+
   /// Android SPICE ANC field gates. Returns `null` when [fieldId] is not an
   /// ANC-gated field (caller falls through to base visibility).
+  ///
+  /// [gestationalAgeWeeks] keeps the part week, as Spice does: 12w3d is
+  /// past 12, so IFA/calcium show and folic acid hides. "≥ N" gates give
+  /// the same answer either way; only "> N" / "≤ N" gates differ.
   static bool? _ancConditionalVisibility({
     required String fieldId,
     required CanonicalVisitData data,
-    int? gestationalWeeks,
+    double? gestationalAgeWeeks,
     int? ancVisitNumber,
   }) {
     final visit = ancVisitNumber ?? 1;
-    final ga = gestationalWeeks;
+    final ga = gestationalAgeWeeks;
+    // Danger-sign groups use whole weeks ON PURPOSE — do not switch them
+    // to part weeks for "Spice parity". Spice's groups (≤12, 13–27, 28–40)
+    // on part weeks ask no danger signs at 12w1d–12w6d and 27w1d–27w6d.
+    // Whole weeks close both holes. Known difference: at 40w1d–40w6d the
+    // 28–40 group still shows here, while Spice shows none.
+    final gaWhole = ga?.floor();
     final gravida = _countValue(data, 'gravida');
 
     switch (fieldId) {
@@ -1197,13 +1229,17 @@ abstract final class FieldVisibilityRules {
         return ga == null || ga > _gaWeek12;
 
       case 'dangerSignsExperienced12':
-        return ga == null || ga <= _gaWeek12;
+        return gaWhole == null || gaWhole <= _gaWeek12;
 
       case 'dangerSignsExperienced13To27':
-        return ga != null && ga >= _gaWeek13 && ga <= _gaWeek27;
+        return gaWhole != null &&
+            gaWhole >= _gaWeek13 &&
+            gaWhole <= _gaWeek27;
 
       case 'dangerSignsExperienced28To40':
-        return ga != null && ga >= _gaWeek28 && ga <= _gaWeek40;
+        return gaWhole != null &&
+            gaWhole >= _gaWeek28 &&
+            gaWhole <= _gaWeek40;
 
       case 'ultrasound':
       case 'ancFromMedicalDoctor':

@@ -15,6 +15,28 @@ void main() {
       expect(vitals.assessmentType, 'ANC');
     });
 
+    test('albumin is abnormal only when "present" (Spice)', () {
+      // Albumin is mandatory on ANC (LEAP-287); "absent" / "NA" must not
+      // put every ANC visit in the abnormal-urine band.
+      bool abnormal(String albumin) => ClinicalVitalsFromHistory.fromRawJson(
+            jsonEncode({
+              'serviceProvided': 'ANC',
+              'observations': {'urinaryAlbumin': albumin, 'hemoglobin': 11},
+            }),
+          )!.hasAbnormalUrine;
+      expect(abnormal('present'), isTrue);
+      expect(abnormal('absent'), isFalse);
+      expect(abnormal('NA'), isFalse);
+    });
+
+    test('urine sugar "present" (Spice lowercase id) is abnormal', () {
+      final vitals = ClinicalVitalsFromHistory.fromRawJson(jsonEncode({
+        'serviceProvided': 'ANC',
+        'observations': {'urinarySugar': 'present', 'hemoglobin': 11},
+      }));
+      expect(vitals!.hasAbnormalUrine, isTrue);
+    });
+
     test('maps gravida 1 to primigravida parity 0', () {
       final vitals = ClinicalVitalsFromHistory.fromRawJson(jsonEncode({
         'serviceProvided': 'PWPROFILE',

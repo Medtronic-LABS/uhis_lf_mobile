@@ -45,6 +45,14 @@ class _FakePatientDao implements PatientDao {
 }
 
 class _FakePregnancySnapshotDao implements PregnancySnapshotDao {
+  /// No snapshot on file (lets loadPregnancyData reach its seed fallback).
+  @override
+  Future<PregnancySnapshotRow?> byPatientOrMember(
+    String patientId, {
+    String? memberId,
+  }) async =>
+      null;
+
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('${invocation.memberName} not faked');

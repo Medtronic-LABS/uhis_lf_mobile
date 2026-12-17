@@ -29,6 +29,7 @@ import '../../core/db/patient_programmes_dao.dart';
 import '../../core/sync/call_log_sync_service.dart';
 import '../../core/sync/offline_sync_service.dart';
 import 'teleconsult_history_section.dart';
+import '../../core/clinical/anc_spice_labels.dart';
 import '../../core/clinical/ai_context_fields.dart';
 import '../../core/clinical/referral_facility_labels.dart';
 import '../../core/clinical/assessment_raw_normalizer.dart';
@@ -5302,8 +5303,17 @@ class _TimelineEventSheet extends StatelessWidget {
         snap?.ancVisitNo,
       );
     }
-    addIfPresent('highRiskPregnantWoman', PatientDetailStrings.highRisk);
-    addIfPresent('gapsInAnc', PatientDetailStrings.ancGaps);
+    // Spice "English::Bengali" labels: the app language's half each.
+    // Urgent and non-urgent stay apart, as Spice shows them.
+    final highRisk = AncSpiceLabels.highRiskText(raw['highRiskPregnantWoman']);
+    final gaps = AncSpiceLabels.displayText(raw['gapsInAnc']);
+    for (final (label, text) in [
+      (PatientDetailStrings.emergencyReferral, highRisk.urgent),
+      (PatientDetailStrings.nonEmergencyReferral, highRisk.nonUrgent),
+      (PatientDetailStrings.ancGaps, gaps),
+    ]) {
+      if (text != null) entries.add(MapEntry(label, text));
+    }
     addIfPresent('dangerSignsDuringPregnancy', PatientDetailStrings.dangerSigns);
     addIfPresent(
       'referralFacility',

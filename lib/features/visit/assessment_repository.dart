@@ -187,10 +187,13 @@ class AssessmentRepository extends ChangeNotifier {
   /// Spice `updateOtherAssessmentDetails` — merge Step 3 summary keys into
   /// each pending assessment for this visit and return how many rows were
   /// updated. Caller should then [syncPendingAssessments].
+  ///
+  /// Referral keys follow each row's own referral (Android stamps each
+  /// assessment's own summary), never the visit's: on an NCD + ANC visit
+  /// where only ANC refers, the NCD row gets no referral facility.
   Future<int> applyStep3Summary({
     required String encounterId,
     DateTime? nextVisitDate,
-    required bool isReferred,
     String? referralFacilityType,
     String? referredSiteId,
   }) async {
@@ -200,7 +203,7 @@ class AssessmentRepository extends ChangeNotifier {
       patchFor: (row) => VisitSummaryDetails.patchFor(
         assessmentType: row.assessmentType,
         nextVisitDate: nextVisitDate,
-        isReferred: isReferred || row.isReferred,
+        isReferred: row.isReferred,
         referralFacilityType: referralFacilityType,
         referredSiteId: referredSiteId,
       ),
@@ -215,7 +218,7 @@ class AssessmentRepository extends ChangeNotifier {
     if (updated > 0 || geoUpdated > 0) {
       debugPrint(
         '[AssessmentRepo] Step 3 summary applied to $updated assessment(s) '
-        'encounter=$encounterId nextVisit=$nextVisitDate referred=$isReferred',
+        'encounter=$encounterId nextVisit=$nextVisitDate',
       );
       await _refreshPendingCount();
     }
@@ -892,7 +895,7 @@ class AssessmentRepository extends ChangeNotifier {
   }
 
   static bool _customStatusListContainsHighRisk(List<String> tokens) =>
-      tokens.contains(AncStatus.highRiskPw);
+      tokens.any(AncStatus.isHighRiskPw);
 
   /// Number of ANC visits already recorded for [patientId], across this
   /// device's rows and synced history.
