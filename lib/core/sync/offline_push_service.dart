@@ -224,7 +224,8 @@ class OfflinePushService extends ChangeNotifier {
 
       // After an offline cold start the hierarchy is only on disk; without it
       // pulled households (which carry no names) would go out with village ''.
-      await _hierarchy?.loadCachedOnly();
+      // Also refreshes a profile saved before supervisorId (peerSupervisorId).
+      await _hierarchy?.loadForPush();
       final wire = _newWire();
       final unsyncedHouseholds =
           await _households.getUnsynced(includeFailed: includeFailed);
@@ -315,7 +316,7 @@ class OfflinePushService extends ChangeNotifier {
           .map(
             (e) => e.toApiRequest(
               provenance: provenance,
-              peerSupervisorId: userId,
+              peerSupervisorId: _hierarchy?.skProfile?.supervisorId,
             ),
           )
           .toList();

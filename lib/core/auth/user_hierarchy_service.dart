@@ -153,6 +153,7 @@ class SkProfile {
     this.phone,
     this.email,
     this.fhirId,
+    this.supervisorId,
   });
 
   final String id;
@@ -160,6 +161,10 @@ class SkProfile {
   final String? phone;
   final String? email;
   final String? fhirId;
+
+  /// `userProfile.supervisor.id` — the SK's peer supervisor. Spice sends it
+  /// as every assessment's `peerSupervisorId` (0 when there is none).
+  final int? supervisorId;
 
   factory SkProfile.fromJson(Map<String, dynamic> json) {
     String? str(String k) {
@@ -179,7 +184,16 @@ class SkProfile {
       phone: str('phoneNumber'),
       email: str('email') ?? str('username'),
       fhirId: str('fhirId'),
+      supervisorId: _supervisorId(json),
     );
+  }
+
+  static int? _supervisorId(Map<String, dynamic> json) {
+    final supervisor = json['supervisor'];
+    // Cached profiles store the flat id; the server nests it.
+    final raw = supervisor is Map ? supervisor['id'] : json['supervisorId'];
+    if (raw is num) return raw.toInt();
+    return raw == null ? null : int.tryParse(raw.toString());
   }
 
   Map<String, dynamic> toJson() => {
@@ -188,6 +202,9 @@ class SkProfile {
         if (phone != null) 'phoneNumber': phone,
         if (email != null) 'email': email,
         if (fhirId != null) 'fhirId': fhirId,
+        // Written even when null: a cached profile without the key predates
+        // it, and [UserHierarchyService.loadForPush] re-downloads that one.
+        'supervisorId': supervisorId,
       };
 }
 
@@ -371,6 +388,10 @@ class UserHierarchyService extends ChangeNotifier {
   /// fell back to the disk copy. [prefetch] then stops re-fetching.
   bool _settled = false;
 
+  /// The published profile is a disk copy saved before `supervisorId` was
+  /// kept, so it cannot tell "no supervisor" from "not recorded".
+  bool _profileOutdated = false;
+
   CancelToken? _cancel;
   // This session's network load — callers that arrive while it runs share it.
   Future<void>? _inflightFetch;
@@ -415,6 +436,21 @@ class UserHierarchyService extends ChangeNotifier {
     if (cache != null) _publishDisk(session, cache);
   }
 
+  /// [loadCachedOnly] for push paths, plus one network load when the disk
+  /// profile predates `supervisorId`. Otherwise an SK who stays signed in
+  /// after the upgrade would send `peerSupervisorId` 0 until something else
+  /// re-downloads the profile. A failed load settles on the disk copy, so
+  /// this tries at most once per session. The push waits at most [maxWait]:
+  /// on a slow network the load (with its retries) finishes in the
+  /// background and the next push has the supervisor.
+  Future<void> loadForPush({
+    Duration maxWait = const Duration(seconds: 10),
+  }) async {
+    await loadCachedOnly();
+    if (!_profileOutdated || _settled) return;
+    await prefetch().timeout(maxWait, onTimeout: () {});
+  }
+
   /// Publish a disk copy; a copy that fails to parse counts as no copy
   /// (callers are save paths and the load fallback, which must not throw).
   bool _publishDisk(int session, Map<String, dynamic> cache) {
@@ -433,6 +469,10 @@ class UserHierarchyService extends ChangeNotifier {
     if (session != _session || source.index < _source.index) return false;
     _applyEntity(entity);
     _source = source;
+    final cachedProfile = entity['skProfile'];
+    _profileOutdated = source == _Source.disk &&
+        cachedProfile is Map &&
+        !cachedProfile.containsKey('supervisorId');
     notifyListeners();
     return true;
   }
@@ -859,6 +899,7 @@ class UserHierarchyService extends ChangeNotifier {
     _error = null;
     _source = _Source.none;
     _settled = false;
+    _profileOutdated = false;
     // New session: the running load (if any) is cancelled and its result
     // dropped; the next prefetch starts fresh for the next user.
     _session++;
