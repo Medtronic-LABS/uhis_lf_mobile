@@ -224,13 +224,14 @@ class PregnancyEpisodeDao {
     return PregnancyEpisodeRow.fromDb(rows.first);
   }
 
-  /// The most recent episode for this patient, open or closed.
+  /// The most recent episode for this patient, open or closed. On a
+  /// started_at tie the later-inserted row wins.
   Future<PregnancyEpisodeRow?> mostRecentFor(String patientId) async {
     final rows = await _db.db.query(
       AppDatabase.tablePregnancyEpisodes,
       where: 'patient_id = ?',
       whereArgs: [patientId],
-      orderBy: 'started_at DESC',
+      orderBy: 'started_at DESC, rowid DESC',
       limit: 1,
     );
     if (rows.isEmpty) return null;
@@ -269,6 +270,31 @@ class PregnancyEpisodeDao {
     if (existing == null) {
       return startNewEpisode(patientId: patientId, obstetric: patch);
     }
+    return _mergeInto(existing, patch);
+  }
+
+  /// Merges [patch] onto the open episode, else the most recent closed one.
+  /// Spice `resolveContinuingEpisodeId` for PNC_MOTHER reuses the episode of
+  /// the mother's latest PW / ANC / PNC / pregnancy outcome, so a PNC after
+  /// the outcome keeps the delivery's episode id (and its delivery date).
+  /// Starts a new episode only when the patient has none.
+  Future<PregnancyEpisodeRow> updateLatestEpisode({
+    required String patientId,
+    required PregnancySnapshotRow patch,
+  }) async {
+    final existing =
+        await openEpisodeFor(patientId) ?? await mostRecentFor(patientId);
+    if (existing == null) {
+      return startNewEpisode(patientId: patientId, obstetric: patch);
+    }
+    return _mergeInto(existing, patch);
+  }
+
+  Future<PregnancyEpisodeRow> _mergeInto(
+    PregnancyEpisodeRow existing,
+    PregnancySnapshotRow patch,
+  ) async {
+    final patientId = existing.patientId;
     final merged =
         existing.obstetric.mergedWith(patch.copyWith(patientId: patientId));
     final updated = existing.copyWith(obstetric: merged);
@@ -286,14 +312,20 @@ class PregnancyEpisodeDao {
   /// [PregnancyEpisodeRow.closedAt] and the delivery date. Falls back to the
   /// most recent episode, then to a fresh one, if somehow none is open —
   /// mirrors the resilience posture of the pre-migration code path.
+  ///
+  /// [newEpisode] skips that lookup and records the outcome on a fresh
+  /// episode: Spice `resolvePregnancyOutcomeEpisodeId` gives an outcome a
+  /// new episode id when the mother's latest one already has an outcome.
   Future<PregnancyEpisodeRow> closeEpisode({
     required String patientId,
     required int deliveryDateMillis,
     PregnancyFacts? facts,
     PregnancySnapshotRow? obstetricPatch,
+    bool newEpisode = false,
   }) async {
-    final existing =
-        await openEpisodeFor(patientId) ?? await mostRecentFor(patientId);
+    final existing = newEpisode
+        ? null
+        : await openEpisodeFor(patientId) ?? await mostRecentFor(patientId);
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final base = existing ??
         PregnancyEpisodeRow(

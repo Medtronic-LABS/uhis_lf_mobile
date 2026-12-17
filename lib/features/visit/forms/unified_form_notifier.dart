@@ -294,15 +294,27 @@ class UnifiedFormNotifier extends ChangeNotifier {
   static const neverReferredAssessmentTypes =
       VisitSummaryDetails.neverReferredAssessmentTypes;
 
+  /// Spice `ReferralResultGenerator.calculatePregnancyOutcomeStatus` adds
+  /// this reason to every pregnancy outcome.
+  static const pregnancyOutcomeReason = 'Family Planning Consult';
+
+  static bool _isPregnancyOutcome(String type) =>
+      type == 'PREGNANCY_OUTCOME' || type == 'PREGNANCYOUTCOME';
+
   /// The referral one saved assessment carries: only what its own programme
   /// raised, as on Android, where each assessment is saved with its own
   /// referral result — another programme's referral on the same visit must
   /// not mark it referred (the server would open a referral ticket for it).
-  /// [neverReferredAssessmentTypes] (PW, FP) are never referred.
+  /// [neverReferredAssessmentTypes] (PW, FP, PO) are never referred.
+  /// A pregnancy outcome still sends Spice's fixed reason
+  /// ([pregnancyOutcomeReason]) with patientStatus "Recovered".
   static ({bool isReferred, List<String>? reasons}) referralForAssessment({
     required String assessmentType,
     required VisitReferral referral,
   }) {
+    if (_isPregnancyOutcome(assessmentType)) {
+      return (isReferred: false, reasons: const [pregnancyOutcomeReason]);
+    }
     if (neverReferredAssessmentTypes.contains(assessmentType)) {
       return (isReferred: false, reasons: null);
     }
@@ -2469,10 +2481,20 @@ class UnifiedFormNotifier extends ChangeNotifier {
               _data.getValue('deliveryOutcomeType')?.toString() == 'liveBirth');
       int? assignedPncVisitNo;
       if (willEmitPnc && _data.getValue('pncVisitNumber') == null) {
-        assignedPncVisitNo = await _pregnancySnapshotDao.nextPncVisitNo(
-          localId,
-          memberId: _memberId,
-        );
+        // A delivery recorded on a new episode (the latest is already
+        // closed) starts that episode's PNC count, as Spice rebuilds
+        // PregnancyDetail for the outcome's episode before the PNC: visit 1,
+        // not the previous pregnancy's count + 1.
+        final newOutcomeEpisode =
+            formTypes.contains('pregnancyOutcome') &&
+            _pregnancyEpisodeId == null &&
+            await _pregnancyEpisodeDao.openEpisodeFor(localId) == null;
+        assignedPncVisitNo = newOutcomeEpisode
+            ? 1
+            : await _pregnancySnapshotDao.nextPncVisitNo(
+                localId,
+                memberId: _memberId,
+              );
         _data = _data.setValue('pncVisitNumber', assignedPncVisitNo);
         debugPrint(
           '[PncVisitNo] assigned visitNo=$assignedPncVisitNo '
@@ -3580,7 +3602,24 @@ class UnifiedFormNotifier extends ChangeNotifier {
         formTypes.contains('pwProfile');
     final hasAnc = types.contains('ANC');
     final hasPnc = types.contains('PNC_MOTHER') || types.contains('PNC');
+    final isOutcome =
+        types.contains('PREGNANCY_OUTCOME') ||
+        types.contains('PREGNANCYOUTCOME');
     final localId = await _localPatientId();
+
+    // Spice resolvePregnancyOutcomeEpisodeId: an outcome reuses the open
+    // episode, but when the latest one is closed (its outcome is already
+    // recorded) the outcome gets a new episode. On a delivery visit the PNC
+    // below then continues that new episode.
+    if (isOutcome && !hasPw && !hasAnc) {
+      final open = await _pregnancyEpisodeDao.openEpisodeFor(localId);
+      if (open == null) {
+        final created = await _closeNewOutcomeEpisode(localId);
+        if (!hasPnc) return created.id;
+      } else if (!hasPnc) {
+        return open.id;
+      }
+    }
 
     if (!hasPw && !hasAnc && !hasPnc) {
       // PREGNANCY_OUTCOME / CHILDHOOD_VISIT / CHILD_MENU only — these read
@@ -3590,35 +3629,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
       // housekeeping (after this submit returns); a childhood/IMCI visit for
       // an already-born baby must reuse the mother's episode, not start a
       // new one, even if that episode is already closed.
+      // CHILDHOOD_VISIT/CHILD_MENU never create an episode.
       final open = await _pregnancyEpisodeDao.openEpisodeFor(localId);
       if (open != null) return open.id;
-      final mostRecent = await _pregnancyEpisodeDao.mostRecentFor(localId);
-      if (mostRecent != null) return mostRecent.id;
-      // CHILDHOOD_VISIT/CHILD_MENU must never create an episode — only a
-      // direct-entry Pregnancy Outcome (no PW/ANC ever ran, no episode ever
-      // existed) creates-and-closes one here, so this submit's own payload
-      // carries the new episode id instead of syncing with a null one.
-      final isOutcome =
-          types.contains('PREGNANCY_OUTCOME') ||
-          types.contains('PREGNANCYOUTCOME');
-      if (!isOutcome) return null;
-      final poSnapshot = PregnancyOutcomeSnapshotMapper.fromPoData(
-        patientId: localId,
-        data: _data,
-        existing:
-            (await _pregnancyEpisodeDao.openEpisodeFor(localId) ??
-                    await _pregnancyEpisodeDao.mostRecentFor(localId))
-                ?.obstetric,
-      );
-      final deliveryMs =
-          poSnapshot.deliveryDateMillis ??
-          DateTime.now().millisecondsSinceEpoch;
-      final created = await _pregnancyEpisodeDao.closeEpisode(
-        patientId: localId,
-        deliveryDateMillis: deliveryMs,
-        obstetricPatch: poSnapshot,
-      );
-      return created.id;
+      return (await _pregnancyEpisodeDao.mostRecentFor(localId))?.id;
     }
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -3710,14 +3724,25 @@ class UnifiedFormNotifier extends ChangeNotifier {
       // merges via PregnancySnapshotRow.mergedWith, which takes patch.facts
       // unconditionally, and this patch's facts are always PregnancyFacts.empty
       // (this method doesn't compute mission facts).
-      final existing = await _pregnancyEpisodeDao.openEpisodeFor(localId);
+      // PNC alone continues the latest episode, even a closed one (Spice
+      // resolveContinuingEpisodeId); see updateLatestEpisode.
+      final pncOnly = hasPnc && !hasAnc;
+      final existing = pncOnly
+          ? await _pregnancyEpisodeDao.openEpisodeFor(localId) ??
+                await _pregnancyEpisodeDao.mostRecentFor(localId)
+          : await _pregnancyEpisodeDao.openEpisodeFor(localId);
       final withFacts = existing == null
           ? patch
           : patch.copyWith(facts: existing.obstetric.facts);
-      episode = await _pregnancyEpisodeDao.updateOpenEpisode(
-        patientId: localId,
-        patch: withFacts,
-      );
+      episode = pncOnly
+          ? await _pregnancyEpisodeDao.updateLatestEpisode(
+              patientId: localId,
+              patch: withFacts,
+            )
+          : await _pregnancyEpisodeDao.updateOpenEpisode(
+              patientId: localId,
+              patch: withFacts,
+            );
     }
     if (ancNo != null) {
       debugPrint('[AncVisitNo] persisted ancVisitNo=$ancNo patient=$localId');
@@ -3732,6 +3757,26 @@ class UnifiedFormNotifier extends ChangeNotifier {
       'highRisk=${episode.obstetric.facts.highRiskPregnantWoman}',
     );
     return episode.id;
+  }
+
+  /// Records this visit's pregnancy outcome on a new, closed episode, so
+  /// the submit's payloads carry its id. VisitFormScreen closes the most
+  /// recent episode again after submit, which is this one. Nothing is
+  /// carried over from the previous episode: its LMP/EDD, visit counts and
+  /// risk facts belong to the earlier pregnancy.
+  Future<PregnancyEpisodeRow> _closeNewOutcomeEpisode(String localId) async {
+    final poSnapshot = PregnancyOutcomeSnapshotMapper.fromPoData(
+      patientId: localId,
+      data: _data,
+    );
+    return _pregnancyEpisodeDao.closeEpisode(
+      patientId: localId,
+      deliveryDateMillis:
+          poSnapshot.deliveryDateMillis ??
+          DateTime.now().millisecondsSinceEpoch,
+      obstetricPatch: poSnapshot,
+      newEpisode: true,
+    );
   }
 
   /// The `eyeCare` card body of a programme payload — the standalone eye care

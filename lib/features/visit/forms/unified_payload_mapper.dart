@@ -1139,7 +1139,7 @@ abstract final class UnifiedPayloadMapper {
 
     final ancServices = _compact({
       'ancVisitsOtherProviders':
-          _asDoubleWire(d.getValue('ancVisitsOtherProviders')),
+          _asWholeNumberText(d.getValue('ancVisitsOtherProviders')),
     });
 
     final maternalDeath = _compact({
@@ -1499,6 +1499,18 @@ abstract final class UnifiedPayloadMapper {
     if (value == null) return null;
     if (value is num) return value.toDouble();
     return double.tryParse(value.toString().trim());
+  }
+
+  /// Spice's PO `ancVisitsOtherProviders` is a phone-type EditText
+  /// (inputType 3), which FormGenerator keeps as the typed text: "3", not
+  /// the 3.0 a number-type field gets.
+  static String? _asWholeNumberText(Object? value) {
+    if (value == null) return null;
+    if (value is num) {
+      return value == value.truncate() ? '${value.toInt()}' : '$value';
+    }
+    final s = value.toString().trim();
+    return s.isEmpty ? null : s;
   }
 
   /// Normalises yes/no answers to the capitalised form Android stores for

@@ -17,7 +17,14 @@ abstract final class VisitSummaryDetails {
   /// Recovered) — so another programme's referral on the same visit must not
   /// mark them referred, at submit or at Step 3 Accept: for FP the server
   /// would open a FAMILY_PLANNING referral ticket (createReferralTicket).
-  static const neverReferredAssessmentTypes = {'PWPROFILE', 'FAMILY_PLANNING'};
+  /// Pregnancy outcome too: Spice `calculatePregnancyOutcomeStatus` only
+  /// records "Recovered", so the row is never referred and has no summary.
+  static const neverReferredAssessmentTypes = {
+    'PWPROFILE',
+    'FAMILY_PLANNING',
+    'PREGNANCY_OUTCOME',
+    'PREGNANCYOUTCOME',
+  };
 
   /// Whether Step 3 stamps referral keys on a row. A row's own referral
   /// wins (NCD + ANC visit where only ANC refers: NCD gets no facility).
