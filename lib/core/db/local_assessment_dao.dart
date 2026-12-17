@@ -59,6 +59,8 @@ class LocalAssessmentEntity {
     this.fhirId,
     this.createdAt,
     this.updatedAt,
+    this.txnId,
+    this.shasthyaShebikaId,
   });
 
   /// Local unique ID (UUID).
@@ -131,6 +133,17 @@ class LocalAssessmentEntity {
   /// Last update timestamp.
   final DateTime? updatedAt;
 
+  /// Offline-sync idempotency key (Spice `Assessment.txnId`). The server
+  /// skips a txnId it has already ingested, so a retry carries the same id.
+  /// A database trigger sets it on insert; [toDb] writes it only when set,
+  /// so an `insert`-with-replace of a loaded row keeps the same id.
+  final String? txnId;
+
+  /// The member's Shasthya Shebika (Spice `Assessment.shasthyaShebikaId`,
+  /// copied from the member for an SK). Not stored: resolved from the live
+  /// member / household row at push time, like `patientId`.
+  final String? shasthyaShebikaId;
+
   Map<String, Object?> toDb() => {
         'id': id,
         'reference_id': referenceId,
@@ -152,6 +165,7 @@ class LocalAssessmentEntity {
         'longitude': longitude,
         'sync_status': syncStatus.name,
         'fhir_id': fhirId,
+        'txn_id': ?txnId,
         'created_at': createdAt?.millisecondsSinceEpoch,
         'updated_at': updatedAt?.millisecondsSinceEpoch,
       };
@@ -181,6 +195,7 @@ class LocalAssessmentEntity {
         orElse: () => AssessmentSyncStatus.pending,
       ),
       fhirId: row['fhir_id'] as String?,
+      txnId: row['txn_id'] as String?,
       createdAt: row['created_at'] != null
           ? DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int)
           : null,
@@ -213,6 +228,8 @@ class LocalAssessmentEntity {
     String? fhirId,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? txnId,
+    String? shasthyaShebikaId,
   }) =>
       LocalAssessmentEntity(
         id: id ?? this.id,
@@ -241,6 +258,8 @@ class LocalAssessmentEntity {
         fhirId: fhirId ?? this.fhirId,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
+        txnId: txnId ?? this.txnId,
+        shasthyaShebikaId: shasthyaShebikaId ?? this.shasthyaShebikaId,
       );
 
   static const Object _unset = Object();
@@ -250,7 +269,9 @@ class LocalAssessmentEntity {
   /// [provenance] supplies session identity (`organizationId`, `spiceUserId`,
   /// `userId`). Visit time is always this row's [createdAt], matching Android
   /// `ProvanceDto(modifiedDate = entity.createdAt)` and `updatedAt = entity.createdAt`.
-  /// [peerSupervisorId] — numeric user ID used as `peerSupervisorId`.
+  /// [peerSupervisorId] — the SK's supervisor (Spice
+  /// `userProfile.supervisor.id`), sent as 0 when there is none, as Spice
+  /// does. Not the SK's own user id.
   Map<String, dynamic> toApiRequest({
     required ProvanceDto? provenance,
     int? peerSupervisorId,
@@ -301,7 +322,9 @@ class LocalAssessmentEntity {
       'patientStatus': referralStatus ?? 'Recovered',
       // Android Assessment DTO has no top-level assessmentStatus — only
       // encounter.customStatus. Omitting keeps the wire shape Android-shaped.
-      'peerSupervisorId': ?peerSupervisorId,
+      'peerSupervisorId': peerSupervisorId ?? 0,
+      'shasthyaShebikaId': ?shasthyaShebikaId,
+      'txnId': ?txnId,
       // Android sends a joined String, not a JSON array.
       'referredReasons': _joinedReferredReasons(referredReasons),
       // otherDetails may stash Flutter-only keys (e.g. encounterId) — strip
@@ -784,6 +807,9 @@ class LocalAssessmentDao {
     final rows = await _db.db.rawQuery(
       'SELECT a.*, '
       'm.fhir_id AS j_member_fhir, m.patient_id AS j_patient_id, '
+      'm.shasthya_shebika_id AS j_member_ss, '
+      'COALESCE(h.shasthya_shebika_id, h2.shasthya_shebika_id) '
+      '  AS j_household_ss, '
       'm.household_id AS j_member_household, '
       'm.household_fhir_id AS j_member_household_fhir, '
       'm.sub_village_id AS j_member_sub_village, '
@@ -899,6 +925,10 @@ class LocalAssessmentDao {
           // always `hhm.patient_id as patientId` at push time.
           patientId: pick('j_patient_id', 'patient_id'),
           villageId: village,
+          // Spice (SK): the member's Shasthya Shebika; the household's when
+          // the member row has none.
+          shasthyaShebikaId: pick('j_member_ss', 'shasthya_shebika_id') ??
+              pick('j_household_ss', 'household_ss'),
         ),
       );
     }
@@ -913,6 +943,9 @@ class LocalAssessmentDao {
       final found = await _db.db.rawQuery(
         'SELECT m.id, m.patient_id, m.fhir_id, m.household_id, '
         '  m.household_fhir_id, m.sub_village_id, m.village_id, '
+        '  m.shasthya_shebika_id, '
+        '  COALESCE(h.shasthya_shebika_id, h2.shasthya_shebika_id) '
+        '    AS household_ss, '
         '  COALESCE(h.id, h2.id) AS household_local, '
         '  COALESCE(h.fhir_id, h2.fhir_id) AS household_fhir, '
         '  COALESCE(h.sub_village_id, h2.sub_village_id) AS household_sub_village, '

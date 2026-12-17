@@ -153,6 +153,7 @@ class SkProfile {
     this.phone,
     this.email,
     this.fhirId,
+    this.supervisorId,
   });
 
   final String id;
@@ -160,6 +161,10 @@ class SkProfile {
   final String? phone;
   final String? email;
   final String? fhirId;
+
+  /// `userProfile.supervisor.id` — the SK's peer supervisor. Spice sends it
+  /// as every assessment's `peerSupervisorId` (0 when there is none).
+  final int? supervisorId;
 
   factory SkProfile.fromJson(Map<String, dynamic> json) {
     String? str(String k) {
@@ -179,7 +184,16 @@ class SkProfile {
       phone: str('phoneNumber'),
       email: str('email') ?? str('username'),
       fhirId: str('fhirId'),
+      supervisorId: _supervisorId(json),
     );
+  }
+
+  static int? _supervisorId(Map<String, dynamic> json) {
+    final supervisor = json['supervisor'];
+    // Cached profiles store the flat id; the server nests it.
+    final raw = supervisor is Map ? supervisor['id'] : json['supervisorId'];
+    if (raw is num) return raw.toInt();
+    return raw == null ? null : int.tryParse(raw.toString());
   }
 
   Map<String, dynamic> toJson() => {
@@ -188,6 +202,7 @@ class SkProfile {
         if (phone != null) 'phoneNumber': phone,
         if (email != null) 'email': email,
         if (fhirId != null) 'fhirId': fhirId,
+        'supervisorId': ?supervisorId,
       };
 }
 

@@ -315,7 +315,7 @@ class OfflinePushService extends ChangeNotifier {
           .map(
             (e) => e.toApiRequest(
               provenance: provenance,
-              peerSupervisorId: userId,
+              peerSupervisorId: _hierarchy?.skProfile?.supervisorId,
             ),
           )
           .toList();

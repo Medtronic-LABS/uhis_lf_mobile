@@ -648,6 +648,7 @@ class MemberDao {
           index.unstampedByRef.remove(entity.referenceId);
         }
       }
+      await _fillServerPatientId(tx, existing, entity, index);
       return existing.id;
     }
 
@@ -689,6 +690,36 @@ class MemberDao {
       index.byFhir[fhir] = inserted;
     }
     return localId;
+  }
+
+  /// Saves the server's `patientId` on a member whose local edits the merge
+  /// keeps. The server assigns it (after the member's first programme visit)
+  /// and the phone never edits it, so this overwrites nothing the SK typed.
+  /// Without it a delta pull, which does not resend an unchanged member,
+  /// could leave every later assessment without `encounter.patientId`.
+  /// Only fills a blank: a stored id is never replaced or cleared. Not a
+  /// txnId column, so the member's pending upload keeps its txnId.
+  Future<void> _fillServerPatientId(
+    dynamic tx,
+    HouseholdMemberEntity existing,
+    HouseholdMemberEntity server,
+    _MemberMergeIndex index,
+  ) async {
+    final patientId = server.patientId?.trim();
+    if (patientId == null || patientId.isEmpty) return;
+    if ((existing.patientId ?? '').isNotEmpty) return;
+    await tx.rawUpdate(
+      'UPDATE ${AppDatabase.tableMembers} SET patient_id = ? '
+      "WHERE id = ? AND COALESCE(patient_id, '') = ''",
+      [patientId, int.tryParse(existing.id) ?? existing.id],
+    );
+    // Keyed by the server id, which an unstamped row only just received.
+    for (final fhir in {server.fhirId, existing.fhirId}) {
+      final cached = fhir == null ? null : index.byFhir[fhir];
+      if (cached != null) {
+        index.byFhir[fhir!] = cached.copyWith(patientId: patientId);
+      }
+    }
   }
 
   /// No-op under Spice identity — merge keeps the local row.

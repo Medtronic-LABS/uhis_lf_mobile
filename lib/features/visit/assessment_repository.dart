@@ -429,10 +429,13 @@ class AssessmentRepository extends ChangeNotifier {
     });
 
     final requestId = const Uuid().v4();
+    // peerSupervisorId comes from the SK profile, which after an offline cold
+    // start is only on disk.
+    await _hierarchy?.loadCachedOnly();
     final assessmentPayloads = assessments
         .map((e) => e.toApiRequest(
               provenance: provenance,
-              peerSupervisorId: userId,
+              peerSupervisorId: _hierarchy?.skProfile?.supervisorId,
             ))
         .toList();
 

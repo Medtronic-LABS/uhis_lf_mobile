@@ -24,7 +24,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 63;
+  static const int schemaVersion = 64;
   static const String _fileName = 'uhis_offline.db';
 
   static const String tableHouseholds = 'households';
@@ -473,8 +473,10 @@ class AppDatabase {
         sync_status TEXT DEFAULT 'pending',
         fhir_id TEXT,
         created_at INTEGER,
-        updated_at INTEGER
+        updated_at INTEGER,
+        txn_id TEXT
       )''');
+    await _createAssessmentTxnIdTrigger(db);
     await db.execute(
         'CREATE INDEX idx_local_assessments_patient ON $tableLocalAssessments(patient_id)');
     await db.execute(
@@ -2605,6 +2607,44 @@ class AppDatabase {
         /* column already present — no-op */
       }
     }
+    if (from < 64) {
+      // v64 — assessment txnId (Spice Assessment.txnId), so the server can
+      // skip an assessment it already ingested when a lost reply makes us
+      // resend it. Rows still waiting to sync get theirs now.
+      final table = await db.rawQuery(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        [tableLocalAssessments],
+      );
+      if (table.isNotEmpty) await _addAssessmentTxnIds(db);
+    }
+  }
+
+  static Future<void> _addAssessmentTxnIds(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE $tableLocalAssessments ADD COLUMN txn_id TEXT',
+      );
+    } catch (_) {
+      /* column already present — no-op */
+    }
+    await _createAssessmentTxnIdTrigger(db);
+    await db.execute(
+      'UPDATE $tableLocalAssessments SET txn_id = ($_uuidV4Sql) '
+      "WHERE txn_id IS NULL AND COALESCE(sync_status, '') <> 'success'",
+    );
+  }
+
+  /// Gives every new assessment its txnId (Spice `ensureAssessmentTxnIdValue`:
+  /// one id per assessment, kept for every retry). Unlike households and
+  /// members there is no edit trigger: Spice never re-keys an assessment.
+  static Future<void> _createAssessmentTxnIdTrigger(Database db) async {
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS trg_${tableLocalAssessments}_txn_insert
+      AFTER INSERT ON $tableLocalAssessments WHEN NEW.txn_id IS NULL
+      BEGIN
+        UPDATE $tableLocalAssessments SET txn_id = ($_uuidV4Sql)
+        WHERE id = NEW.id;
+      END''');
   }
 
   static Future<void> _addHouseholdRegistrationColumns(Database db) async {
