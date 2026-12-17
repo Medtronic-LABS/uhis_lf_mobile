@@ -39,7 +39,8 @@ void main() {
   tearDown(() => raw.close());
 
   /// A member already registered server-side, so its assessments are ready.
-  Future<int> syncedMember({String? ss}) async {
+  /// [ss] is the SS stored on the member row; [subVillage] its sub-village.
+  Future<int> syncedMember({String? ss, String? subVillage}) async {
     final id = await members.insertLocal(
       const HouseholdMemberEntity(
         id: '0',
@@ -52,12 +53,26 @@ void main() {
     );
     await raw.update(
       AppDatabase.tableMembers,
-      {'fhir_id': 'M-$id', 'shasthya_shebika_id': ss},
+      {
+        'fhir_id': 'M-$id',
+        'shasthya_shebika_id': ss,
+        'sub_village_id': subVillage,
+      },
       where: 'id = ?',
       whereArgs: [int.parse(id)],
     );
     return int.parse(id);
   }
+
+  Future<void> link(String ss, String subVillage) => raw.insert(
+        AppDatabase.tableSsLinkedVillages,
+        {'shasthya_shebika_id': ss, 'sub_village_id': subVillage},
+      );
+
+  Future<Object?> pushedSs() async => (await assessments.getUnsyncedForPush())
+      .ready
+      .single
+      .toApiRequest(provenance: null)['shasthyaShebikaId'];
 
   LocalAssessmentEntity anc(String id, int memberLocalId) =>
       LocalAssessmentEntity(
@@ -130,26 +145,58 @@ void main() {
     });
   });
 
-  group('shasthyaShebikaId', () {
-    test("comes from the member's row at push time", () async {
-      final m = await syncedMember(ss: '673');
+  group('shasthyaShebikaId (Spice getAssessmentMemberDetails)', () {
+    test("is the SS linked to the member's sub-village", () async {
+      await link('673', '21');
+      // The SS stored on the member row is stale (reassigned) and ignored.
+      final m = await syncedMember(ss: '500', subVillage: '21');
       await assessments.insert(anc('a1', m));
 
-      final ready = (await assessments.getUnsyncedForPush()).ready.single;
-
-      expect(ready.toApiRequest(provenance: null)['shasthyaShebikaId'], '673');
+      expect(await pushedSs(), '673');
     });
 
-    test('is left out when the member has none', () async {
-      final m = await syncedMember();
+    test("prefers the household's sub-village to the member's", () async {
+      await link('673', '21');
+      await link('700', '22');
+      final m = await syncedMember(subVillage: '22');
+      final hh = await raw.insert(AppDatabase.tableHouseholds, {
+        'household_no': 'HH1',
+        'village_id': '5',
+        'sub_village_id': '21',
+        'fhir_id': 'H-1',
+        'sync_status': 'Success',
+      });
+      await raw.update(
+        AppDatabase.tableMembers,
+        {'household_id': '$hh'},
+        where: 'id = ?',
+        whereArgs: [m],
+      );
       await assessments.insert(anc('a1', m));
 
-      final ready = (await assessments.getUnsyncedForPush()).ready.single;
+      expect(await pushedSs(), '673');
+    });
 
-      expect(
-        ready.toApiRequest(provenance: null).containsKey('shasthyaShebikaId'),
-        isFalse,
-      );
+    test('a sub-village linked to two SS still pushes one assessment',
+        () async {
+      await link('673', '21');
+      await link('674', '21');
+      final m = await syncedMember(subVillage: '21');
+      await assessments.insert(anc('a1', m));
+
+      expect(await pushedSs(), '673');
+    });
+
+    test('is left out when no SS is linked, even if a row stores one',
+        () async {
+      final m = await syncedMember(ss: '500', subVillage: '21');
+      await assessments.insert(anc('a1', m));
+
+      final wire = (await assessments.getUnsyncedForPush())
+          .ready
+          .single
+          .toApiRequest(provenance: null);
+      expect(wire.containsKey('shasthyaShebikaId'), isFalse);
     });
   });
 

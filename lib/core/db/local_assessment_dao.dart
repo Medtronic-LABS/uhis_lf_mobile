@@ -139,9 +139,9 @@ class LocalAssessmentEntity {
   /// so an `insert`-with-replace of a loaded row keeps the same id.
   final String? txnId;
 
-  /// The member's Shasthya Shebika (Spice `Assessment.shasthyaShebikaId`,
-  /// copied from the member for an SK). Not stored: resolved from the live
-  /// member / household row at push time, like `patientId`.
+  /// The Shasthya Shebika linked to the member's sub-village (Spice
+  /// `Assessment.shasthyaShebikaId` for an SK). Not stored: resolved at push
+  /// time, like `patientId` (see `LocalAssessmentDao._linkedSsSql`).
   final String? shasthyaShebikaId;
 
   Map<String, Object?> toDb() => {
@@ -807,9 +807,8 @@ class LocalAssessmentDao {
     final rows = await _db.db.rawQuery(
       'SELECT a.*, '
       'm.fhir_id AS j_member_fhir, m.patient_id AS j_patient_id, '
-      'm.shasthya_shebika_id AS j_member_ss, '
-      'COALESCE(h.shasthya_shebika_id, h2.shasthya_shebika_id) '
-      '  AS j_household_ss, '
+      '${_linkedSsSql('COALESCE(h.sub_village_id, h2.sub_village_id, '
+          'm.sub_village_id)')} AS j_linked_ss, '
       'm.household_id AS j_member_household, '
       'm.household_fhir_id AS j_member_household_fhir, '
       'm.sub_village_id AS j_member_sub_village, '
@@ -925,15 +924,23 @@ class LocalAssessmentDao {
           // always `hhm.patient_id as patientId` at push time.
           patientId: pick('j_patient_id', 'patient_id'),
           villageId: village,
-          // Spice (SK): the member's Shasthya Shebika; the household's when
-          // the member row has none.
-          shasthyaShebikaId: pick('j_member_ss', 'shasthya_shebika_id') ??
-              pick('j_household_ss', 'household_ss'),
+          shasthyaShebikaId: pick('j_linked_ss', 'linked_ss'),
         ),
       );
     }
     return PushableAssessments(ready: ready, blocked: blocked);
   }
+
+  /// SQL for the Shasthya Shebika linked to [subVillageSql], as Spice
+  /// `MemberDAO.getAssessmentMemberDetails` resolves it for an SK: the
+  /// ShasthyaShebikaLinkedVillage row for the household's sub-village, else
+  /// the member's. Not the SS stored on the member or household row, which
+  /// goes stale when the SS is reassigned. A sub-village can be linked to
+  /// more than one SS, so MIN() keeps one row per assessment.
+  static String _linkedSsSql(String subVillageSql) =>
+      '(SELECT MIN(CAST(sslv.shasthya_shebika_id AS TEXT)) '
+      'FROM ${AppDatabase.tableSsLinkedVillages} sslv '
+      'WHERE sslv.sub_village_id = CAST($subVillageSql AS TEXT))';
 
   /// Find the live member/household FHIR row when the primary SQL join misses.
   Future<Map<String, Object?>?> _rescueMemberForPush(
@@ -943,9 +950,8 @@ class LocalAssessmentDao {
       final found = await _db.db.rawQuery(
         'SELECT m.id, m.patient_id, m.fhir_id, m.household_id, '
         '  m.household_fhir_id, m.sub_village_id, m.village_id, '
-        '  m.shasthya_shebika_id, '
-        '  COALESCE(h.shasthya_shebika_id, h2.shasthya_shebika_id) '
-        '    AS household_ss, '
+        '  ${_linkedSsSql('COALESCE(h.sub_village_id, h2.sub_village_id, '
+            'm.sub_village_id)')} AS linked_ss, '
         '  COALESCE(h.id, h2.id) AS household_local, '
         '  COALESCE(h.fhir_id, h2.fhir_id) AS household_fhir, '
         '  COALESCE(h.sub_village_id, h2.sub_village_id) AS household_sub_village, '

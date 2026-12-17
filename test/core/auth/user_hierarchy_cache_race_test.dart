@@ -264,6 +264,77 @@ void main() {
     await hierarchy.loadCachedOnly();
     expect(auth.diskReads, reads);
   });
+
+  group('loadForPush — peerSupervisorId after the LEAP-288 upgrade', () {
+    Map<String, dynamic> withProfile(Map<String, dynamic> profile) =>
+        mine({...entity('CACHED'), 'skProfile': profile});
+
+    Future<(UserHierarchyService, _JsonAdapter)> start(
+      Map<String, dynamic> cache, {
+      int status = 200,
+    }) async {
+      final auth = _FakeAuth()..saveGate.complete();
+      final api = await ApiClient.create();
+      final adapter = _JsonAdapter(
+        {
+          'entity': {
+            ...entity('FRESH'),
+            'userProfile': {
+              'id': 402,
+              'supervisor': {'id': 31},
+            },
+          },
+        },
+        status: status,
+      );
+      api.dio.httpClientAdapter = adapter;
+      final hierarchy = UserHierarchyService(api, auth);
+      auth.diskRead.complete(cache);
+      return (hierarchy, adapter);
+    }
+
+    test('a profile saved before supervisorId is downloaded again', () async {
+      final (hierarchy, adapter) = await start(withProfile({'id': '402'}));
+
+      await hierarchy.loadForPush().timeout(const Duration(seconds: 5));
+
+      expect(adapter.userDataCalls, 1);
+      expect(hierarchy.skProfile?.supervisorId, 31);
+    });
+
+    test('a saved "no supervisor" profile is used as is', () async {
+      final (hierarchy, adapter) = await start(
+        withProfile(
+          const SkProfile(id: '402', name: 'SK').toJson(),
+        ),
+      );
+
+      await hierarchy.loadForPush();
+
+      expect(adapter.userDataCalls, 0);
+      expect(hierarchy.skProfile?.supervisorId, isNull);
+    });
+
+    test('a slow network holds the push for maxWait only, loading once',
+        () async {
+      final (hierarchy, adapter) = await start(withProfile({'id': '402'}));
+      adapter.gate = Completer<void>(); // the download hangs
+
+      const wait = Duration(milliseconds: 50);
+      await hierarchy.loadForPush(maxWait: wait);
+      expect(hierarchy.villages?.single.name, 'CACHED');
+      expect(hierarchy.skProfile?.supervisorId, isNull);
+
+      // The next push shares the running download instead of a second one.
+      await hierarchy.loadForPush(maxWait: wait);
+      expect(adapter.userDataCalls, 1);
+
+      // It lands in the background; later pushes send the supervisor.
+      adapter.gate!.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(hierarchy.skProfile?.supervisorId, 31);
+    });
+  });
 }
 
 class _FakeAuth implements AuthRepository {
@@ -332,12 +403,16 @@ class _JsonAdapter implements HttpClientAdapter {
   /// When set, `static-data/user-data` waits for it (cancellable).
   Completer<void>? gate;
 
+  /// `static-data/user-data` calls made.
+  int userDataCalls = 0;
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (options.path.contains('user-data')) userDataCalls++;
     final g = gate;
     if (g != null && options.path.contains('user-data')) {
       await Future.any([

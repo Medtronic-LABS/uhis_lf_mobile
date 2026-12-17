@@ -202,7 +202,9 @@ class SkProfile {
         if (phone != null) 'phoneNumber': phone,
         if (email != null) 'email': email,
         if (fhirId != null) 'fhirId': fhirId,
-        'supervisorId': ?supervisorId,
+        // Written even when null: a cached profile without the key predates
+        // it, and [UserHierarchyService.loadForPush] re-downloads that one.
+        'supervisorId': supervisorId,
       };
 }
 
@@ -386,6 +388,10 @@ class UserHierarchyService extends ChangeNotifier {
   /// fell back to the disk copy. [prefetch] then stops re-fetching.
   bool _settled = false;
 
+  /// The published profile is a disk copy saved before `supervisorId` was
+  /// kept, so it cannot tell "no supervisor" from "not recorded".
+  bool _profileOutdated = false;
+
   CancelToken? _cancel;
   // This session's network load — callers that arrive while it runs share it.
   Future<void>? _inflightFetch;
@@ -430,6 +436,21 @@ class UserHierarchyService extends ChangeNotifier {
     if (cache != null) _publishDisk(session, cache);
   }
 
+  /// [loadCachedOnly] for push paths, plus one network load when the disk
+  /// profile predates `supervisorId`. Otherwise an SK who stays signed in
+  /// after the upgrade would send `peerSupervisorId` 0 until something else
+  /// re-downloads the profile. A failed load settles on the disk copy, so
+  /// this tries at most once per session. The push waits at most [maxWait]:
+  /// on a slow network the load (with its retries) finishes in the
+  /// background and the next push has the supervisor.
+  Future<void> loadForPush({
+    Duration maxWait = const Duration(seconds: 10),
+  }) async {
+    await loadCachedOnly();
+    if (!_profileOutdated || _settled) return;
+    await prefetch().timeout(maxWait, onTimeout: () {});
+  }
+
   /// Publish a disk copy; a copy that fails to parse counts as no copy
   /// (callers are save paths and the load fallback, which must not throw).
   bool _publishDisk(int session, Map<String, dynamic> cache) {
@@ -448,6 +469,10 @@ class UserHierarchyService extends ChangeNotifier {
     if (session != _session || source.index < _source.index) return false;
     _applyEntity(entity);
     _source = source;
+    final cachedProfile = entity['skProfile'];
+    _profileOutdated = source == _Source.disk &&
+        cachedProfile is Map &&
+        !cachedProfile.containsKey('supervisorId');
     notifyListeners();
     return true;
   }
@@ -874,6 +899,7 @@ class UserHierarchyService extends ChangeNotifier {
     _error = null;
     _source = _Source.none;
     _settled = false;
+    _profileOutdated = false;
     // New session: the running load (if any) is cancelled and its result
     // dropped; the next prefetch starts fresh for the next user.
     _session++;
