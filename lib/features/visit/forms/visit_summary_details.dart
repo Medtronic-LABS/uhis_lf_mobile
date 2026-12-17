@@ -207,7 +207,22 @@ abstract final class VisitSummaryDetails {
     )) {
       return null;
     }
+    if (includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
+      return skSelected ?? firstTimelineDate ?? pncMotherNextVisitDate();
+    }
     return skSelected ?? firstTimelineDate ?? programmeDefault;
+  }
+
+  /// Spice AssessmentRMNCHSummaryFragment.bindPNCSummary: today + 3 days.
+  ///
+  /// Spice means to band by days since delivery (3 / 7 / 14 / 42 days),
+  /// but reads `daysSinceDelivery` from `maternalHealthAssessment`, where it
+  /// never is (it lives on `pncMother`). The day count is therefore always
+  /// 0, and every PNC mother visit is dated today + 3. Matched here so both
+  /// apps send the same date; the SK can still pick another date.
+  static DateTime pncMotherNextVisitDate([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    return DateTime(n.year, n.month, n.day).add(const Duration(days: 3));
   }
 
   static Set<Programme> _effectiveProgrammes({
@@ -250,10 +265,23 @@ abstract final class VisitSummaryDetails {
         .toList();
     // PO+PNC: PNC summary dates the next visit — drop ANC rows while the
     // patient may still be ANC-enrolled until postpartum projection lands.
+    // PNC (and untagged) rows show Spice's PNC date, so the date the SK
+    // sees is the one sent.
     if (includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
-      filtered = filtered
-          .where((i) => !isAncWireType(i.programme))
-          .toList(growable: false);
+      final pncDate = pncMotherNextVisitDate();
+      filtered = [
+        for (final i in filtered)
+          if (!isAncWireType(i.programme))
+            (i.programme ?? '').trim().isEmpty ||
+                    isPncMotherWireType(i.programme)
+                ? NabaFollowUpItem(
+                    activity: i.activity,
+                    timeline: i.timeline,
+                    programme: i.programme,
+                    resolvedDate: pncDate,
+                  )
+                : i,
+      ];
     }
     return filtered;
   }
@@ -342,6 +370,16 @@ abstract final class VisitSummaryDetails {
     // from Step 3 still merge when referred. PW and FP are never referred
     // (their Spice summaries have no referral field), even when another
     // programme on the visit refers.
+    // Spice AssessmentViewModel.updateOtherAssessmentDetails (RMNCH PNC
+    // summary): the picked facility goes out as `referralFacilityType`,
+    // `"-1"` when none was picked, and `referredSiteId` is removed.
+    if (type == 'PNC_MOTHER' || type == 'PNC') {
+      final picked = isReferred ? referralFacilityType?.trim() : null;
+      patch['referralFacilityType'] =
+          picked == null || picked.isEmpty ? '-1' : picked;
+      return patch;
+    }
+
     if (isReferred && !neverReferredAssessmentTypes.contains(type)) {
       if (referralFacilityType != null && referralFacilityType.isNotEmpty) {
         patch['referralFacilityType'] = referralFacilityType;

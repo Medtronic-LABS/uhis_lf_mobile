@@ -46,11 +46,6 @@
           {
             "inputType": 2,
             "isMandatory": false,
-            "id": "gravida"
-          },
-          {
-            "inputType": 2,
-            "isMandatory": false,
             "id": "parity"
           },
           {
@@ -169,21 +164,11 @@
             "isMandatory": false,
             "id": "ifaTabletsConsumed"
           },
-          {
-            "inputType": 3,
-            "isMandatory": false,
-            "id": "ifaTabletsProvided"
-          },
           "calciumTablets",
           {
             "inputType": 3,
             "isMandatory": false,
             "id": "calciumTabletsConsumed"
-          },
-          {
-            "inputType": 3,
-            "isMandatory": false,
-            "id": "calciumTabletsProvided"
           }
         ]
       },
