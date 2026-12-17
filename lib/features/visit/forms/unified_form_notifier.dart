@@ -161,10 +161,19 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// empty when it passed them or was not filled in.
   List<ScannedLmpWarning> get lastScanLmpWarnings => _lastScanLmpWarnings;
 
-  /// Whether a scanned LMP that is too old or disagrees with the card's EDD is
-  /// rejected rather than filled in with a warning
-  /// ([AppConfig.ancScanRejectImplausibleLmp]). A too-recent LMP is always
-  /// rejected.
+  List<ScannedLmpWarning> _scannedLmpFieldWarnings = const [];
+
+  /// The checks failed by the scanned LMP now in the `lmp` field, shown under
+  /// the field until the SK changes the date. Unlike [lastScanLmpWarnings] it
+  /// outlives a later scan that leaves the field alone (LMP not read, or
+  /// rejected), since the date it warns about is still there.
+  List<ScannedLmpWarning> get scannedLmpFieldWarnings =>
+      _scannedLmpFieldWarnings;
+
+  /// Whether a scanned LMP that disagrees with the card's EDD is rejected
+  /// rather than filled in with a warning
+  /// ([AppConfig.ancScanRejectImplausibleLmp]). A too-recent or too-old LMP is
+  /// always rejected.
   final bool _rejectImplausibleScannedLmp;
 
   /// Estimated delivery date (LMP + 280 days).
@@ -1019,6 +1028,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
     // Android AssessmentPregnantWomenRegistrationFragment: LMP drives EDD,
     // gestational week labels, and clears obstetric fields when too early.
     if (fieldId == 'lmp') {
+      _scannedLmpFieldWarnings = const [];
       _applyPwProfileLmpChange(value);
     }
     // Android resets on-treatment when existing illness changes.
@@ -2239,15 +2249,18 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Applies the card header's LMP to the PW Profile's `lmp` field — only
   /// when PW Profile is part of this visit (a new woman registered with
   /// PW + ANC together) and the SK hasn't set it. The date is then checked.
-  /// An LMP under [FieldVisibilityRules.lmpThresholdDays] old, or in the
-  /// future, is always rejected ([ScannedLmpSkip.tooRecent]): a real ANC card
-  /// cannot carry one, and [_applyPwProfileLmpChange] would treat it as "too
-  /// early" and clear the SK's pregnancy details. An LMP older than
-  /// [FieldVisibilityRules.lmpMinDaysBefore], or one that disagrees with the
-  /// card's EDD (see [_lmpAgreesWithEdd]), only leaves a wrong date the SK can
-  /// correct: it is rejected ([lastScanLmpSkip]) while
-  /// [_rejectImplausibleScannedLmp] is on, and otherwise applied with each
-  /// failed check reported in [lastScanLmpWarnings]. Goes through
+  /// Outside the LMP field's own range it is always rejected:
+  /// - under [FieldVisibilityRules.lmpThresholdDays] old, or in the future
+  ///   ([ScannedLmpSkip.tooRecent]): [_applyPwProfileLmpChange] would treat
+  ///   it as "too early" and clear the SK's pregnancy details;
+  /// - older than [FieldVisibilityRules.lmpMinDaysBefore]
+  ///   ([ScannedLmpSkip.tooOld]): its EDD is already past, and once that is
+  ///   over `PregnancyCohortRules.overdueGraceDays` ago she drops out of ANC.
+  ///
+  /// An LMP that disagrees with the card's EDD (see [_lmpAgreesWithEdd]) only
+  /// leaves a wrong date the SK can correct: it is rejected while
+  /// [_rejectImplausibleScannedLmp] is on, and otherwise applied and reported
+  /// in [lastScanLmpWarnings] and [scannedLmpFieldWarnings]. Goes through
   /// [_applyPwProfileLmpChange] so EDD, gestational age and ANC visibility
   /// update exactly as if the SK had picked the date. Returns whether the
   /// field was applied.
@@ -2272,29 +2285,20 @@ class UnifiedFormNotifier extends ChangeNotifier {
       debugPrint('[AncScan] SKIPPED [lmp] $lmp too recent or in the future');
       return false;
     }
-    final tooOld = days > FieldVisibilityRules.lmpMinDaysBefore;
-    final eddMismatch = !_lmpAgreesWithEdd(lmp, edd);
-    if (_rejectImplausibleScannedLmp && (tooOld || eddMismatch)) {
-      _lastScanLmpSkip = tooOld
-          ? ScannedLmpSkip.tooOld
-          : ScannedLmpSkip.eddMismatch;
+    if (days > FieldVisibilityRules.lmpMinDaysBefore) {
+      _lastScanLmpSkip = ScannedLmpSkip.tooOld;
       debugPrint(
-        tooOld
-            ? '[AncScan] SKIPPED [lmp] $lmp older than the LMP field allows'
-            : '[AncScan] SKIPPED [lmp] $lmp disagrees with card EDD',
+        '[AncScan] SKIPPED [lmp] $lmp older than the LMP field allows',
       );
       return false;
     }
-    _lastScanLmpWarnings = [
-      if (tooOld) ScannedLmpWarning.tooOld,
-      if (eddMismatch) ScannedLmpWarning.eddMismatch,
-    ];
-    if (tooOld) {
-      debugPrint(
-        '[AncScan] WARNING [lmp] $lmp older than the LMP field allows',
-      );
-    }
-    if (eddMismatch) {
+    if (!_lmpAgreesWithEdd(lmp, edd)) {
+      if (_rejectImplausibleScannedLmp) {
+        _lastScanLmpSkip = ScannedLmpSkip.eddMismatch;
+        debugPrint('[AncScan] SKIPPED [lmp] $lmp disagrees with card EDD');
+        return false;
+      }
+      _lastScanLmpWarnings = const [ScannedLmpWarning.eddMismatch];
       debugPrint('[AncScan] WARNING [lmp] $lmp disagrees with card EDD');
     }
     final iso = DateTime(
@@ -2305,6 +2309,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
     _data = _data.setValue('lmp', iso);
     _fieldSources['lmp'] = FieldSource.scanPending;
     _applyPwProfileLmpChange(iso);
+    _scannedLmpFieldWarnings = _lastScanLmpWarnings;
     debugPrint('[AncScan] APPLIED [lmp] = $iso');
     return true;
   }

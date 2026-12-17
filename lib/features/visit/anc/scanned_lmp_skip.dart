@@ -12,7 +12,10 @@ enum ScannedLmpSkip {
   tooRecent,
 
   /// The LMP is older than the LMP field's own limit
-  /// (`FieldVisibilityRules.lmpMinDaysBefore`).
+  /// (`FieldVisibilityRules.lmpMinDaysBefore`), so the SK could not pick it
+  /// either. Always rejected: its EDD (LMP + 280 days) is already past, and
+  /// once that is over `PregnancyCohortRules.overdueGraceDays` ago the woman
+  /// no longer counts as an active pregnancy and drops out of ANC.
   tooOld,
 
   /// The card's EDD does not agree with its LMP, so one of them is misread.
@@ -21,14 +24,12 @@ enum ScannedLmpSkip {
 
 /// Why a scanned LMP that *was* put into the PW Profile `lmp` field may be
 /// misread, so the UI can tell the SK to check it against the card. Raised in
-/// place of the matching [ScannedLmpSkip] while
-/// `AppConfig.ancScanRejectImplausibleLmp` is off. A misread here only leaves
-/// a wrong date the SK can correct; [ScannedLmpSkip.tooRecent] has no warning
-/// because filling that date in would clear data.
+/// place of [ScannedLmpSkip.eddMismatch] while
+/// `AppConfig.ancScanRejectImplausibleLmp` is off. The LMP is then still
+/// within the LMP field's range, so a misread only leaves a wrong date the SK
+/// can correct and the woman stays eligible for ANC. Too-recent and too-old
+/// LMPs have no warning: they are always rejected.
 enum ScannedLmpWarning {
-  /// The LMP is older than the LMP field's own limit.
-  tooOld,
-
   /// The card's EDD does not agree with its LMP.
   eddMismatch,
 }

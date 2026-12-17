@@ -407,12 +407,13 @@ class AppConfig {
     defaultValue: true,
   );
 
-  /// ANC card scan: whether a scanned LMP more than 294 days before today, or
-  /// not ~280 days before the card's EDD, is rejected. Off by default: the LMP
-  /// is filled in and the SK is warned to check it against the card. Turn the
-  /// rejection back on with `--dart-define=ANC_SCAN_REJECT_IMPLAUSIBLE_LMP=true`.
-  /// An LMP under 42 days old, or in the future, is always rejected: filling
-  /// it in would clear the pregnancy details the SK typed.
+  /// ANC card scan: whether a scanned LMP that is not ~280 days before the
+  /// card's EDD is rejected. Off by default: the LMP is filled in and the SK
+  /// is warned to check it against the card. Turn the rejection back on with
+  /// `--dart-define=ANC_SCAN_REJECT_IMPLAUSIBLE_LMP=true`.
+  /// An LMP outside the LMP field's range is always rejected: under 42 days
+  /// old or in the future would clear the pregnancy details the SK typed, and
+  /// over 294 days old would drop the woman out of ANC.
   static const bool ancScanRejectImplausibleLmp = bool.fromEnvironment(
     'ANC_SCAN_REJECT_IMPLAUSIBLE_LMP',
     defaultValue: false,

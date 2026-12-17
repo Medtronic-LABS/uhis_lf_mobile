@@ -14811,10 +14811,6 @@
     "en": "The LMP and EDD on the card don't match — check them and enter the LMP manually.",
     "bn": "কার্ডের এলএমপি ও প্রসবের সম্ভাব্য তারিখ মেলে না — যাচাই করে এলএমপি নিজে লিখুন।"
   },
-  "AncLmpScan.tooOldWarning": {
-    "en": "The LMP filled in from the card is not within the last 42 weeks — check it against the card.",
-    "bn": "কার্ড থেকে বসানো এলএমপি গত ৪২ সপ্তাহের মধ্যে নয় — কার্ডের সাথে মিলিয়ে দেখুন।"
-  },
   "AncLmpScan.eddMismatchWarning": {
     "en": "The LMP filled in from the card doesn't match the card's EDD — check both against the card.",
     "bn": "কার্ড থেকে বসানো এলএমপি কার্ডের প্রসবের সম্ভাব্য তারিখের সাথে মেলে না — দুটোই কার্ডের সাথে মিলিয়ে দেখুন।"

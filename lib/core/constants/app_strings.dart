@@ -7560,10 +7560,6 @@ abstract final class AncLmpScanStrings {
 
   /// Tells the SK why an LMP that *was* filled in from the card may be wrong.
   static String forWarning(ScannedLmpWarning warning) => switch (warning) {
-        ScannedLmpWarning.tooOld => getTranslatedString(
-            'AncLmpScan.tooOldWarning',
-            "The LMP filled in from the card is not within the last 42 weeks — check it against the card.",
-          ),
         ScannedLmpWarning.eddMismatch => getTranslatedString(
             'AncLmpScan.eddMismatchWarning',
             "The LMP filled in from the card doesn't match the card's EDD — check both against the card.",
