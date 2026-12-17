@@ -889,7 +889,7 @@
           },
           {
             "fieldName": "Age of last child",
-            "isMandatory": false,
+            "isMandatory": true,
             "id": "ageOfLastChild"
           },
           {

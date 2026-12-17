@@ -48,6 +48,7 @@ import 'form_config.dart';
 import 'rmnch_follow_up_calculator.dart';
 import 'unified_payload_mapper.dart';
 import 'unified_section_rules.dart';
+import 'visit_summary_details.dart';
 import 'vitals_trend.dart';
 import '../../../core/i18n/app_date_format.dart';
 
@@ -266,6 +267,25 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Referral result computed during the most-recent [submit] call.
   /// Read by [visit_form_screen] after submit to propagate to the Step-3 card.
   bool get lastIsReferred => _lastIsReferred;
+
+  static const neverReferredAssessmentTypes =
+      VisitSummaryDetails.neverReferredAssessmentTypes;
+
+  /// The referral one saved assessment carries: the visit's referral, except
+  /// for [VisitSummaryDetails.neverReferredAssessmentTypes] (PW, FP).
+  static ({bool isReferred, List<String>? reasons}) referralForAssessment({
+    required String assessmentType,
+    required bool visitReferred,
+    required List<String> visitReasons,
+  }) {
+    if (neverReferredAssessmentTypes.contains(assessmentType)) {
+      return (isReferred: false, reasons: null);
+    }
+    return (
+      isReferred: visitReferred,
+      reasons: visitReasons.isEmpty ? null : visitReasons,
+    );
+  }
 
   /// Form types on this visit that the last [submit] did not save because
   /// the LMP is under 6 weeks (see [FieldVisibilityRules.savableFormTypes]).
@@ -2573,9 +2593,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
       final savedIds = <String>[];
       // The local referral belongs to the assessment whose programme raised
-      // it ([referredBy]); failing that, the first saved one other than PW.
+      // it ([referredBy]); failing that, the first saved one that can be
+      // referred (never PW or FP).
       ({String id, String type})? referralOwner;
-      ({String id, String type})? firstNonPw;
+      ({String id, String type})? firstReferable;
       final pwPayload = payloads
           .where((p) => p.assessmentType == 'PWPROFILE')
           .firstOrNull;
@@ -2677,6 +2698,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
           '[PayloadDebug] submit — ${payload.assessmentType} payload:\n'
           '${const JsonEncoder.withIndent("  ").convert(payload.details)}',
         );
+        final rowReferral = referralForAssessment(
+          assessmentType: payload.assessmentType,
+          visitReferred: isReferred,
+          visitReasons: referredReasons,
+        );
         final id = await _assessmentRepo.saveAssessment(
           assessmentType: payload.assessmentType,
           assessmentDetails: payload.details,
@@ -2688,14 +2714,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
           encounterId: _encounterId,
           latitude: skLocation.latitude,
           longitude: skLocation.longitude,
-          // PW registration is never a referral on Android (its form has
-          // no referral outcome) — another programme's referral on the same
-          // visit must not turn it into one.
-          isReferred: payload.assessmentType == 'PWPROFILE' ? false : isReferred,
-          referredReasons:
-              payload.assessmentType == 'PWPROFILE' || referredReasons.isEmpty
-              ? null
-              : referredReasons,
+          isReferred: rowReferral.isReferred,
+          referredReasons: rowReferral.reasons,
           customStatus: payload.assessmentType == 'PWPROFILE'
               ? pwStatus
               : (payload.assessmentType == 'PREGNANCY_OUTCOME' ||
@@ -2731,9 +2751,11 @@ class UnifiedFormNotifier extends ChangeNotifier {
         if (referredBy.contains(payload.assessmentType)) {
           referralOwner ??= saved;
         }
-        if (payload.assessmentType != 'PWPROFILE') firstNonPw ??= saved;
+        if (!neverReferredAssessmentTypes.contains(payload.assessmentType)) {
+          firstReferable ??= saved;
+        }
       }
-      final referralTarget = referralOwner ?? firstNonPw;
+      final referralTarget = referralOwner ?? firstReferable;
 
       // Childhood: stamp/clear patients.next_due_at from the age-band
       // nextVisitDate on this submit so Home does not keep an older visit's
