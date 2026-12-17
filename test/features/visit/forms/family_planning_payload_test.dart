@@ -103,35 +103,40 @@ void main() {
   });
 
   group('referral', () {
+    // NCD referred on the visit; ANC raised only its visit label.
+    const visit = VisitReferral(
+      referred: true,
+      reasons: ['High BP', 'ANC Visit  2'],
+      referredBy: {'NCD'},
+      reasonsByType: {
+        'NCD': ['High BP'],
+        'ANC': ['ANC Visit  2'],
+      },
+    );
+    ({bool isReferred, List<String>? reasons}) row(String type) =>
+        UnifiedFormNotifier.referralForAssessment(
+          assessmentType: type,
+          referral: visit,
+        );
+
     test('FP is never referred, even on a referred visit', () {
       // Android has no FP referral; a referred FP row would make the
       // server open a FAMILY_PLANNING referral ticket.
-      final r = UnifiedFormNotifier.referralForAssessment(
-        assessmentType: 'FAMILY_PLANNING',
-        visitReferred: true,
-        visitReasons: const ['High BP'],
-      );
-      expect(r.isReferred, isFalse);
-      expect(r.reasons, isNull);
+      expect(row('FAMILY_PLANNING').isReferred, isFalse);
+      expect(row('FAMILY_PLANNING').reasons, isNull);
+      expect(row('PWPROFILE').isReferred, isFalse);
     });
 
-    test('PW stays never referred; other programmes take the visit referral',
-        () {
-      expect(
-        UnifiedFormNotifier.referralForAssessment(
-          assessmentType: 'PWPROFILE',
-          visitReferred: true,
-          visitReasons: const ['High BP'],
-        ).isReferred,
-        isFalse,
-      );
-      final ncd = UnifiedFormNotifier.referralForAssessment(
-        assessmentType: 'NCD',
-        visitReferred: true,
-        visitReasons: const ['High BP'],
-      );
-      expect(ncd.isReferred, isTrue);
-      expect(ncd.reasons, ['High BP']);
+    test('each programme carries only its own referral and reasons', () {
+      // LEAP-287: a healthy ANC on an NCD-referred visit is not referred
+      // (else the server opens a Referred ANC ticket), but still sends its
+      // visit label, as Android does.
+      expect(row('NCD').isReferred, isTrue);
+      expect(row('NCD').reasons, ['High BP']);
+      expect(row('ANC').isReferred, isFalse);
+      expect(row('ANC').reasons, ['ANC Visit  2']);
+      expect(row('EYE_CARE').isReferred, isFalse);
+      expect(row('EYE_CARE').reasons, isNull);
     });
 
     test('Step 3 Accept adds no referral keys to FP on a referred visit', () {

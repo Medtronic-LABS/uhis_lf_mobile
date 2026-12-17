@@ -1179,7 +1179,7 @@
     "optionsList": [
       {
         "cultureValue": "রয়েছে",
-        "id": "Present",
+        "id": "present",
         "name": "Present",
         "clinicalConcept": [
           {
@@ -1191,7 +1191,7 @@
       },
       {
         "cultureValue": "নেই",
-        "id": "Absent",
+        "id": "absent",
         "name": "Absent",
         "clinicalConcept": [
           {
@@ -1200,6 +1200,11 @@
             "display": "Absent"
           }
         ]
+      },
+      {
+        "cultureValue": "প্রযোজ্য নয়",
+        "id": "NA",
+        "name": "N/A"
       }
     ]
   },
@@ -1256,6 +1261,11 @@
             "display": "Absent"
           }
         ]
+      },
+      {
+        "cultureValue": "প্রযোজ্য নয়",
+        "id": "NA",
+        "name": "N/A"
       }
     ]
   },
@@ -5653,41 +5663,49 @@
     "optionsList": [
       {
         "id": 0,
+        "value": "vaginalBleeding",
         "name": "Vaginal bleeding",
         "cultureValue": "মাসিকের রাস্তা দিয়ে রক্তপাত"
       },
       {
         "id": 1,
+        "value": "severeAbdominalPain",
         "name": "Severe abdominal pain",
         "cultureValue": "তীব্র পেট ব্যথা"
       },
       {
         "id": 2,
+        "value": "severeHeadaches",
         "name": "Severe headaches/blurred vision/sudden swelling of face/ hands",
         "cultureValue": "তীব্র মাথাব্যথা / চোখে ঝাপসা দেখা / মুখ বা হাতে হঠাৎ ফুলে যাওয়া ( সম্ভাব্য প্রি-ইক্লাম্পসিয়া)"
       },
       {
         "id": 3,
+        "value": "severeVomiting",
         "name": "Severe vomiting",
         "cultureValue": "তীব্র বমি"
       },
       {
         "id": 4,
+        "value": "highFever",
         "name": "High Fever/ Pain or burining while urinating",
         "cultureValue": "তীব্র জ্বর/ প্রস্রাবের সময় ব্যথা বা প্রস্রাবে জ্বালা-পোড়া অনুভূতি"
       },
       {
         "id": 5,
+        "value": "shortnessOfBreath",
         "name": "Shortness of breath/dizziness",
         "cultureValue": "শ্বাস নিতে কষ্ট"
       },
       {
         "id": 6,
+        "value": "none",
         "name": "None",
         "cultureValue": "(উপরের কোনোটি নয়)"
       },
       {
         "id": 7,
+        "value": "other",
         "name": "Other",
         "cultureValue": "অন্যান্য"
       }
@@ -5726,46 +5744,55 @@
     "optionsList": [
       {
         "id": 0,
+        "value": "vaginalBleeding",
         "name": "Vaginal bleeding",
         "cultureValue": "মাসিকের রাস্তা দিয়ে রক্তপাত"
       },
       {
         "id": 1,
+        "value": "leakingFluid",
         "name": "Leaking of fluid from vagina",
         "cultureValue": "মাসিকের রাস্তা দিয়ে পানি বা তরল কিছু বের হওয়া"
       },
       {
         "id": 2,
+        "value": "regularContractions",
         "name": "Regular/painful contractions",
         "cultureValue": "তলপেটে অতিরিক্ত ব্যাথা/ পেট শক্ত হওয়া"
       },
       {
         "id": 3,
+        "value": "persistentHeadache",
         "name": "Persistent headache or visual disturbances/  swelling of face/ hands",
         "cultureValue": "দীর্ঘসময় মাথাব্যথা, চোখে ঝাপসা দেখা, বা মুখ/হাত ফুলে যাওয়া"
       },
       {
         "id": 4,
+        "value": "epigastricPain",
         "name": "Epigastric pain (severe pain below ribs)",
         "cultureValue": "বুকের পাঁজরের নিচে তীব্র ব্যথা"
       },
       {
         "id": 5,
+        "value": "highFever",
         "name": "High fever/ Pain or burining while urinating",
         "cultureValue": "তীব্র জ্বর/ প্রস্রাবের সময় ব্যথা বা প্রস্রাবে জ্বালা-পোড়া অনুভূতি"
       },
       {
         "id": 6,
+        "value": "reducedFetalMovements",
         "name": "Reduced fetal movements",
         "cultureValue": "বাচ্চার নড়াচড়া কমে যাওয়া"
       },
       {
         "id": 7,
+        "value": "none",
         "name": "None",
         "cultureValue": "না (উপরের কোনোটি নয়)"
       },
       {
         "id": 8,
+        "value": "other",
         "name": "Other",
         "cultureValue": "অন্যান্য"
       }
@@ -5804,46 +5831,55 @@
     "optionsList": [
       {
         "id": 0,
+        "value": "decreasedFetalMovements",
         "name": "Decreased or absent fetal movements",
         "cultureValue": "বাচ্চার নড়াচড়া কমে যাওয়া বা বন্ধ হয়ে যাওয়া"
       },
       {
         "id": 1,
+        "value": "severeAbdominalPain",
         "name": "Severe abdominal pain or regular, painful contractions",
         "cultureValue": "তলপেটে অতিরিক্ত ব্যাথা/ পেট শক্ত হওয়া"
       },
       {
         "id": 2,
+        "value": "vaginalBleeding",
         "name": "Vaginal bleeding",
         "cultureValue": "মাসিকের রাস্তা দিয়ে রক্তপাত"
       },
       {
         "id": 3,
+        "value": "leakingFluid",
         "name": "Leaking of fluid from vagina",
         "cultureValue": "মাসিকের রাস্তা দিয়ে পানি বা তরল কিছু বের হওয়া"
       },
       {
         "id": 4,
+        "value": "severeHeadaches",
         "name": "Severe headaches/ visual disturbances/ epigastric pain/ sudden swelling of face or hands",
         "cultureValue": " তীব্র মাথাব্যথা/চোখে ঝাপসা/পাঁজরের নিচে ব্যথা/হঠাৎ মুখ বা হাত ফুলে যাওয়া"
       },
       {
         "id": 5,
+        "value": "fever",
         "name": "Fever/ Foul semlling vaginal discharge",
         "cultureValue": "জ্বর/দুর্গন্ধযুক্ত মাসিকের রাস্তা দিয়ে স্রাব বের হওয়া"
       },
       {
         "id": 6,
+        "value": "fits",
         "name": "Fits/Convulsions",
         "cultureValue": " খিঁচুনি"
       },
       {
         "id": 7,
+        "value": "none",
         "name": "None",
         "cultureValue": "(উপরের কোনোটি নয়)"
       },
       {
         "id": 8,
+        "value": "other",
         "name": "Other",
         "cultureValue": "অন্যান্য"
       }

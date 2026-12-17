@@ -61,7 +61,7 @@ abstract final class PwRiskFactors {
     final today = now ?? DateTime.now();
     final risks = <String>[];
 
-    final lmp = _asDate(pregnancyHistory['lmp']);
+    final lmp = asDate(pregnancyHistory['lmp']);
     if (dateOfBirth != null) {
       final ageAtLmp = _wholeYearsBetween(dateOfBirth, lmp ?? today);
       if (ageAtLmp < minAgeThreshold) {
@@ -73,7 +73,7 @@ abstract final class PwRiskFactors {
 
     final livingChildren = _asNum(pregnancyHistory['livingChildren']) ?? 0;
     if (livingChildren >= 1) {
-      final lastChildDob = _asDate(pregnancyHistory['ageOfLastChild']);
+      final lastChildDob = asDate(pregnancyHistory['ageOfLastChild']);
       if (lastChildDob != null &&
           _wholeYearsBetween(lastChildDob, today) < 2) {
         risks.add('Short birth spacing <2 year');
@@ -131,7 +131,8 @@ abstract final class PwRiskFactors {
     return num.tryParse(value.toString().trim());
   }
 
-  static DateTime? _asDate(Object? value) {
+  /// A date stored as a DateTime, an ISO string or epoch milliseconds.
+  static DateTime? asDate(Object? value) {
     if (value == null) return null;
     if (value is DateTime) return value;
     final raw = value.toString().trim();

@@ -97,14 +97,21 @@ class DangerSignsRiskIdentification {
   /// Danger signs in third trimester (weeks 28-40).
   final List<String> dangerSignsExperienced28To40;
 
-  /// Whether any real danger signs are present (excludes Spice "None").
+  /// Whether any urgent danger sign is selected — excludes Spice "None" and
+  /// "Other" ([hasOtherDangerSign], which Spice treats as non-urgent).
   ///
-  /// Android option ids: weeks ≤12 none=`6`; weeks 13–27 / 28–40 none=`7`.
-  /// Legacy Flutter drafts may still store `"none"`.
+  /// Signs are option ids (weeks ≤12: none=`6`, other=`7`; weeks 13–27 /
+  /// 28–40: none=`7`, other=`8`) or Spice codes (`none`, `other`).
   bool get hasDangerSigns =>
-      _hasRealDangerSign(dangerSignsExperienced12, noneId: '6') ||
-      _hasRealDangerSign(dangerSignsExperienced13To27, noneId: '7') ||
-      _hasRealDangerSign(dangerSignsExperienced28To40, noneId: '7');
+      _hasRealDangerSign(dangerSignsExperienced12, ['6', '7']) ||
+      _hasRealDangerSign(dangerSignsExperienced13To27, ['7', '8']) ||
+      _hasRealDangerSign(dangerSignsExperienced28To40, ['7', '8']);
+
+  /// Whether the danger sign "Other" is selected.
+  bool get hasOtherDangerSign =>
+      _hasOther(dangerSignsExperienced12, '7') ||
+      _hasOther(dangerSignsExperienced13To27, '8') ||
+      _hasOther(dangerSignsExperienced28To40, '8');
 
   /// All danger signs across trimesters (includes None/Other tokens if stored).
   List<String> get allDangerSigns => [
@@ -113,14 +120,21 @@ class DangerSignsRiskIdentification {
         ...dangerSignsExperienced28To40,
       ];
 
-  static bool _hasRealDangerSign(List<String> signs, {required String noneId}) {
+  static bool _hasRealDangerSign(List<String> signs, List<String> skipIds) {
     for (final raw in signs) {
       final s = raw.trim().toLowerCase();
-      if (s.isEmpty || s == 'none' || s == noneId) continue;
+      if (s.isEmpty || s == 'none' || s == 'other' || skipIds.contains(s)) {
+        continue;
+      }
       return true;
     }
     return false;
   }
+
+  static bool _hasOther(List<String> signs, String otherId) => signs.any((raw) {
+        final s = raw.trim().toLowerCase();
+        return s == 'other' || s == otherId;
+      });
 
   DangerSignsRiskIdentification copyWith({
     List<String>? dangerSignsExperienced12,

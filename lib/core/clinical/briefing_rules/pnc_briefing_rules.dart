@@ -88,7 +88,7 @@ List<ClinicalFinding> evaluatePncFindings({
   }
 
   // ── Hb < 8 ──
-  final hb = _num(maternal?['hemoglobin']);
+  final hb = measuredHemoglobin(_num(maternal?['hemoglobin']));
   if (hb != null && hb < hbSevereAnaemia) {
     findings.add(ClinicalFinding(
       code: 'pnc.severeAnaemia',

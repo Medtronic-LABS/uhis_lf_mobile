@@ -3522,10 +3522,10 @@ abstract final class ComposerStrings {
   static String get bpDiastolicExceedsSystolicError => getTranslatedString('bpDiastolicExceedsSystolicError', 'Diastolic must be less than systolic');
   static String get pulseValidationError => getTranslatedString('pulseValidationError', 'Enter a pulse between 50 and 300 bpm');
   static String get glucoseValidationError => getTranslatedString('glucoseValidationError', 'Enter a glucose reading between 0 and 33 mmol/L');
-  static String get haemoglobinValidationError => getTranslatedString('haemoglobinValidationError', 'Enter a Hb reading between 1.0 and 20.0 g/dL');
+  static String get haemoglobinValidationError => getTranslatedString('haemoglobinValidationError', 'Enter a Hb reading between 1.0 and 20.0 g/dL, or 0 if it was not tested');
   static String get tabletCountValidationError => getTranslatedString('tabletCountValidationError', 'Enter a value between 0 and 60');
   static String get temperatureValidationError => getTranslatedString('temperatureValidationError', 'Enter a temperature between 90 and 110°F, or 0 if it could not be measured');
-  static String get fundalHeightValidationError => getTranslatedString('fundalHeightValidationError', 'Enter a fundal height between 8 and 45 cm');
+  static String get fundalHeightValidationError => getTranslatedString('fundalHeightValidationError', 'Enter a fundal height between 8 and 45 cm, or 0 if it could not be measured');
   static String get hba1cValidationError => getTranslatedString('hba1cValidationError', 'Enter an HbA1c reading between 4.0% and 14.0%');
   static String get ageLabel => getTranslatedString('Composer.ageLabel', 'Age');
   static String get dobLabel => getTranslatedString('dobLabel', 'Date of Birth');
@@ -6870,6 +6870,13 @@ abstract final class ClinicalStatusStrings {
     return switch (key) {
       'HIGH_RISK_PW' => getTranslatedString(
           'ClinicalStatus.highRiskPw', 'High-risk pregnancy'),
+      // Spice high_risk_pw_emergency / high_risk_pw_non_emergency.
+      'HIGH_RISK_PW_EMERGENCY' => getTranslatedString(
+          'ClinicalStatus.highRiskPwEmergency',
+          'High Risk PW - Emergency Referral'),
+      'HIGH_RISK_PW_NON_EMERGENCY' => getTranslatedString(
+          'ClinicalStatus.highRiskPwNonEmergency',
+          'High Risk PW - Non-Emergency Referral'),
       'HIGH_RISK_PNC' => getTranslatedString(
           'ClinicalStatus.highRiskPnc', 'High-risk PNC'),
       'NORMAL_PNC' => getTranslatedString(
@@ -7092,6 +7099,15 @@ abstract final class PatientDetailStrings {
   static String get ancVisitNo => getTranslatedString('PatientDetail.ancVisitNo', 'ANC visit no.');
   static String get highRisk => getTranslatedString('PatientDetail.highRisk', 'High risk');
   static String get ancGaps => getTranslatedString('PatientDetail.ancGaps', 'ANC gaps');
+  // Spice emergency_referral / non_emergency_referral.
+  static String get emergencyReferral => getTranslatedString(
+        'PatientDetail.emergencyReferral',
+        'Emergency referral',
+      );
+  static String get nonEmergencyReferral => getTranslatedString(
+        'PatientDetail.nonEmergencyReferral',
+        'Non-Emergency referral',
+      );
   static String get dangerSigns => getTranslatedString('PatientDetail.dangerSigns', 'Danger signs');
   static String get followUpVisit => getTranslatedString('PatientDetail.followUpVisit', 'Follow-up visit');
   static String get pncVisitNo => getTranslatedString('PatientDetail.pncVisitNo', 'PNC visit no.');

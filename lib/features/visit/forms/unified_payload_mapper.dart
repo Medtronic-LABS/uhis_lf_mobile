@@ -1,9 +1,11 @@
+import '../../../core/clinical/anc_spice_labels.dart';
 import '../../../core/clinical/assessment_thresholds.dart';
 import '../../../core/clinical/referral_evaluator.dart';
 import '../../../core/debug/console_log.dart';
 import '../../../core/risk/pnc_status.dart';
 import '../models/anc_assessment.dart';
 import 'canonical_visit_data.dart';
+import 'unified_section_rules.dart';
 
 /// A single per-programme assessment payload ready for
 /// [AssessmentRepository.saveAssessment].
@@ -45,6 +47,13 @@ abstract final class UnifiedPayloadMapper {
     Set<String> activeFormTypes, {
     /// ANC AI BP-trend referral flag from [VitalsTrendAnalyzer.hasRisingBpTrend].
     bool risingBpTrend = false,
+    /// The woman's date of birth, for ANC's high-risk age rule.
+    DateTime? memberDateOfBirth,
+    /// ANC gestational age in weeks, part week kept. The form has no
+    /// numeric GA field; the notifier works it out from the LMP.
+    double? gestationalAgeWeeks,
+    /// ANC visits saved before this one, for the "fewer than 3 ANCs" gap.
+    int? previousAncVisits,
   }) {
     final payloads = <ProgrammePayload>[];
 
@@ -58,7 +67,13 @@ abstract final class UnifiedPayloadMapper {
     if (activeFormTypes.contains('anc')) {
       payloads.add(ProgrammePayload(
         assessmentType: 'ANC',
-        details: _toAnc(data, risingBpTrend: risingBpTrend),
+        details: _toAnc(
+          data,
+          risingBpTrend: risingBpTrend,
+          memberDateOfBirth: memberDateOfBirth,
+          gestationalAgeWeeks: gestationalAgeWeeks,
+          previousAncVisits: previousAncVisits,
+        ),
       ));
     }
 
@@ -213,12 +228,34 @@ abstract final class UnifiedPayloadMapper {
   static Map<String, dynamic> _toAnc(
     CanonicalVisitData d, {
     bool risingBpTrend = false,
+    DateTime? memberDateOfBirth,
+    double? gestationalAgeWeeks,
+    int? previousAncVisits,
   }) {
     double? asNum(dynamic v) {
       if (v is num) return v.toDouble();
       if (v is String) return double.tryParse(v);
       return null;
     }
+
+    int? asInt(dynamic v) => asNum(v)?.toInt();
+    final ancVisitNo =
+        asInt(d.getValue('ancVisitNumber') ?? d.getValue('visitNo'));
+    final ga = gestationalAgeWeeks ??
+        asNum(d.getValue('gestationalAge') ?? d.getValue('gestationalWeeks'));
+    // Rules read a field only when the ANC form shows it (Spice reads only
+    // shown fields) — the form's own decision, so they cannot disagree.
+    bool shown(String id) => FieldVisibilityRules.isAncFieldShown(
+          id,
+          d,
+          gestationalAgeWeeks: ga,
+          ancVisitNumber: ancVisitNo,
+        );
+    // Pre-filled from the PW profile on every visit; the ANC form shows it
+    // only on visit 1 with gravida > 1, so later visits don't send it.
+    final complications = shown('previousPregnancyComplications')
+        ? d.getValue('previousPregnancyComplications') ?? <String>[]
+        : null;
 
     // BP: pass through as strings (Android sends "139"/"88").
     final rawSys = d.getValue('systolic') ?? d.getValue('bloodPressureSystolic');
@@ -269,7 +306,7 @@ abstract final class UnifiedPayloadMapper {
       'gestationalAge': d.getValue('gestationalAge'),
       'pregnantWomanExistingIllness': d.getValue('pregnantWomanExistingIllness'),
       'pregnantWomanOnTreatment': d.getValue('pregnantWomanOnTreatment'),
-      'previousPregnancyComplications': d.getValue('previousPregnancyComplications') ?? <String>[],
+      'previousPregnancyComplications': complications,
     });
 
     // ANC point-of-care:
@@ -361,11 +398,8 @@ abstract final class UnifiedPayloadMapper {
       return null;
     }
 
-    final gestationalWeeks = asNum(
-      d.getValue('gestationalAge') ?? d.getValue('gestationalWeeks'),
-    );
     final gapsResult = AncReferralEvaluator.evaluateGaps(
-      gestationalAgeWeeks: gestationalWeeks,
+      gestationalAgeWeeks: ga,
       ttTdCompleted: d.getValue('ttTdCompleted') as String?,
       ultrasound: d.getValue('ultrasound') as String?,
       ancFromMedicalDoctor: d.getValue('ancFromMedicalDoctor') as String?,
@@ -373,7 +407,13 @@ abstract final class UnifiedPayloadMapper {
           d.getValue('facilityIdentifiedForDelivery') as String?,
       ifaTotalConsumed: toInt(ifaConsumed),
       calciumTotalConsumed: toInt(calciumConsumed),
-      ancVisitCount: toInt(visitNo),
+      previousAncVisits:
+          previousAncVisits ?? switch (ancVisitNo) {
+            final n? => n - 1,
+            null => null,
+          },
+      ifaShown: shown('ifaTotalConsumed'),
+      calciumShown: shown('calciumTotalConsumed'),
     );
 
     // Spice evaluateAndAddAncSummaryData — summary.highRiskPregnantWoman is a
@@ -386,6 +426,16 @@ abstract final class UnifiedPayloadMapper {
         : (pulseRaw is num
             ? pulseRaw.toInt()
             : (pulseRaw is String ? int.tryParse(pulseRaw) : null));
+    final chronic = AncSpiceRules.chronicIllness(
+      existingIllness: d.getValue('pregnantWomanExistingIllness'),
+      onTreatment: d.getValue('pregnantWomanOnTreatment'),
+    );
+    final history = AncSpiceRules.pregnancyHistory(complications);
+    final risk = AncSpiceRules.highRiskPregnancyInputs(
+      dateOfBirth: memberDateOfBirth,
+      parity: d.getValue('parity'),
+      ageOfLastChild: d.getValue('ageOfLastChild'),
+    );
     final referral = AncReferralEvaluator.evaluate(
       AncAssessment(
         medicalHistoryPhysicalExamination: MedicalHistoryPhysicalExamination(
@@ -405,40 +455,47 @@ abstract final class UnifiedPayloadMapper {
           bloodSugarRandom: hasRbs ? glucoseValue : null,
         ),
         dangerSignsRiskIdentification: DangerSignsRiskIdentification(
-          dangerSignsExperienced12:
-              (d.getValue('dangerSignsExperienced12') as List?)
-                      ?.map((e) => e.toString())
-                      .toList() ??
-                  const [],
-          dangerSignsExperienced13To27:
-              (d.getValue('dangerSignsExperienced13To27') as List?)
-                      ?.map((e) => e.toString())
-                      .toList() ??
-                  const [],
-          dangerSignsExperienced28To40:
-              (d.getValue('dangerSignsExperienced28To40') as List?)
-                      ?.map((e) => e.toString())
-                      .toList() ??
-                  const [],
+          dangerSignsExperienced12: AncSpiceRules.dangerSignTokens(
+            d.getValue('dangerSignsExperienced12'),
+          ),
+          dangerSignsExperienced13To27: AncSpiceRules.dangerSignTokens(
+            d.getValue('dangerSignsExperienced13To27'),
+          ),
+          dangerSignsExperienced28To40: AncSpiceRules.dangerSignTokens(
+            d.getValue('dangerSignsExperienced28To40'),
+          ),
         ),
-        gestationalWeeks: gestationalWeeks?.toInt(),
       ),
       temperatureCelsius: tempC,
       pulseBpm: pulseBpm,
+      gestationalAgeWeeks: ga,
+      patientAgeYears: risk.ageYears,
+      parityCount: risk.parity,
+      yearsFromLastBirth: risk.yearsFromLastBirth,
+      chronicIllnessUntreated: chronic.untreated,
+      chronicIllnessTreated: chronic.treated,
+      historyOfConvulsions: history.convulsions,
+      historyOfPph: history.pph,
+      historyOfSevereAnaemia: history.severeAnaemia,
+      historyOfGdm: history.gdm,
       risingBpTrend: risingBpTrend,
     );
 
-    final highRisk = <String, dynamic>{};
-    if (referral.emergencyConditions.isNotEmpty) {
-      highRisk['URGENT'] = referral.emergencyConditions;
-    }
-    if (referral.nonEmergencyConditions.isNotEmpty) {
-      highRisk['NON_URGENT'] = referral.nonEmergencyConditions;
-    }
+    // Spice's "English::Bengali" labels; danger signs listed one by one
+    // (LEAP-287).
+    final highRisk = AncSpiceLabels.highRisk(
+      emergency: referral.emergencyConditions,
+      nonEmergency: referral.nonEmergencyConditions,
+      dangerSigns: {
+        for (final id in AncSpiceLabels.dangerSignFieldIds)
+          id: d.getValue(id),
+      },
+    );
 
     final summary = <String, dynamic>{
       if (highRisk.isNotEmpty) 'highRiskPregnantWoman': highRisk,
-      if (gapsResult.hasGaps) 'gapsInAnc': gapsResult.gaps,
+      if (gapsResult.hasGaps)
+        'gapsInAnc': AncSpiceLabels.gaps(gapsResult.gaps),
     };
 
     return {

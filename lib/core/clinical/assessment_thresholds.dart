@@ -47,12 +47,16 @@ const double tempFormMaxF = 110.0;
 bool isPlausibleTemperatureF(double f) =>
     f == 0 || (f >= tempFormMinF && f <= tempFormMaxF);
 bool isPlausibleBpReading(double v) => v == 0 || (v >= bpFormMin && v <= bpFormMax);
+/// 0 = not measured. The field is mandatory on the ANC form with no "not
+/// done" option, so — as in Spice (minValue 0) — 0 is how the SK records it;
+/// the referral rules read 0 as not measured.
 bool isPlausibleFundalHeightCm(double cm) =>
-    cm >= fundalHeightFormMinCm && cm <= fundalHeightFormMaxCm;
+    cm == 0 || (cm >= fundalHeightFormMinCm && cm <= fundalHeightFormMaxCm);
 
-/// Haemoglobin form input (g/dL) — LeapWell accepts 1–20 only.
+/// Haemoglobin form input (g/dL): 1–20, or 0 when not tested (mandatory on
+/// ANC with no "not done" option; Spice minValue 0, read as not measured).
 bool isPlausibleHemoglobin(double v) =>
-    v >= hbFormMin && v <= hbFormMax;
+    v == 0 || (v >= hbFormMin && v <= hbFormMax);
 
 /// Blood glucose form input (mmol/L) — LeapWell accepts 0–33 inclusive.
 bool isPlausibleGlucoseMmol(double v) =>
@@ -75,6 +79,18 @@ const double hbSevereAnaemia = 8.0;
 const double hbModerateAnaemia = 10.0;
 const double hbMildAnaemia = 11.0;
 const double hbNormal = 11.0;
+/// Hb as the clinical rules read it: 0 (or less) is "not tested" — the SK's
+/// entry for a mandatory field without a test kit — so null. Spice reads Hb
+/// with `takeIf { it > 0 }` in both ANC and PNC.
+double? measuredHemoglobin(Object? raw) {
+  final v = switch (raw) {
+    final num n => n.toDouble(),
+    final String s => double.tryParse(s.trim()),
+    _ => null,
+  };
+  return v != null && v > 0 ? v : null;
+}
+
 /// Form input bounds for Hb entry in LeapWell (g/dL).
 const double hbFormMin = 1.0;
 const double hbFormMax = 20.0;
@@ -144,6 +160,13 @@ const double bmiObese = 30.0;
 const double ncdUncontrolledSystolic = 141.0;  // systolic >= 141 → uncontrolled
 const double ncdUncontrolledDiastolic = 91.0;  // diastolic >= 91 → uncontrolled
 
+// ── Maternal fever: compare in °F, as Spice does ──
+/// °C back to °F at the form's 0.1° precision, so 102.0°F entered (stored
+/// as 38.888…°C) compares as exactly 102.0 — a rounded °C cut-off (38.9)
+/// would miss it.
+double fahrenheitFromCelsius(double celsius) =>
+    ((celsius * 9 / 5 + 32) * 10).round() / 10;
+
 // ── High-risk pregnancy ──
 const int pregnancyAgeMin = 18;
 const int pregnancyAgeMax = 35;
@@ -186,6 +209,10 @@ const double cvdMediumHighRisk = 30.0;
 const double ancGestationalAgeWeek20 = 20.0;
 // USG / doctor-visit / ANC-count gap: evaluated at 36 weeks.
 const double ancGestationalAgeWeek36 = 36.0;
+// Fundal height is checked only from 24 weeks (to 36 weeks).
+const double ancGestationalAgeWeek24 = 24.0;
+// Facility-not-identified gap from 13 weeks.
+const double ancGestationalAgeWeek13 = 13.0;
 // Minimum ANC visits required by 36 weeks before flagging as a gap.
 const int ancMinVisitsRequired = 3;
 // Minimum tablet doses consumed (IFA / Calcium) to not flag as inadequate.

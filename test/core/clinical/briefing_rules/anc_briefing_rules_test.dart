@@ -1,8 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uhis_next/core/clinical/briefing_rules/anc_briefing_rules.dart';
 import 'package:uhis_next/core/i18n/app_locale.dart';
+import 'package:uhis_next/features/visit/forms/form_config.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   // These assert English copy, so pin the language. AppLocale defaults to
   // Bangla (BD-first), and Bangla localizes digits — '12 days' becomes
   // '১২ days' — so an unpinned test is really asserting the default locale.
@@ -159,6 +162,34 @@ void main() {
       );
       expect(findings, hasLength(1));
       expect(findings.first.message, 'Routine visit — no concerns flagged. Visit 3 on track.');
+    });
+  });
+
+  // Last: loads the real FormConfig, which the fallback test above must not
+  // see.
+  group('danger-sign wording, with the real field library', () {
+    setUpAll(() => FormConfig.loadAndCache(rootBundle));
+
+    String message(String field, String code) => evaluateAncFindings(
+      latest: {
+        'dangerSignsRiskIdentification': {
+          field: [code],
+        },
+      },
+      previous: null,
+      ancVisitCount: 1,
+      hasKnownHypertension: false,
+    ).firstWhere((f) => f.code == 'anc.dangerSign').message;
+
+    test('a 28–40 week sign uses its own wording, not the ≤12 one', () {
+      // Id 0 is vaginal bleeding at ≤12 weeks but decreased fetal
+      // movements at 28–40 weeks.
+      for (final code in ['0', 'decreasedFetalMovements']) {
+        expect(
+          message('dangerSignsExperienced28To40', code),
+          contains('Decreased or absent fetal movements'),
+        );
+      }
     });
   });
 }

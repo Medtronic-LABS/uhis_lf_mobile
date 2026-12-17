@@ -29,6 +29,7 @@ import '../../core/db/patient_programmes_dao.dart';
 import '../../core/sync/call_log_sync_service.dart';
 import '../../core/sync/offline_sync_service.dart';
 import 'teleconsult_history_section.dart';
+import '../../core/clinical/anc_spice_labels.dart';
 import '../../core/clinical/ai_context_fields.dart';
 import '../../core/clinical/referral_facility_labels.dart';
 import '../../core/clinical/assessment_raw_normalizer.dart';
@@ -61,6 +62,7 @@ import 'vitals_repository.dart';
 import '../../core/i18n/app_date_format.dart';
 import '../../core/analytics/analytics_events.dart';
 import '../../core/analytics/analytics.dart';
+import '../../core/clinical/assessment_thresholds.dart';
 
 /// Combined data type that can hold either a local patient or remote member.
 class PatientOrMemberData {
@@ -5302,8 +5304,17 @@ class _TimelineEventSheet extends StatelessWidget {
         snap?.ancVisitNo,
       );
     }
-    addIfPresent('highRiskPregnantWoman', PatientDetailStrings.highRisk);
-    addIfPresent('gapsInAnc', PatientDetailStrings.ancGaps);
+    // Spice "English::Bengali" labels: the app language's half each.
+    // Urgent and non-urgent stay apart, as Spice shows them.
+    final highRisk = AncSpiceLabels.highRiskText(raw['highRiskPregnantWoman']);
+    final gaps = AncSpiceLabels.displayText(raw['gapsInAnc']);
+    for (final (label, text) in [
+      (PatientDetailStrings.emergencyReferral, highRisk.urgent),
+      (PatientDetailStrings.nonEmergencyReferral, highRisk.nonUrgent),
+      (PatientDetailStrings.ancGaps, gaps),
+    ]) {
+      if (text != null) entries.add(MapEntry(label, text));
+    }
     addIfPresent('dangerSignsDuringPregnancy', PatientDetailStrings.dangerSigns);
     addIfPresent(
       'referralFacility',
@@ -6165,7 +6176,8 @@ class _PatientProfileCardState extends State<_PatientProfileCard> {
         glucoseUnit = glucoseLog['glucoseUnit'] as String? ?? 'mmol/L';
       }
       if (poc != null) {
-        hb = (poc['hemoglobin'] as num?)?.toDouble();
+        // 0 means not tested: show no Hb rather than "0.0 g/dL" in red.
+        hb = measuredHemoglobin(poc['hemoglobin']);
         glucose ??= (poc['bloodSugarFasting'] as num?)?.toDouble();
         if (glucose != null) {
           glucoseType ??= 'fasting';

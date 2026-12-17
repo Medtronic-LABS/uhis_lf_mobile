@@ -29,6 +29,9 @@ abstract final class AncConditions {
   static const mildFever = 'Mild fever (100–101.9°F)';
   static const lowHeight = 'Low height (<145 cm)';
   static const lowWeight = 'Low weight (<45 kg)';
+  static const chronicIllnessTreated = 'Chronic illness on treatment';
+  /// The danger sign "Other" — non-urgent on Android, unlike the others.
+  static const otherDangerSign = 'Other danger signs';
   static const highBloodPressure = 'High blood pressure';
 
   /// AI vitals trend auto-referral reason.

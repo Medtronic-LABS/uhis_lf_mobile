@@ -599,6 +599,15 @@ void main() {
       );
     });
 
+    test('no ANC visit number: no "fewer than 3 ANCs" advice', () {
+      // Like the tablet counts: advice needs a recorded low count.
+      final s = run(req(weeks: 37, inputs: g(const {})));
+      expect(
+        s.actions.any((a) => a.trigger == AncActionTriggers.fewAncVisits),
+        isFalse,
+      );
+    });
+
     test('fewer than 3 ANC visits by 36 weeks -> 2.5', () {
       final s = run(req(weeks: 37, inputs: g({'ancVisitNumber': 2})));
       expect(

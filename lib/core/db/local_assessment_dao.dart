@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
 
+import '../clinical/anc_spice_labels.dart';
+import '../clinical/assessment_thresholds.dart';
+import '../../features/visit/models/anc_assessment.dart';
 import '../debug/console_log.dart';
 import '../models/json_read.dart';
 import '../models/risk.dart';
@@ -1591,8 +1594,8 @@ class LocalAssessmentDao {
           parseInt('bloodPressureDiastolic') ??
           parseInt('avgDiastolic');
 
-      // Hb
-      final hb = parseDouble('hemoglobin');
+      // Hb — 0 is "not tested", not severe anaemia.
+      final hb = measuredHemoglobin(parseDouble('hemoglobin'));
 
       // Glucose: forms capture mmol/L per spec §2.8 (ANC §4.2.3, NCD §5.2.1).
       // Store fasting only; random readings cannot be compared against the
@@ -1606,19 +1609,18 @@ class LocalAssessmentDao {
         }
       }
 
-      // Danger signs — dangerSignsExperienced* are List<String> or bool
-      bool hasDanger = false;
-      for (final key in const [
-        'dangerSignsExperienced12',
-        'dangerSignsExperienced13To27',
-        'dangerSignsExperienced28To40',
-      ]) {
-        final v = flat[key];
-        if (v == true || (v is List && v.isNotEmpty) || v == 'true') {
-          hasDanger = true;
-          break;
-        }
-      }
+      // Danger signs — dangerSignsExperienced* are List<String> or bool.
+      // "None" (code or id) is not a sign; "Other" still is.
+      // Items may be Spice-style {id, name, value} maps: read the code.
+      List<String> signs(String key) =>
+          AncSpiceRules.dangerSignTokens(flat[key]);
+      final dangerSigns = DangerSignsRiskIdentification(
+        dangerSignsExperienced12: signs('dangerSignsExperienced12'),
+        dangerSignsExperienced13To27: signs('dangerSignsExperienced13To27'),
+        dangerSignsExperienced28To40: signs('dangerSignsExperienced28To40'),
+      );
+      final hasDanger =
+          dangerSigns.hasDangerSigns || dangerSigns.hasOtherDangerSign;
 
       // Eclampsia — form-level flag OR 3-visit trend detected above.
       final eclampsiaRaw = flat['eclampsia'];
@@ -1654,8 +1656,8 @@ class LocalAssessmentDao {
       // Abnormal urine (ANC) — urineProtein / urinaryAlbumin / urinarySugar are
       // inside pointOfCareInvestigations, already unwrapped into flat above.
       final hasAbnormalUrine = flat['urineProtein'] == 'Present' ||
-          flat['urinaryAlbumin'] != null ||
-          flat['urinarySugar'] == 'Present';
+          AncSpiceRules.isPresent(flat['urinaryAlbumin']) ||
+          AncSpiceRules.isPresent(flat['urinarySugar']);
 
       // NCD Band 1: shortness of breath (chestTightnessOrSob from htnScreening)
       // together with an elevated BP reading.
@@ -1750,8 +1752,8 @@ class LocalAssessmentDao {
         systolicBp: parseInt('systolic') ?? parseInt('bloodPressureSystolic'),
         weightKg: parseDouble('weight') ?? parseDouble('bodyWeight'),
         urineProteinPositive: flat['urineProtein'] == 'Present' ||
-            flat['urinaryAlbumin'] != null ||
-            flat['urinarySugar'] == 'Present',
+            AncSpiceRules.isPresent(flat['urinaryAlbumin']) ||
+            AncSpiceRules.isPresent(flat['urinarySugar']),
       ));
     }
 

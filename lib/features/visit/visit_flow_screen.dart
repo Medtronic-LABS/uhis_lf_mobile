@@ -35,6 +35,7 @@ import '../../core/auth/user_hierarchy_service.dart';
 import '../../core/db/app_database.dart';
 import '../../core/db/audio_sample_dao.dart';
 import '../../core/db/encounter_dao.dart';
+import '../../core/clinical/assessment_thresholds.dart';
 import '../../core/clinical/referral_evaluator.dart';
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_strings.dart';
@@ -2108,9 +2109,10 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     );
 
     final labs = <NabaLabResult>[];
-    final hb = poc['hemoglobin'];
+    // 0 is "not tested" (mandatory field, no test kit): no lab result.
+    final hb = measuredHemoglobin(poc['hemoglobin']);
     if (hb != null) {
-      final v = (hb as num).toDouble();
+      final v = hb;
       labs.add(NabaLabResult(
         name: 'Hemoglobin',
         value: v.toStringAsFixed(1),

@@ -55,6 +55,10 @@ void main() {
       expect(isPlausibleFundalHeightCm(1), isFalse);
     });
 
+    test('accepts 0 — not measured (mandatory, no "not done" option)', () {
+      expect(isPlausibleFundalHeightCm(0), isTrue);
+    });
+
     test('rejects an implausibly high reading', () {
       expect(isPlausibleFundalHeightCm(90), isFalse);
     });
@@ -67,8 +71,11 @@ void main() {
       expect(isPlausibleHemoglobin(11.2), isTrue);
     });
 
-    test('rejects 0 and values outside 1–20', () {
-      expect(isPlausibleHemoglobin(0), isFalse);
+    test('accepts 0 — not tested (mandatory, no "not done" option)', () {
+      expect(isPlausibleHemoglobin(0), isTrue);
+    });
+
+    test('rejects values outside 1–20 other than 0', () {
       expect(isPlausibleHemoglobin(0.9), isFalse);
       expect(isPlausibleHemoglobin(20.1), isFalse);
       expect(isPlausibleHemoglobin(25), isFalse);

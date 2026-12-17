@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../clinical/anc_spice_labels.dart';
+import '../clinical/assessment_thresholds.dart';
 import '../models/risk.dart';
 
 /// Builds [ClinicalVitals] from a synced assessment-history row.
@@ -78,7 +80,10 @@ class ClinicalVitalsFromHistory {
       }
     }
 
-    final hb = parseDouble('hemoglobin') ?? parseDouble('hb');
+    // 0 is "not tested", not severe anaemia.
+    final hb = measuredHemoglobin(
+      parseDouble('hemoglobin') ?? parseDouble('hb'),
+    );
 
     double? fastingGlu;
     final glucose = parseDouble('glucoseValue') ??
@@ -109,8 +114,8 @@ class ClinicalVitalsFromHistory {
         flat['urineProtein'] == true ||
         (flat['urineProtein'] is String &&
             (flat['urineProtein'] as String).toLowerCase() == 'positive') ||
-        flat['urinaryAlbumin'] != null ||
-        flat['urinarySugar'] == 'Present';
+        AncSpiceRules.isPresent(flat['urinaryAlbumin']) ||
+        AncSpiceRules.isPresent(flat['urinarySugar']);
 
     final diabetesRaw = flat['diabetes'] ?? flat['hasDiabetes'];
     final hasDiabetes = diabetesRaw == true ||

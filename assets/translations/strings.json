@@ -7344,8 +7344,8 @@
     "en": "Fundal Height"
   },
   "fundalHeightValidationError": {
-    "bn": "৮ থেকে ৪৫ সেমি-এর মধ্যে ফান্ডাল উচ্চতা লিখুন",
-    "en": "Enter a fundal height between 8 and 45 cm"
+    "bn": "৮ থেকে ৪৫ সেমি-এর মধ্যে ফান্ডাল উচ্চতা লিখুন, অথবা মাপা না গেলে ০ লিখুন",
+    "en": "Enter a fundal height between 8 and 45 cm, or 0 if it could not be measured"
   },
   "gaLabel": {
     "bn": "গর্ভকালীন বয়স",
@@ -7508,8 +7508,8 @@
     "en": "Haemoglobin"
   },
   "haemoglobinValidationError": {
-    "bn": "১.০ থেকে ২০.০ gm/dL-এর মধ্যে Hb মান লিখুন",
-    "en": "Enter a Hb reading between 1.0 and 20.0 g/dL"
+    "bn": "১.০ থেকে ২০.০ gm/dL-এর মধ্যে Hb মান লিখুন, অথবা পরীক্ষা না হলে ০ লিখুন",
+    "en": "Enter a Hb reading between 1.0 and 20.0 g/dL, or 0 if it was not tested"
   },
   "hangoverDesc": {
     "bn": "শব্দের মাত্রা কমে যাওয়ার পরও কতক্ষণ রেকর্ডিং চালু থাকবে, যাতে শব্দ বা বাক্যের মাঝখানের স্বাভাবিক বিরতিতে রেকর্ডিং বন্ধ না হয়ে যায়",
@@ -12599,6 +12599,14 @@
     "bn": "উচ্চ ঝুঁকিপূর্ণ গর্ভাবস্থা",
     "en": "High-risk pregnancy"
   },
+  "ClinicalStatus.highRiskPwEmergency": {
+    "bn": "উচ্চ ঝুঁকিপূর্ণ - জরুরি রেফারেল",
+    "en": "High Risk PW - Emergency Referral"
+  },
+  "ClinicalStatus.highRiskPwNonEmergency": {
+    "bn": "উচ্চ ঝুঁকিপূর্ণ - জরুরি নয় এমন রেফারেল",
+    "en": "High Risk PW - Non-Emergency Referral"
+  },
   "ClinicalStatus.highRiskPnc": {
     "bn": "উচ্চ ঝুঁকিপূর্ণ প্রসব-পরবর্তী সেবা",
     "en": "High-risk PNC"
@@ -13190,6 +13198,14 @@
   "PatientDetail.ancGaps": {
     "bn": "গর্ভকালীন পরিচর্যায় অসম্পূর্ণতা",
     "en": "ANC gaps"
+  },
+  "PatientDetail.emergencyReferral": {
+    "bn": "জরুরি ভিত্তিতে রেফার করুন",
+    "en": "Emergency referral"
+  },
+  "PatientDetail.nonEmergencyReferral": {
+    "bn": "নিয়মিত চেকআপের পরামর্শ",
+    "en": "Non-Emergency referral"
   },
   "PatientDetail.dangerSigns": {
     "bn": "বিপদচিহ্ন",

@@ -670,7 +670,7 @@
           {
             "id": "fundalHeight",
             "fieldName": "Fundal Height (cm)",
-            "isMandatory": false
+            "isMandatory": true
           },
           "fetalMovement"
         ]
@@ -682,17 +682,17 @@
           {
             "id": "urinaryAlbumin",
             "fieldName": "Urinary Albumin",
-            "isMandatory": false
+            "isMandatory": true
           },
           {
             "id": "urinaryBilirubin",
             "fieldName": "Urinary Bilirubin",
-            "isMandatory": false
+            "isMandatory": true
           },
           {
             "id": "hemoglobin",
             "fieldName": "Hemoglobin (g/dL)",
-            "isMandatory": false
+            "isMandatory": true
           },
           {
             "id": "glucoseType",
@@ -714,7 +714,7 @@
             "id": "folicAcidTotalConsumed",
             "fieldName": "Folic Acid consumed last month",
             "inputType": 3,
-            "isMandatory": false
+            "isMandatory": true
           },
           {
             "id": "folicAcidProvided",
@@ -726,7 +726,7 @@
             "id": "ifaTotalConsumed",
             "fieldName": "IFA consumed last month",
             "inputType": 3,
-            "isMandatory": false
+            "isMandatory": true
           },
           {
             "id": "ifaProvided",
@@ -738,7 +738,7 @@
             "id": "calciumTotalConsumed",
             "fieldName": "Calcium consumed last month",
             "inputType": 3,
-            "isMandatory": false
+            "isMandatory": true
           },
           {
             "id": "calciumProvided",

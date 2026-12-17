@@ -121,10 +121,10 @@ void main() {
       n.updateField('lmp', daysAgo(21));
       severeBp(n);
 
-      final (referred, reasons, referredBy) = n.computeReferralForTesting();
-      expect(referred, isFalse);
-      expect(reasons, isEmpty);
-      expect(referredBy, isEmpty);
+      final r = n.computeReferralForTesting();
+      expect(r.referred, isFalse);
+      expect(r.reasons, isEmpty);
+      expect(r.referredBy, isEmpty);
     });
 
     test('with a valid LMP the same visit refers, owned by ANC', () {
@@ -137,9 +137,9 @@ void main() {
       n.updateField('lmp', daysAgo(14 * 7));
       severeBp(n);
 
-      final (referred, _, referredBy) = n.computeReferralForTesting();
-      expect(referred, isTrue);
-      expect(referredBy, {'ANC'});
+      final r = n.computeReferralForTesting();
+      expect(r.referred, isTrue);
+      expect(r.referredBy, {'ANC'});
     });
 
     test('NABA gets no PW or ANC for a too-early pregnancy', () {
