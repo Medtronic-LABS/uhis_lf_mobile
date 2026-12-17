@@ -346,13 +346,41 @@ abstract final class AncSpiceLabels {
 
   /// One entry per danger sign selected, skipping "none" and "other"
   /// (getDangerSignsValues). [dangerSigns] holds the stored option codes.
-  static List<String> dangerSignEntries(Map<String, Object?> dangerSigns) => [
-        for (final fieldId in dangerSignFieldIds)
-          for (final code in AncSpiceRules.dangerSignTokens(
-            dangerSigns[fieldId],
-          ))
-            ?_dangerSigns[fieldId]?[code],
-      ];
+  static List<String> dangerSignEntries(Map<String, Object?> dangerSigns) =>
+      _dangerSignLabels(dangerSigns).labels;
+
+  /// [dangerSignEntries], plus whether any real sign (not none / other) had
+  /// no Spice label — e.g. an id or code from an older draft.
+  static ({List<String> labels, bool anyUnmapped}) _dangerSignLabels(
+    Map<String, Object?> dangerSigns,
+  ) {
+    final labels = <String>[];
+    var anyUnmapped = false;
+    for (final fieldId in dangerSignFieldIds) {
+      for (final code in AncSpiceRules.dangerSignTokens(
+        dangerSigns[fieldId],
+      )) {
+        final label = _dangerSigns[fieldId]?[code];
+        if (label != null) {
+          labels.add(label);
+        } else if (!_isNoneOrOther(fieldId, code)) {
+          anyUnmapped = true;
+        }
+      }
+    }
+    return (labels: labels, anyUnmapped: anyUnmapped);
+  }
+
+  /// "None" / "Other" as a code or as the field's option id.
+  static bool _isNoneOrOther(String fieldId, String code) {
+    final t = code.trim().toLowerCase();
+    final early = fieldId == 'dangerSignsExperienced12';
+    return t == 'none' ||
+        t == 'other' ||
+        t == 'true' ||
+        t == (early ? '6' : '7') ||
+        t == (early ? '7' : '8');
+  }
 
   /// `summary.highRiskPregnantWoman` as Spice sends it — URGENT conditions
   /// then one entry per danger sign; NON_URGENT; each only when non-empty.
@@ -361,12 +389,14 @@ abstract final class AncSpiceLabels {
     required List<String> nonEmergency,
     required Map<String, Object?> dangerSigns,
   }) {
-    final signs = dangerSignEntries(dangerSigns);
+    final signs = _dangerSignLabels(dangerSigns);
     final urgent = [
       ..._ordered(emergency, _urgent),
-      ...signs,
-      // Signs not stored as Spice codes: keep the referral visible.
-      if (signs.isEmpty && emergency.contains(AncConditions.dangerSigns))
+      ...signs.labels,
+      // A sign with no Spice label (not a Spice code) must still show, even
+      // next to mapped ones: the generic label keeps it in the reasons.
+      if (emergency.contains(AncConditions.dangerSigns) &&
+          (signs.labels.isEmpty || signs.anyUnmapped))
         _leapwellOnly[AncConditions.dangerSigns]!,
     ];
     final nonUrgent = _ordered(nonEmergency, _nonUrgent);

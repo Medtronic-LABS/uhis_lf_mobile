@@ -44,13 +44,23 @@ List<ClinicalFinding> evaluateAncFindings({
   final findings = <ClinicalFinding>[];
 
   // ── Danger signs — one finding per sign, human-readable label ──
-  // Skip Spice "None" tokens (≤12 → id 6; 13–40 → id 7; legacy "none").
+  // Skip "None" (≤12 → id 6; 13–40 → id 7) and "Other" (≤12 → id 7;
+  // 13–40 → id 8): the referral rules treat Other as non-urgent (Spice
+  // OTHER_DANGER_SIGNS), so it is not reported as a danger sign here.
   for (final fieldId in _ancDangerSignFieldIds) {
-    final noneId = fieldId == 'dangerSignsExperienced12' ? '6' : '7';
+    final early = fieldId == 'dangerSignsExperienced12';
+    final noneId = early ? '6' : '7';
+    final otherId = early ? '7' : '8';
     final codes = AncSpiceRules.dangerSignTokens(dangerSigns?[fieldId]);
     for (final code in codes) {
       final token = code.trim().toLowerCase();
-      if (token.isEmpty || token == 'none' || token == noneId) continue;
+      if (token.isEmpty ||
+          token == 'none' ||
+          token == noneId ||
+          token == 'other' ||
+          token == otherId) {
+        continue;
+      }
       // Own field only: ids and codes repeat across the GA bands with
       // different wording (e.g. `0` / `vaginalBleeding`).
       final label = _resolveOptionLabel([fieldId], code);
@@ -89,7 +99,7 @@ List<ClinicalFinding> evaluateAncFindings({
   }
 
   // ── Hb bands ──
-  final hb = _num(poci?['hemoglobin']);
+  final hb = measuredHemoglobin(_num(poci?['hemoglobin']));
   if (hb != null) {
     if (hb < hbSevereAnaemia) {
       findings.add(ClinicalFinding(

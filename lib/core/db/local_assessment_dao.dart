@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import '../clinical/anc_spice_labels.dart';
+import '../clinical/assessment_thresholds.dart';
 import '../../features/visit/models/anc_assessment.dart';
 import '../debug/console_log.dart';
 import '../models/json_read.dart';
@@ -1554,8 +1555,8 @@ class LocalAssessmentDao {
           parseInt('bloodPressureDiastolic') ??
           parseInt('avgDiastolic');
 
-      // Hb
-      final hb = parseDouble('hemoglobin');
+      // Hb — 0 is "not tested", not severe anaemia.
+      final hb = measuredHemoglobin(parseDouble('hemoglobin'));
 
       // Glucose: forms capture mmol/L per spec §2.8 (ANC §4.2.3, NCD §5.2.1).
       // Store fasting only; random readings cannot be compared against the

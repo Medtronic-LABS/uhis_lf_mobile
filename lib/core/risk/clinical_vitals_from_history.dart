@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../clinical/anc_spice_labels.dart';
+import '../clinical/assessment_thresholds.dart';
 import '../models/risk.dart';
 
 /// Builds [ClinicalVitals] from a synced assessment-history row.
@@ -79,7 +80,10 @@ class ClinicalVitalsFromHistory {
       }
     }
 
-    final hb = parseDouble('hemoglobin') ?? parseDouble('hb');
+    // 0 is "not tested", not severe anaemia.
+    final hb = measuredHemoglobin(
+      parseDouble('hemoglobin') ?? parseDouble('hb'),
+    );
 
     double? fastingGlu;
     final glucose = parseDouble('glucoseValue') ??

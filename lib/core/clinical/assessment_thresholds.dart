@@ -47,12 +47,16 @@ const double tempFormMaxF = 110.0;
 bool isPlausibleTemperatureF(double f) =>
     f == 0 || (f >= tempFormMinF && f <= tempFormMaxF);
 bool isPlausibleBpReading(double v) => v == 0 || (v >= bpFormMin && v <= bpFormMax);
+/// 0 = not measured. The field is mandatory on the ANC form with no "not
+/// done" option, so — as in Spice (minValue 0) — 0 is how the SK records it;
+/// the referral rules read 0 as not measured.
 bool isPlausibleFundalHeightCm(double cm) =>
-    cm >= fundalHeightFormMinCm && cm <= fundalHeightFormMaxCm;
+    cm == 0 || (cm >= fundalHeightFormMinCm && cm <= fundalHeightFormMaxCm);
 
-/// Haemoglobin form input (g/dL) — LeapWell accepts 1–20 only.
+/// Haemoglobin form input (g/dL): 1–20, or 0 when not tested (mandatory on
+/// ANC with no "not done" option; Spice minValue 0, read as not measured).
 bool isPlausibleHemoglobin(double v) =>
-    v >= hbFormMin && v <= hbFormMax;
+    v == 0 || (v >= hbFormMin && v <= hbFormMax);
 
 /// Blood glucose form input (mmol/L) — LeapWell accepts 0–33 inclusive.
 bool isPlausibleGlucoseMmol(double v) =>
@@ -75,6 +79,18 @@ const double hbSevereAnaemia = 8.0;
 const double hbModerateAnaemia = 10.0;
 const double hbMildAnaemia = 11.0;
 const double hbNormal = 11.0;
+/// Hb as the clinical rules read it: 0 (or less) is "not tested" — the SK's
+/// entry for a mandatory field without a test kit — so null. Spice reads Hb
+/// with `takeIf { it > 0 }` in both ANC and PNC.
+double? measuredHemoglobin(Object? raw) {
+  final v = switch (raw) {
+    final num n => n.toDouble(),
+    final String s => double.tryParse(s.trim()),
+    _ => null,
+  };
+  return v != null && v > 0 ? v : null;
+}
+
 /// Form input bounds for Hb entry in LeapWell (g/dL).
 const double hbFormMin = 1.0;
 const double hbFormMax = 20.0;

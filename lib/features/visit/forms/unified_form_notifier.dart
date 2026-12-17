@@ -2524,6 +2524,15 @@ class UnifiedFormNotifier extends ChangeNotifier {
           formTypes.contains('anc') || formTypes.contains('pwProfile')
           ? await _patientDateOfBirth()
           : null;
+      if (memberDob == null &&
+          (formTypes.contains('anc') || formTypes.contains('pwProfile'))) {
+        // Spice's age rule (<18 / >35) needs it; without it the high-risk
+        // age reason is skipped.
+        debugPrint(
+          '[Referral] no date of birth for patient=$_patientId — '
+          'high-risk age rule skipped',
+        );
+      }
       final referral = _computeReferral(
         formTypes: formTypes,
         isNcdFollowUp: isNcdFollowUp,

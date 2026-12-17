@@ -600,6 +600,8 @@ class PncReferralEvaluator {
   }) {
     final urgent = <String>[];
     final nonUrgent = <String>[];
+    // 0 = not tested (Spice PNCAssessmentEvaluator: `takeIf { it > 0 }`).
+    final hb = measuredHemoglobin(hemoglobinGdL);
 
     // ── Urgent conditions ─────────────────────────────────────────────────────
 
@@ -633,7 +635,7 @@ class PncReferralEvaluator {
     }
 
     // Severe anaemia: Hb < 8 g/dL
-    if (hemoglobinGdL != null && hemoglobinGdL < hbSevereAnaemia) {
+    if (hb != null && hb < hbSevereAnaemia) {
       urgent.add('Severe anaemia (Hb <8 g/dL)');
     }
 
@@ -660,16 +662,16 @@ class PncReferralEvaluator {
     // ── Non-urgent conditions ─────────────────────────────────────────────────
 
     // Moderate anaemia: 8–10 g/dL
-    if (hemoglobinGdL != null &&
-        hemoglobinGdL >= hbSevereAnaemia &&
-        hemoglobinGdL < hbModerateAnaemia) {
+    if (hb != null &&
+        hb >= hbSevereAnaemia &&
+        hb < hbModerateAnaemia) {
       nonUrgent.add('Moderate anaemia (Hb 8–10 g/dL)');
     }
 
     // Mild anaemia: 10–11 g/dL
-    if (hemoglobinGdL != null &&
-        hemoglobinGdL >= hbModerateAnaemia &&
-        hemoglobinGdL < hbMildAnaemia) {
+    if (hb != null &&
+        hb >= hbModerateAnaemia &&
+        hb < hbMildAnaemia) {
       nonUrgent.add('Mild anaemia (Hb 10–11 g/dL)');
     }
 
