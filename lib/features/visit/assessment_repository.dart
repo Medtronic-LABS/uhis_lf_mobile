@@ -189,21 +189,31 @@ class AssessmentRepository extends ChangeNotifier {
   /// updated. Caller should then [syncPendingAssessments].
   ///
   /// Referral keys follow each row's own referral (Android stamps each
-  /// assessment's own summary), never the visit's: on an NCD + ANC visit
-  /// where only ANC refers, the NCD row gets no referral facility.
+  /// assessment's own summary): on an NCD + ANC visit where only ANC
+  /// refers, the NCD row gets no referral facility. When no row was saved
+  /// as referred, the referral came from Step 3 alone (EPI overdue
+  /// vaccines, IMCI), so [isReferred] — the visit's — applies to every row
+  /// and the facility the SK picked is not lost.
   Future<int> applyStep3Summary({
     required String encounterId,
     DateTime? nextVisitDate,
+    required bool isReferred,
     String? referralFacilityType,
     String? referredSiteId,
   }) async {
     final position = await LocationService.getCurrentPosition(source: 'visit');
+    final rows = await _dao.forEncounter(encounterId);
+    final anyRowReferred = rows.any((r) => r.isReferred);
     final updated = await _dao.mergeOtherDetailsForEncounter(
       encounterId: encounterId,
       patchFor: (row) => VisitSummaryDetails.patchFor(
         assessmentType: row.assessmentType,
         nextVisitDate: nextVisitDate,
-        isReferred: row.isReferred,
+        isReferred: VisitSummaryDetails.summaryReferred(
+          rowReferred: row.isReferred,
+          anyRowReferred: anyRowReferred,
+          visitReferred: isReferred,
+        ),
         referralFacilityType: referralFacilityType,
         referredSiteId: referredSiteId,
       ),
@@ -218,7 +228,8 @@ class AssessmentRepository extends ChangeNotifier {
     if (updated > 0 || geoUpdated > 0) {
       debugPrint(
         '[AssessmentRepo] Step 3 summary applied to $updated assessment(s) '
-        'encounter=$encounterId nextVisit=$nextVisitDate',
+        'encounter=$encounterId nextVisit=$nextVisitDate '
+        'referred=$isReferred anyRowReferred=$anyRowReferred',
       );
       await _refreshPendingCount();
     }

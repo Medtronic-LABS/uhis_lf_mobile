@@ -320,9 +320,11 @@ class AncPointerSelector implements ProgrammePointerSelector {
               ancTabletConsumptionMin,
       facilityIdentifiedForDelivery: inputs['facilityIdentifiedForDelivery']
           ?.toString(),
+      // Unknown visit number reads as enough visits, like the tablet
+      // counts above: no "fewer than 3 ANCs" advice without a real count.
       previousAncVisits: switch (_number(inputs['ancVisitNumber'])) {
         final n? => n.toInt() - 1,
-        null => null,
+        null => ancMinVisitsRequired,
       },
     ).gaps;
     const week = ActionUrgency.thisWeek;
