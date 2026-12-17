@@ -9,6 +9,7 @@ import '../../../core/analytics/analytics_events.dart';
 import '../../../core/analytics/visit_analytics.dart';
 import '../../../core/clinical/anc_spice_labels.dart';
 import '../../../core/clinical/assessment_thresholds.dart';
+import '../../../core/clinical/cvd_risk_calculator.dart';
 import '../../../core/clinical/pnc_mandatory_rules.dart';
 import '../../../core/clinical/referral_evaluator.dart';
 import '../../../core/db/local_assessment_dao.dart';
@@ -1713,8 +1714,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
     final h = _toDouble(_data.getValue('height'));
     final w = _toDouble(_data.getValue('weight'));
     if (h != null && h > 0 && w != null && w > 0) {
-      final bmi = w / ((h / 100) * (h / 100));
-      _setDerived('bmi', double.parse(bmi.toStringAsFixed(1)));
+      // Spice CommonUtils.calculateBMI / getBMIForNcd: 2 decimals.
+      final bmi = UnifiedPayloadMapper.spiceBmi(h, w);
+      if (bmi != null) _setDerived('bmi', bmi);
     }
   }
 
@@ -2518,10 +2520,13 @@ class UnifiedFormNotifier extends ChangeNotifier {
             )
           : false;
 
-      // Her date of birth, once: ANC's high-risk age rule (Spice
-      // isHighRiskPregnancy) and PW's risk factors.
+      // The member's date of birth, once: ANC's high-risk age rule (Spice
+      // isHighRiskPregnancy), PW's risk factors and NCD's CVD risk.
+      final hasNcd = formTypes.contains('ncd');
       final memberDob =
-          formTypes.contains('anc') || formTypes.contains('pwProfile')
+          formTypes.contains('anc') ||
+              formTypes.contains('pwProfile') ||
+              hasNcd
           ? await _patientDateOfBirth()
           : null;
       if (memberDob == null &&
@@ -2551,6 +2556,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       _lastNabaReferralAssessments = _buildNabaReferralAssessments(
         formTypes: formTypes,
         isNcdFollowUp: isNcdFollowUp,
+        ncdReferred: ncdReferred,
       );
 
       Map<String, dynamic>? ncdOtherDetails;
@@ -2618,6 +2624,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
         }
       }
 
+      // Spice NCDAssessmentFragment scores CVD risk before save.
+      final cvdRiskTable = hasNcd ? await _cvdRiskTable() : null;
       final payloads = UnifiedPayloadMapper.decompose(
         _withWireOptionValues(_data),
         formTypes.toSet(),
@@ -2625,6 +2633,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
         memberDateOfBirth: memberDob,
         gestationalAgeWeeks: ancGestationalAgeWeeks,
         previousAncVisits: _previousAncVisits,
+        cvdRiskTable: cvdRiskTable,
+        memberGender: hasNcd ? await _patientGender() : null,
       );
       if (payloads.isEmpty) {
         debugPrint(
@@ -3904,6 +3914,27 @@ class UnifiedFormNotifier extends ChangeNotifier {
     return null;
   }
 
+  /// The member's sex, for NCD's CVD risk chart.
+  Future<String?> _patientGender() async {
+    if (_patientId.isEmpty) return null;
+    try {
+      return (await _patientDao.byAnyId(_patientId))?.gender;
+    } catch (e) {
+      debugPrint('[UnifiedForm] gender lookup failed: $e');
+      return null;
+    }
+  }
+
+  /// Spice's bundled CVD chart; null (no score) if it fails to load.
+  static Future<List<CvdRiskModel>?> _cvdRiskTable() async {
+    try {
+      return await CvdRiskCalculator.loadTable();
+    } catch (e) {
+      debugPrint('[UnifiedForm] CVD risk chart not loaded: $e');
+      return null;
+    }
+  }
+
   /// Creates a local [Referral] for CCE when this visit was referred.
   /// Idempotent on `ref-assess-{assessmentId}` so re-submit does not duplicate.
   Future<void> _ensureLocalReferral({
@@ -3966,6 +3997,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
   List<NabaReferralAssessment> _buildNabaReferralAssessments({
     required List<String> formTypes,
     required bool isNcdFollowUp,
+    bool ncdReferred = false,
   }) {
     final out = <NabaReferralAssessment>[];
     double? asDouble(String k) => _asDoubleField(k);
@@ -4027,6 +4059,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       out.add(
         NabaReferralAssessment(
           assessmentType: 'NCD',
+          referred: ncdReferred,
           referralInputs: compact({
             'isFollowUpVisit': isNcdFollowUp,
             'systolic': sys,

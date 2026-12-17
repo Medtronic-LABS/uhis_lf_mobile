@@ -2438,6 +2438,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         primaryProgramme: widget.primaryProgramme,
         isReferred: isReferred,
         assessmentTypes: _submittedAssessmentTypes,
+        ncdReferred: _ncdReferred,
       ),
     );
     final followUpDate = VisitSummaryDetails.resolveStep3FollowUpDate(
@@ -2453,6 +2454,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         referred: isReferred,
       ),
       assessmentTypes: _submittedAssessmentTypes,
+      ncdReferred: _ncdReferred,
     );
     final scheduleFollowUp = widget.followUpAllowed &&
         VisitSummaryDetails.shouldScheduleStep3FollowUp(
@@ -2785,6 +2787,10 @@ class _Step3AiRecoState extends State<_Step3AiReco>
   /// red card on — including PW, where online `required` used to override.
   bool get _isUiReferred => widget.referralRecommended;
 
+  /// NCD's own referral, not the visit's (Spice NCD summary +5 days).
+  bool get _ncdReferred => widget.nabaReferralAssessments
+      .any((a) => a.assessmentType == 'NCD' && a.referred);
+
   List<String> get _submittedAssessmentTypes => widget.nabaReferralAssessments
       .map((a) => a.assessmentType)
       .toList(growable: false);
@@ -3019,6 +3025,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
               primaryProgramme: widget.primaryProgramme,
               isReferred: _isUiReferred,
               assessmentTypes: _submittedAssessmentTypes,
+              ncdReferred: _ncdReferred,
             );
             if (followUpItems.isEmpty) return <Widget>[];
             return [

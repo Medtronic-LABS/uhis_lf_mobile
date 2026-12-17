@@ -1,5 +1,6 @@
 import '../../../core/clinical/anc_spice_labels.dart';
 import '../../../core/clinical/assessment_thresholds.dart';
+import '../../../core/clinical/cvd_risk_calculator.dart';
 import '../../../core/clinical/referral_evaluator.dart';
 import '../../../core/debug/console_log.dart';
 import '../../../core/risk/pnc_status.dart';
@@ -54,6 +55,10 @@ abstract final class UnifiedPayloadMapper {
     double? gestationalAgeWeeks,
     /// ANC visits saved before this one, for the "fewer than 3 ANCs" gap.
     int? previousAncVisits,
+    /// Spice's non-lab CVD chart and the member's sex, for the NCD
+    /// cvdRisk* fields (with [memberDateOfBirth]). No score without them.
+    List<CvdRiskModel>? cvdRiskTable,
+    String? memberGender,
   }) {
     final payloads = <ProgrammePayload>[];
 
@@ -80,7 +85,12 @@ abstract final class UnifiedPayloadMapper {
     if (activeFormTypes.contains('ncd')) {
       payloads.add(ProgrammePayload(
         assessmentType: 'NCD',
-        details: _toNcd(data),
+        details: _toNcd(
+          data,
+          cvdRiskTable: cvdRiskTable,
+          memberDateOfBirth: memberDateOfBirth,
+          memberGender: memberGender,
+        ),
       ));
     }
 
@@ -644,7 +654,12 @@ abstract final class UnifiedPayloadMapper {
         '$sign$oh:$om';
   }
 
-  static Map<String, dynamic> _toNcd(CanonicalVisitData d) {
+  static Map<String, dynamic> _toNcd(
+    CanonicalVisitData d, {
+    List<CvdRiskModel>? cvdRiskTable,
+    DateTime? memberDateOfBirth,
+    String? memberGender,
+  }) {
     double? asNum(dynamic v) {
       if (v is num) return v.toDouble();
       if (v is String) return double.tryParse(v);
@@ -697,7 +712,6 @@ abstract final class UnifiedPayloadMapper {
     final diagBpMed = yesNo(d.getValue('diagnosedBPMedication') ??
         d.getValue('medicationFrequencyBp'));
     if (diagBpMed != null) bpLog['diagnosedBPMedication'] = diagBpMed;
-    // CVD risk intentionally omitted for now (Spice calculator not ported).
 
     // ── Glucose log ──────────────────────────────────────────────────────────
     final glucoseNum = asNum(d.getValue('glucoseValue') ??
@@ -765,6 +779,20 @@ abstract final class UnifiedPayloadMapper {
     if (weight != null) biometric['weight'] = weight;
     if (bmi != null) biometric['bmi'] = bmi;
 
+    // Spice NCDAssessmentFragment → CVDRiskCalculator.calculateCVDRiskFactor:
+    // BMI (the form's, else height/weight), average systolic and smoker
+    // from bpLog, the member's age and sex.
+    final cvd = cvdRiskTable == null
+        ? null
+        : CvdRiskCalculator.calculate(
+            table: cvdRiskTable,
+            dateOfBirth: memberDateOfBirth,
+            gender: memberGender,
+            bmi: bmi ?? spiceBmi(height, weight),
+            avgSystolic: bpLog['avgSystolic'] as int?,
+            isSmoker: bpLog['isRegularSmoker'] == true,
+          );
+
     // Empty card groups always present on Spice BD ncd.json layouts.
     final generalInformation =
         d.getValue('generalInformation') as Map<String, dynamic>? ??
@@ -783,7 +811,21 @@ abstract final class UnifiedPayloadMapper {
         'htnScreening': d.getValue('htnScreening'),
       if (d.getValue('referralFacilityType') != null)
         'referralFacilityType': d.getValue('referralFacilityType'),
+      if (cvd != null) ...{
+        'cvdRiskScore': cvd.score,
+        'cvdRiskLevel': cvd.level,
+        'cvdRiskScoreDisplay': cvd.display,
+      },
     };
+  }
+
+  /// Spice `CommonUtils.getBMIForNcd`: weight / height(m)², 2 decimals.
+  static double? spiceBmi(double? heightCm, double? weightKg) {
+    if (heightCm == null || weightKg == null || heightCm <= 0) return null;
+    final m = heightCm / 100;
+    final bmi = weightKg / (m * m);
+    if (bmi.isNaN || bmi.isInfinite) return null;
+    return double.parse(bmi.toStringAsFixed(2));
   }
 
   // ── PNC Mother ─────────────────────────────────────────────────────────────

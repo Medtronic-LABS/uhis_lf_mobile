@@ -127,6 +127,35 @@ abstract final class VisitSummaryDetails {
     return n == 'PNCMOTHER' || n == 'PNC';
   }
 
+  static bool isNcdWireType(String? tag) {
+    if (tag == null || tag.isEmpty) return false;
+    return tag.toUpperCase().replaceAll('_', '').replaceAll(' ', '') == 'NCD';
+  }
+
+  /// Spice BD NCD summary (NCDAssessmentSummaryFragment.initView and
+  /// AssessmentViewModel.calculateOtherDetails): a referred NCD visit is
+  /// dated today + 5 days, with no date picker.
+  static DateTime ncdReferredNextVisitDate([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    return DateTime(n.year, n.month, n.day).add(const Duration(days: 5));
+  }
+
+  /// Assessment types whose Spice summary never dates the next visit, plus
+  /// NCD itself and cataract (which carries NCD answers).
+  static const _undatedOrNcdTypes = {
+    'NCD',
+    'CATARACT',
+    'PWPROFILE',
+    'FAMILYPLANNING',
+    'FP',
+    'EYECARE',
+    'PREGNANCYOUTCOME',
+  };
+
+  static bool _hasOtherDatedProgramme(Iterable<String>? assessmentTypes) =>
+      normalizedAssessmentTypes(assessmentTypes)
+          .any((t) => !_undatedOrNcdTypes.contains(t));
+
   static bool isAncWireType(String? tag) {
     if (tag == null || tag.isEmpty) return false;
     return tag.toUpperCase().replaceAll('_', '').replaceAll(' ', '') == 'ANC';
@@ -210,6 +239,7 @@ abstract final class VisitSummaryDetails {
     DateTime? firstTimelineDate,
     DateTime? programmeDefault,
     Iterable<String>? assessmentTypes,
+    bool ncdReferred = false,
   }) {
     if (!shouldScheduleStep3FollowUp(
       programmes: programmes,
@@ -218,6 +248,13 @@ abstract final class VisitSummaryDetails {
       assessmentTypes: assessmentTypes,
     )) {
       return null;
+    }
+    // Referred NCD: its rows already show +5 (followUpItemsForSummary), and
+    // the caller passes the soonest row, so firstTimelineDate is +5 unless
+    // another programme on the visit asks for an earlier date. The visit
+    // sends one date for every row, so the earlier one is kept.
+    if (ncdReferred) {
+      return skSelected ?? firstTimelineDate ?? ncdReferredNextVisitDate();
     }
     return skSelected ?? firstTimelineDate ?? programmeDefault;
   }
@@ -242,6 +279,7 @@ abstract final class VisitSummaryDetails {
     Programme primaryProgramme = Programme.unknown,
     bool isReferred = false,
     Iterable<String>? assessmentTypes,
+    bool ncdReferred = false,
   }) {
     if (!shouldScheduleStep3FollowUp(
       programmes: programmes,
@@ -266,6 +304,27 @@ abstract final class VisitSummaryDetails {
       filtered = filtered
           .where((i) => !isAncWireType(i.programme))
           .toList(growable: false);
+    }
+    // NCD itself referred (not just another programme on the visit): NCD
+    // rows show Spice's +5 days instead of NABA's "2 weeks" / "7 days", so
+    // the date the SK sees is the one sent. Untagged rows too, but only when
+    // no other dated programme is on the visit: there they may be that
+    // programme's advice (e.g. IMCI "2 days"), which must keep its date.
+    if (ncdReferred) {
+      final ncdDate = ncdReferredNextVisitDate();
+      final ncdOnly = !_hasOtherDatedProgramme(assessmentTypes);
+      filtered = [
+        for (final i in filtered)
+          isNcdWireType(i.programme) ||
+                  (ncdOnly && (i.programme ?? '').trim().isEmpty)
+              ? NabaFollowUpItem(
+                  activity: i.activity,
+                  timeline: i.timeline,
+                  programme: i.programme,
+                  resolvedDate: ncdDate,
+                )
+              : i,
+      ];
     }
     return filtered;
   }
