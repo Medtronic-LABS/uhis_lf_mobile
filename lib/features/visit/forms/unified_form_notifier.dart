@@ -2618,6 +2618,17 @@ class UnifiedFormNotifier extends ChangeNotifier {
         }
       }
 
+      // PNC pregnancy-history card: read the ANC count at submit rather
+      // than rely on the screen's async load having finished.
+      int? pncMotherAncVisits;
+      if (willEmitPnc) {
+        try {
+          pncMotherAncVisits =
+              (await _pregnancySnapshotForPatient())?.ancVisitNo;
+        } catch (e) {
+          debugPrint('[PncHistory] snapshot read failed: $e');
+        }
+      }
       final payloads = UnifiedPayloadMapper.decompose(
         _withWireOptionValues(_data),
         formTypes.toSet(),
@@ -2625,6 +2636,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
         memberDateOfBirth: memberDob,
         gestationalAgeWeeks: ancGestationalAgeWeeks,
         previousAncVisits: _previousAncVisits,
+        pncMotherAncVisits: pncMotherAncVisits,
       );
       if (payloads.isEmpty) {
         debugPrint(

@@ -781,7 +781,10 @@ abstract final class FieldVisibilityRules {
     // the PW gravida → parity chain does not apply here.
     if (formType == 'pncMother' &&
         _pncPregnancyHistoryIds.contains(field.id)) {
-      return (pncVisitNumber ?? 1) <= 1 && (ancVisitNumber ?? 1) <= 1;
+      return isPncPregnancyHistoryShown(
+        pncVisitNumber: pncVisitNumber,
+        ancVisitNumber: ancVisitNumber,
+      );
     }
 
     // Childhood visit: Spice exclusive age bands (showHideOptionsForChildHealth).
@@ -1152,6 +1155,17 @@ abstract final class FieldVisibilityRules {
 
     return null;
   }
+
+  /// Whether the PNC mother form shows its pregnancy-history card (parity,
+  /// living children): PNC visit 1 for a mother with no ANC visit (Spice
+  /// managePncFormBasedOnPregnancyDetail). Both numbers are 1-based, as
+  /// the form passes them, so ANC number 1 means no ANC visit yet. The
+  /// payload uses the same rule, so a hidden, pre-filled value is not sent.
+  static bool isPncPregnancyHistoryShown({
+    int? pncVisitNumber,
+    int? ancVisitNumber,
+  }) =>
+      (pncVisitNumber ?? 1) <= 1 && (ancVisitNumber ?? 1) <= 1;
 
   /// Whether the ANC form shows [fieldId], for rules that read a field's
   /// value: a hidden field must not count (Spice reads only what is

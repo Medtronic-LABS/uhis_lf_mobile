@@ -53,6 +53,9 @@ abstract final class UnifiedPayloadMapper {
     double? gestationalAgeWeeks,
     /// ANC visits saved before this one, for the "fewer than 3 ANCs" gap.
     int? previousAncVisits,
+    /// The mother's ANC visits in this pregnancy (Spice
+    /// `pregnancyDetail.ancVisitNo`), for PNC's pregnancy-history card.
+    int? pncMotherAncVisits,
   }) {
     final payloads = <ProgrammePayload>[];
 
@@ -97,7 +100,11 @@ abstract final class UnifiedPayloadMapper {
         // visitNo is assigned in UnifiedFormNotifier from
         // patient_pregnancy_snapshot.pnc_visit_no (+1). Fallback 1 only when
         // that path missed (e.g. unit tests without a snapshot dao write).
-        details: _toPncMother(data, defaultVisitNo: isDeliveryVisit ? 1 : null),
+        details: _toPncMother(
+          data,
+          defaultVisitNo: isDeliveryVisit ? 1 : null,
+          ancVisits: pncMotherAncVisits,
+        ),
       ));
     }
 
@@ -827,12 +834,16 @@ abstract final class UnifiedPayloadMapper {
   static Map<String, dynamic> pncMotherDetails(
     CanonicalVisitData d, {
     int? defaultVisitNo,
+    int? ancVisits,
   }) =>
-      _toPncMother(d, defaultVisitNo: defaultVisitNo);
+      _toPncMother(d, defaultVisitNo: defaultVisitNo, ancVisits: ancVisits);
 
+  /// [ancVisits]: the mother's ANC visits this pregnancy; null reads as
+  /// none, as Spice does (`ancVisitNo ?: 0`).
   static Map<String, dynamic> _toPncMother(
     CanonicalVisitData d, {
     int? defaultVisitNo,
+    int? ancVisits,
   }) {
     double? asNum(dynamic v) {
       if (v is num) return v.toDouble();
@@ -935,11 +946,22 @@ abstract final class UnifiedPayloadMapper {
     }
 
     // Spice's PNC pregnancy-history card has parity and living children
-    // only (no gravida); it shows on PNC visit 1 when there was no ANC.
-    final pregnancy = _compact({
-      'parity': d.getValue('parity'),
-      'livingChildren': d.getValue('livingChildren'),
-    });
+    // only (no gravida). They are pre-filled from the pregnancy record, so
+    // send them only when the form shows the card (Spice resets the card's
+    // fields when it hides it) — the form's own rule, so they can't drift.
+    final visitNo = d.getValue('pncVisitNumber') ??
+        d.getValue('visitNo') ??
+        defaultVisitNo;
+    final showHistory = FieldVisibilityRules.isPncPregnancyHistoryShown(
+      pncVisitNumber: asInt(visitNo),
+      ancVisitNumber: (ancVisits ?? 0) + 1,
+    );
+    final pregnancy = showHistory
+        ? _compact({
+            'parity': d.getValue('parity'),
+            'livingChildren': d.getValue('livingChildren'),
+          })
+        : const <String, dynamic>{};
 
     final contraception = _compact({
       'familyPlanningMethods': d.getValue('familyPlanningMethods'),
@@ -970,9 +992,7 @@ abstract final class UnifiedPayloadMapper {
       if (maternal.isNotEmpty) 'maternalHealthAssessment': maternal,
       if (pregnancy.isNotEmpty) 'pregnancyHistory': pregnancy,
       if (contraception.isNotEmpty) 'postpartumContraception': contraception,
-      'visitNo': d.getValue('pncVisitNumber') ??
-          d.getValue('visitNo') ??
-          defaultVisitNo,
+      'visitNo': visitNo,
       if (daysSinceDelivery != null) 'daysSinceDelivery': daysSinceDelivery,
       if (motherRisks.isNotEmpty) 'motherRisks': motherRisks,
       if (spice.hasGaps) 'pncGaps': spice.gaps,

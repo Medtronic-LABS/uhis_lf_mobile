@@ -107,6 +107,30 @@ void main() {
       expect(p['pregnancyHistory'], {'parity': 1, 'livingChildren': 1});
     });
 
+    test('pre-filled parity / living children not sent when card hidden',
+        () {
+      Map<String, dynamic> withHistory({int? ancVisits, int visitNo = 1}) =>
+          UnifiedPayloadMapper.decompose(
+            CanonicalVisitData({
+              ...calm,
+              'pncVisitNumber': visitNo,
+              'parity': 2,
+              'livingChildren': 2,
+            }),
+            {'pncMother'},
+            pncMotherAncVisits: ancVisits,
+          ).single.details;
+      // Spice: shown on PNC visit 1 with no ANC visit.
+      expect(withHistory()['pregnancyHistory'],
+          {'parity': 2, 'livingChildren': 2});
+      expect(withHistory(ancVisits: 0)['pregnancyHistory'], isNotNull);
+      // Had ANC (values pre-filled from her pregnancy record): hidden.
+      expect(withHistory(ancVisits: 1).containsKey('pregnancyHistory'),
+          isFalse);
+      expect(withHistory(visitNo: 2).containsKey('pregnancyHistory'),
+          isFalse);
+    });
+
     test('lab answers go out as Spice PNC codes', () {
       final m = maternal({
         'urinaryAlbumin': 'Absent',
