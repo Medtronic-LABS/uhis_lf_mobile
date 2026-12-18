@@ -3,10 +3,15 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uhis_next/core/db/local_assessment_dao.dart';
+import 'package:uhis_next/core/models/programme.dart';
 import 'package:uhis_next/features/visit/forms/canonical_visit_data.dart';
 import 'package:uhis_next/features/visit/forms/childhood_visit.dart';
 import 'package:uhis_next/features/visit/forms/form_config.dart';
+import 'package:uhis_next/features/visit/forms/rmnch_referral_facility.dart';
 import 'package:uhis_next/features/visit/forms/unified_payload_mapper.dart';
+import 'package:uhis_next/features/visit/forms/visit_summary_details.dart';
+
+import '../../../helpers/fake_form_deps.dart';
 
 void main() {
   group('ChildhoodVisit', () {
@@ -121,7 +126,7 @@ void main() {
         assessmentDetails: jsonEncode(details),
       ).toApiRequest(provenance: null);
 
-      expect(request['assessmentType'], 'ChildHood_Visit');
+      expect(request['assessmentType'], 'CHILDHOOD_VISIT');
       expect(request['assessmentDetails']['pncChild']['visitNo'], 3);
       expect(request['encounter']['visitNumber'], 3);
     });
@@ -158,6 +163,151 @@ void main() {
       expect(
         config.fields['childIllnessType']!.label,
         'If any complication, specify',
+      );
+    });
+  });
+
+  group('Spice childhood referral and summary (LEAP-294)', () {
+    test('referred: "Childhood Visit Signs - Childhood Visit  N"', () {
+      // Spice ReferralResultGenerator + updateVisitCount: two spaces.
+      expect(
+        ChildhoodVisit.referredReasons(referred: true, visitNo: 3),
+        ['Childhood Visit Signs - Childhood Visit  3'],
+      );
+    });
+
+    test('not referred: visit label alone, still sent', () {
+      expect(
+        ChildhoodVisit.referredReasons(referred: false, visitNo: 1),
+        ['Childhood Visit  1'],
+      );
+      expect(
+        ChildhoodVisit.referredReasons(referred: false),
+        ['Childhood Visit'],
+      );
+    });
+
+    test('summary: referred → default facility id, else none', () {
+      // Spice calculateOtherDetails at save; the child summary screen adds
+      // nothing (picker and date hidden).
+      expect(
+        ChildhoodVisit.summary(
+          referred: true,
+          defaultSiteId: '981',
+          nextVisitDate: '2027-03-01T00:00:00+00:00',
+        ),
+        {
+          'nextVisitDate': '2027-03-01T00:00:00+00:00',
+          'referralFacilityType': '981',
+        },
+      );
+      expect(
+        ChildhoodVisit.summary(referred: true),
+        {'referralFacilityType': '-1'},
+      );
+      expect(
+        ChildhoodVisit.summary(
+          referred: false,
+          defaultSiteId: '981',
+          nextVisitDate: '2027-03-01T00:00:00+00:00',
+        ),
+        {'nextVisitDate': '2027-03-01T00:00:00+00:00'},
+      );
+      expect(ChildhoodVisit.summary(referred: false), isNull);
+      // An empty default site id is missing, as null.
+      expect(
+        ChildhoodVisit.summary(referred: true, defaultSiteId: ''),
+        {'referralFacilityType': '-1'},
+      );
+      // PR #818 review: blank is missing too, and a real id goes out trimmed.
+      expect(
+        ChildhoodVisit.summary(referred: true, defaultSiteId: '  '),
+        {'referralFacilityType': '-1'},
+      );
+      expect(
+        ChildhoodVisit.summary(referred: true, defaultSiteId: ' 981 '),
+        {'referralFacilityType': '981'},
+      );
+    });
+
+    test('childReferral "yes" with stray spaces or case still refers', () {
+      for (final v in ['yes ', ' Yes', 'YES']) {
+        final r = buildTestNotifier(
+          draftDao: FakeAssessmentDraftDao(),
+          activeFormTypes: const ['pncChild'],
+        )
+          ..updateField('childReferral', v)
+          ..updateField('childVisitNumber', 2);
+        final ref = r.computeReferralForTesting();
+        expect(ref.referredBy, contains('CHILDHOOD_VISIT'), reason: v);
+        expect(
+          ref.reasons,
+          ['Childhood Visit Signs - Childhood Visit  2'],
+          reason: v,
+        );
+      }
+    });
+
+    test('unreferred child label stays off the visit-level reasons', () {
+      // PNC mother referred (high BP), child not referred, on one visit.
+      final n = buildTestNotifier(
+        draftDao: FakeAssessmentDraftDao(),
+        activeFormTypes: const ['pncMother', 'pncChild'],
+      )
+        ..updateField('systolic', 170)
+        ..updateField('diastolic', 115)
+        ..updateField('childReferral', 'no')
+        ..updateField('childVisitNumber', 2);
+      final r = n.computeReferralForTesting();
+      expect(r.referred, isTrue, reason: '${r.reasons}');
+      expect(r.referredBy, isNot(contains('CHILDHOOD_VISIT')));
+      // Not a referral reason for the visit (Step 3 card, local referral)…
+      expect(r.reasons.any((x) => x.startsWith('Childhood Visit')), isFalse);
+      // …but still the child row's own referredReasons, as Spice stamps it.
+      expect(r.reasonsByType['CHILDHOOD_VISIT'], ['Childhood Visit  2']);
+    });
+
+    test('a child-only visit shows no Step 3 facility picker', () {
+      // Spice hides the PHU picker on the child summary; Leapwell's RMNCH
+      // picker is ANC / PNC only and the NCD one NCD only.
+      expect(
+        RmnchReferralFacility.showOnStep3(
+          programme: Programme.imci,
+          isReferred: true,
+          visitProgrammes: const {Programme.imci},
+        ),
+        isFalse,
+      );
+    });
+
+    // After #814 merged: its PNC mother facility rule and the child's
+    // no-facility rule share patchFor.
+    test('PNC mother + child: only the PNC row gets the facility', () {
+      Map<String, dynamic> patch(String type) => VisitSummaryDetails.patchFor(
+            assessmentType: type,
+            isReferred: true,
+            referralFacilityType: 'uhfwc',
+            referredSiteId: '55',
+          );
+      expect(patch('PNC_MOTHER'), {'referralFacilityType': 'uhfwc'});
+      expect(patch('CHILDHOOD_VISIT'), isEmpty);
+    });
+
+    test('Step 3 adds no facility to a child row', () {
+      final patch = VisitSummaryDetails.patchFor(
+        assessmentType: 'CHILDHOOD_VISIT',
+        isReferred: true,
+        referralFacilityType: 'uhfwc',
+        referredSiteId: '55',
+      );
+      expect(patch.containsKey('referralFacilityType'), isFalse);
+      expect(patch.containsKey('referredSiteId'), isFalse);
+      expect(
+        VisitSummaryDetails.patchFor(
+          assessmentType: 'CHILDHOOD_VISIT',
+          isReferred: false,
+        ),
+        isEmpty,
       );
     });
   });

@@ -54,12 +54,15 @@ Map<String, String> _knownReferralReasonPhrases() => {
       'High risk mother': VisitFlowStrings.reasonHighRiskMother,
       'Gaps in PNC': VisitFlowStrings.reasonGapsInPnc,
       'Child illness referral': VisitFlowStrings.reasonChildIllnessReferral,
+      'Childhood Visit Signs': VisitFlowStrings.reasonChildhoodVisitSigns,
       'High BP': VisitFlowStrings.reasonHighBloodPressure,
       'High BG': VisitFlowStrings.reasonHighBloodGlucose,
       'Symptoms': VisitFlowStrings.reasonReportedSymptoms,
     };
 
-String? _displayVisitLabelFromRaw(String raw) {
+/// `ANC Visit 2`, `PNC Visit 1`, `Childhood Visit  3` → the localised visit
+/// label; null for anything else. Shared by the timeline and Step 3.
+String? displayVisitLabelFromRaw(String raw) {
   final trimmed = raw.trim();
   final anc =
       RegExp(r'^ANC Visit(?:\s+(.+))?$', caseSensitive: false).firstMatch(trimmed);
@@ -67,6 +70,12 @@ String? _displayVisitLabelFromRaw(String raw) {
   final pnc =
       RegExp(r'^PNC Visit(?:\s+(.+))?$', caseSensitive: false).firstMatch(trimmed);
   if (pnc != null) return VisitFlowStrings.pncVisitLabel(pnc.group(1));
+  // Number only: "Childhood Visit Signs" is a reason, not a visit label.
+  final child = RegExp(r'^Childhood Visit(?:\s+(\d+))?$', caseSensitive: false)
+      .firstMatch(trimmed);
+  if (child != null) {
+    return VisitFlowStrings.childhoodVisitLabel(child.group(1));
+  }
   return null;
 }
 
@@ -101,7 +110,7 @@ String localizeReferralReasonPhrase(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return '';
 
-  final visitOnly = _displayVisitLabelFromRaw(trimmed);
+  final visitOnly = displayVisitLabelFromRaw(trimmed);
   if (visitOnly != null) return visitOnly;
 
   final exact = _exactReferralReasonPhrase(trimmed);
@@ -111,7 +120,7 @@ String localizeReferralReasonPhrase(String raw) {
     final prefix = '${entry.key} - ';
     if (trimmed.startsWith(prefix)) {
       final suffix = trimmed.substring(prefix.length);
-      final visit = _displayVisitLabelFromRaw(suffix);
+      final visit = displayVisitLabelFromRaw(suffix);
       if (visit != null) return '${entry.value} - $visit';
       return '${entry.value} - $suffix';
     }
