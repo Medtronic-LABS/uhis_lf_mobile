@@ -101,21 +101,32 @@ abstract final class CvdRiskCalculator {
 
   /// Spice `calculateRiskFactor`: null when the chart is empty, or age,
   /// BMI or average systolic is missing, or no band matches.
+  ///
+  /// Also null when sex or smoking status is unknown, BMI or systolic is
+  /// not positive, or the date of birth is after [now]. Spice's ncd.json
+  /// makes smoking mandatory and needs weight >= 10 kg and height >= 50 cm,
+  /// so it never scores such inputs; Leapwell's layouts can leave them
+  /// unset, and a score on a guessed input would look valid.
   static CvdRiskResult? calculate({
     required List<CvdRiskModel> table,
     required DateTime? dateOfBirth,
     required String? gender,
     required double? bmi,
     required int? avgSystolic,
-    required bool isSmoker,
+    required bool? isSmoker,
     DateTime? now,
   }) {
-    if (table.isEmpty || dateOfBirth == null) return null;
+    if (table.isEmpty || dateOfBirth == null || isSmoker == null) {
+      return null;
+    }
     if (bmi == null || avgSystolic == null) return null;
+    if (bmi <= 0 || avgSystolic <= 0) return null;
+    final today = now ?? DateTime.now();
+    if (dateOfBirth.isAfter(today)) return null;
     // Unknown sex: no score rather than the male rows by default.
     final sex = chartSex(gender);
     if (sex == null) return null;
-    final age = completedYears(dateOfBirth, now ?? DateTime.now());
+    final age = completedYears(dateOfBirth, today);
     final model = _matchingModel(table, age, sex, isSmoker);
     if (model == null) return null;
     for (final f in model.riskFactors) {

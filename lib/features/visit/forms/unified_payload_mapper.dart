@@ -790,7 +790,8 @@ abstract final class UnifiedPayloadMapper {
             gender: memberGender,
             bmi: bmi ?? spiceBmi(height, weight),
             avgSystolic: bpLog['avgSystolic'] as int?,
-            isSmoker: bpLog['isRegularSmoker'] == true,
+            // Unanswered smoking gives no score, not a non-smoker one.
+            isSmoker: bpLog['isRegularSmoker'] as bool?,
           );
 
     // Empty card groups always present on Spice BD ncd.json layouts.
@@ -821,7 +822,8 @@ abstract final class UnifiedPayloadMapper {
 
   /// Spice `CommonUtils.getBMIForNcd`: weight / height(m)², 2 decimals.
   static double? spiceBmi(double? heightCm, double? weightKg) {
-    if (heightCm == null || weightKg == null || heightCm <= 0) return null;
+    if (heightCm == null || weightKg == null) return null;
+    if (heightCm <= 0 || weightKg <= 0) return null;
     final m = heightCm / 100;
     final bmi = weightKg / (m * m);
     if (bmi.isNaN || bmi.isInfinite) return null;

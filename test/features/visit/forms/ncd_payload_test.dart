@@ -122,6 +122,46 @@ void main() {
       );
     });
 
+    // PR #816 review: inputs Spice's mandatory, range-checked form never
+    // lets through give no score rather than a valid-looking one.
+    test('unknown smoking status: no score', () {
+      expect(
+        CvdRiskCalculator.calculate(
+          table: table,
+          dateOfBirth: born(52),
+          gender: 'male',
+          bmi: 27.4,
+          avgSystolic: 145,
+          isSmoker: null,
+          now: now,
+        ),
+        isNull,
+      );
+    });
+
+    test('BMI or systolic of zero or less: no score', () {
+      expect(score(age: 52, bmi: 0, sbp: 145), isNull);
+      expect(score(age: 52, bmi: -3, sbp: 145), isNull);
+      expect(score(age: 52, bmi: 27.4, sbp: 0), isNull);
+      expect(score(age: 52, bmi: 27.4, sbp: -1), isNull);
+    });
+
+    test('a date of birth after today: no score', () {
+      CvdRiskResult? withDob(DateTime dob) => CvdRiskCalculator.calculate(
+            table: table,
+            dateOfBirth: dob,
+            gender: 'male',
+            bmi: 27.4,
+            avgSystolic: 145,
+            isSmoker: false,
+            now: now,
+          );
+      expect(withDob(now.add(const Duration(days: 1))), isNull);
+      expect(withDob(DateTime(2030, 1, 1)), isNull);
+      // Born today is age 0: Spice's nearest band, still scored.
+      expect(withDob(now), isNotNull);
+    });
+
     test('age is completed years', () {
       final dob = DateTime(1980, 12, 17);
       expect(CvdRiskCalculator.completedYears(dob, DateTime(2026, 12, 16)),
@@ -189,6 +229,37 @@ void main() {
       expect(UnifiedPayloadMapper.spiceBmi(165, 75), 27.55);
       expect(UnifiedPayloadMapper.spiceBmi(156, 89), 36.57);
       expect(UnifiedPayloadMapper.spiceBmi(0, 60), isNull);
+    });
+
+    // PR #816 review.
+    test('smoking absent or not a yes/no answer: no CVD fields', () {
+      final dob = DateTime(1974, 3, 1);
+      final absent = Map<String, dynamic>.of(visit)
+        ..remove('isRegularSmoker');
+      expect(ncd(absent, dob: dob).containsKey('cvdRiskScore'), isFalse);
+      expect(
+        ncd({...visit, 'isRegularSmoker': null}, dob: dob)
+            .containsKey('cvdRiskScore'),
+        isFalse,
+      );
+      expect(
+        ncd({...visit, 'isRegularSmoker': 'maybe'}, dob: dob)
+            .containsKey('cvdRiskScore'),
+        isFalse,
+      );
+      // A smoker answer still scores.
+      expect(
+        ncd({...visit, 'isRegularSmoker': true}, dob: dob)['cvdRiskScore'],
+        isNotNull,
+      );
+    });
+
+    test('weight 0 gives no BMI and no CVD fields', () {
+      expect(UnifiedPayloadMapper.spiceBmi(165, 0), isNull);
+      expect(UnifiedPayloadMapper.spiceBmi(165, -5), isNull);
+      final d = ncd({...visit, 'weight': 0}, dob: DateTime(1974, 3, 1));
+      expect(d.containsKey('cvdRiskScore'), isFalse);
+      expect((d['biometric'] as Map?)?['bmi'], isNull);
     });
   });
 
