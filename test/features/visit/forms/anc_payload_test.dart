@@ -858,4 +858,62 @@ void main() {
       }
     });
   });
+
+  group('ANC wire formats, as UHIS sends them', () {
+    Map<String, dynamic> anc(
+      Map<String, dynamic> values, {
+      required double ga,
+      int visit = 2,
+    }) =>
+        UnifiedPayloadMapper.decompose(
+          CanonicalVisitData({'ancVisitNumber': visit, ...values}),
+          {'anc'},
+          gestationalAgeWeeks: ga,
+        ).single.details;
+    Map<String, dynamic>? section(Map<String, dynamic> p, String k) =>
+        (p[k] as Map?)?.cast<String, dynamic>();
+
+    test('tablet counts go out as text, as Spice phone fields do', () {
+      final p = anc({'ifaTotalConsumed': 30, 'calciumProvided': 30.0},
+          ga: 20);
+      final v = section(p, 'vaccinationAndSupplements');
+      expect(v?['ifaTotalConsumed'], '30');
+      expect(v?['calciumProvided'], '30');
+    });
+
+    test('ancVisitDate is the date at midnight UTC, no time', () {
+      final date = anc(const {}, ga: 20)['ancVisitDate'] as String?;
+      expect(date, matches(RegExp(r'^\d{4}-\d{2}-\d{2}T00:00:00\+00:00$')));
+    });
+
+    test('pulse is a decimal, as Spice inputType 8192', () {
+      final p = anc({'pulse': 80}, ga: 20);
+      final exam = section(p, 'medicalHistoryPhysicalExamination');
+      expect(exam?['pulse'], isA<double>());
+      expect(exam?['pulse'], 80.0);
+    });
+
+    test('fundalHeightUnit is sent even before fundal height is asked', () {
+      for (final ga in [10.0, 30.0]) {
+        final exam =
+            section(anc(const {}, ga: ga), 'medicalHistoryPhysicalExamination');
+        expect(exam?['fundalHeightUnit'], 'cm', reason: '$ga weeks');
+      }
+    });
+
+    test('danger signs: only the group shown at this age, none empty', () {
+      final p = anc({
+        'dangerSignsExperienced12': <String>[],
+        'dangerSignsExperienced13To27': ['vaginalBleeding'],
+      }, ga: 20);
+      final signs = p.values
+          .whereType<Map>()
+          .where((m) => m.keys.any((k) => '$k'.startsWith('dangerSigns')))
+          .expand((m) => m.keys)
+          .map((k) => '$k')
+          .where((k) => k.startsWith('dangerSignsExperienced'))
+          .toSet();
+      expect(signs, {'dangerSignsExperienced13To27'});
+    });
+  });
 }

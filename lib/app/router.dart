@@ -46,6 +46,7 @@ import '../features/consent/consent_screen.dart';
 import '../core/db/household_dao.dart';
 import '../core/db/member_dao.dart';
 import '../core/db/patient_dao.dart';
+import '../core/sync/offline_sync_service.dart';
 import 'bottom_nav.dart';
 
 /// Navigation keys for each tab's navigator.
@@ -336,13 +337,18 @@ GoRouter buildRouter(AuthState auth) {
         navigatorKey: GlobalKey<NavigatorState>(debugLabel: 'enrollment'),
         observers: [AnalyticsRouteObserver()],
         builder: (context, state, child) => ChangeNotifierProvider(
-          create: (ctx) => EnrollmentController(
-            auth: ctx.read<AuthRepository>(),
-            apiClient: ctx.read<ApiClient>(),
-            householdDao: ctx.read<HouseholdDao>(),
-            memberDao: ctx.read<MemberDao>(),
-            patientDao: ctx.read<PatientDao>(),
-          ),
+          create: (ctx) {
+            final sync = ctx.read<OfflineSyncService>();
+            return EnrollmentController(
+              auth: ctx.read<AuthRepository>(),
+              apiClient: ctx.read<ApiClient>(),
+              householdDao: ctx.read<HouseholdDao>(),
+              memberDao: ctx.read<MemberDao>(),
+              patientDao: ctx.read<PatientDao>(),
+              onPushed: () =>
+                  sync.warmSync(trigger: AnalyticsValue.auto),
+            );
+          },
           child: child,
         ),
         routes: [

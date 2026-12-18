@@ -27,13 +27,22 @@ enum AssessmentSyncStatus {
 /// Split of the unsynced queue into assessments that can be pushed now and
 /// those whose member or household is not registered server-side yet.
 class PushableAssessments {
-  const PushableAssessments({required this.ready, required this.blocked});
+  const PushableAssessments({
+    required this.ready,
+    required this.blocked,
+    this.nested = const {},
+  });
 
   /// Encounter identity resolved — safe to send.
   final List<LocalAssessmentEntity> ready;
 
   /// Held back until the member / household syncs; left untouched in the queue.
   final List<LocalAssessmentEntity> blocked;
+
+  /// Assessments to send inside their member's push, keyed by member local
+  /// id (Spice formatMemberForPnc). The server fills their encounter's
+  /// patientId, memberId and householdId from the member it just saved.
+  final Map<String, List<LocalAssessmentEntity>> nested;
 }
 
 /// Local assessment entity for offline-first storage.
@@ -836,8 +845,14 @@ class LocalAssessmentDao {
   /// has not been registered server-side yet. Doing the same here keeps the
   /// wire payload correct no matter which screen started the visit, and stops
   /// us burning retries on an assessment the FHIR mapper cannot resolve.
+  ///
+  /// An assessment whose member is in [nestUnderMembers] (members going out
+  /// in the same push) is returned in [PushableAssessments.nested] instead,
+  /// even before the member has a server id, as Spice's
+  /// getUnSyncedAssessmentByPatientId does.
   Future<PushableAssessments> getUnsyncedForPush({
     bool includeFailed = false,
+    Set<String> nestUnderMembers = const {},
   }) async {
     final statuses = <String>[
       AssessmentSyncStatus.pending.name,
@@ -847,6 +862,7 @@ class LocalAssessmentDao {
     final placeholders = List.filled(statuses.length, '?').join(',');
     final rows = await _db.db.rawQuery(
       'SELECT a.*, '
+      'm.id AS j_member_local, '
       'm.fhir_id AS j_member_fhir, m.patient_id AS j_patient_id, '
       '${_linkedSsSql('COALESCE(h.sub_village_id, h2.sub_village_id, '
           'm.sub_village_id)')} AS j_linked_ss, '
@@ -904,12 +920,17 @@ class LocalAssessmentDao {
 
     final ready = <LocalAssessmentEntity>[];
     final blocked = <LocalAssessmentEntity>[];
+    final nested = <String, List<LocalAssessmentEntity>>{};
     for (final row in rowByAssessmentId.values) {
       final entity = LocalAssessmentEntity.fromDb(row);
       final fallback = rescueByAssessmentId[entity.id];
 
       String? pick(String joined, String rescued) =>
           _nonEmpty(row[joined]) ?? _nonEmpty(fallback?[rescued]);
+
+      final memberLocal = pick('j_member_local', 'id');
+      final nestUnder =
+          nestUnderMembers.contains(memberLocal) ? memberLocal : null;
 
       final memberFhir = pick('j_member_fhir', 'fhir_id');
       // Household row reached through the member link (hh in Android's join).
@@ -931,7 +952,8 @@ class LocalAssessmentDao {
       // and until its household does too when a household row is present. A
       // member with no resolvable household row is pushed, not held forever.
       final hasHousehold = householdRow != null || householdFromStored;
-      if (memberFhir == null || (hasHousehold && householdFhir == null)) {
+      if (nestUnder == null &&
+          (memberFhir == null || (hasHousehold && householdFhir == null))) {
         ConsoleLog.warn(
           '[AssessmentPush] blocked id=${entity.id} type=${entity.assessmentType} '
           'localMemberId=${entity.householdMemberLocalId} '
@@ -957,19 +979,26 @@ class LocalAssessmentDao {
         orElse: () => '0',
       );
 
-      ready.add(
-        entity.copyWith(
-          memberId: memberFhir,
-          householdId: householdFhir,
-          // Spice AssessmentDAO.getOtherUnSyncedAssessments:
-          // always `hhm.patient_id as patientId` at push time.
-          patientId: pick('j_patient_id', 'patient_id'),
-          villageId: village,
-          shasthyaShebikaId: pick('j_linked_ss', 'linked_ss'),
-        ),
+      final resolved = entity.copyWith(
+        memberId: memberFhir,
+        householdId: householdFhir,
+        // Spice AssessmentDAO.getOtherUnSyncedAssessments:
+        // always `hhm.patient_id as patientId` at push time.
+        patientId: pick('j_patient_id', 'patient_id'),
+        villageId: village,
+        shasthyaShebikaId: pick('j_linked_ss', 'linked_ss'),
       );
+      if (nestUnder != null) {
+        (nested[nestUnder] ??= []).add(resolved);
+      } else {
+        ready.add(resolved);
+      }
     }
-    return PushableAssessments(ready: ready, blocked: blocked);
+    return PushableAssessments(
+      ready: ready,
+      blocked: blocked,
+      nested: nested,
+    );
   }
 
   /// SQL for the Shasthya Shebika linked to [subVillageSql], as Spice

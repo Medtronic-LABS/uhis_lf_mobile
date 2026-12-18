@@ -295,8 +295,13 @@ class OfflinePushService extends ChangeNotifier {
         );
       }
 
-      final assessmentQueue =
-          await _assessments.getUnsyncedForPush(includeFailed: includeFailed);
+      // Spice formatMemberForPnc: a member's unsynced assessments go inside
+      // that member, so the server stamps them with the patientId it
+      // generates when it saves the member.
+      final assessmentQueue = await _assessments.getUnsyncedForPush(
+        includeFailed: includeFailed,
+        nestUnderMembers: {...nestedMemberIds, ...standaloneMemberIds},
+      );
       if (assessmentQueue.blocked.isNotEmpty) {
         debugPrint(
           '[OfflinePush] holding ${assessmentQueue.blocked.length} '
@@ -304,18 +309,34 @@ class OfflinePushService extends ChangeNotifier {
         );
       }
       final pendingAssessments = assessmentQueue.ready;
-      final assessmentIds = pendingAssessments.map((e) => e.id).toList();
       // Session provenance is shared for households/members/follow-ups.
       // toApiRequest restamps each assessment's modifiedDate from createdAt
       // (Android convertEntityToRequest).
-      final assessmentPayloads = pendingAssessments
-          .map(
-            (e) => e.toApiRequest(
-              provenance: provenance,
-              peerSupervisorId: _hierarchy?.skProfile?.supervisorId,
-            ),
-          )
-          .toList();
+      Map<String, dynamic> toWire(LocalAssessmentEntity e) => e.toApiRequest(
+            provenance: provenance,
+            peerSupervisorId: _hierarchy?.skProfile?.supervisorId,
+          );
+      final assessmentPayloads = pendingAssessments.map(toWire).toList();
+      final nestedIds = nestAssessments(
+        [
+          for (final hh in householdPayloads)
+            ...(hh['householdMembers'] as List? ?? const [])
+                .whereType<Map<String, dynamic>>(),
+          ...standalonePayloads,
+        ],
+        assessmentQueue.nested,
+        toWire,
+      );
+      // Only ids actually placed in a member go InProgress: one left out
+      // stays pending for the next push instead of waiting on no reply.
+      final assessmentIds = [
+        ...pendingAssessments.map((e) => e.id),
+        ...nestedIds,
+      ];
+      if (nestedIds.isNotEmpty) {
+        debugPrint('[OfflinePush] nested ${nestedIds.length} assessment(s) '
+            'under their members');
+      }
 
       var followUpPayloads = <Map<String, dynamic>>[];
       var pushedFollowUpIds = <String>[];
@@ -710,6 +731,24 @@ class OfflinePushService extends ChangeNotifier {
       assessmentFhirId: assessmentFhirId,
       followUpFailed: followUpFailed,
     );
+  }
+
+  /// Puts each member's assessments in its `assessments` list, matched on the
+  /// member's `referenceId` (its local id). Returns the ids it nested.
+  @visibleForTesting
+  static List<String> nestAssessments(
+    List<Map<String, dynamic>> memberPayloads,
+    Map<String, List<LocalAssessmentEntity>> byMember,
+    Map<String, dynamic> Function(LocalAssessmentEntity) toWire,
+  ) {
+    final ids = <String>[];
+    for (final member in memberPayloads) {
+      final list = byMember[member['referenceId']?.toString()];
+      if (list == null || list.isEmpty) continue;
+      member['assessments'] = list.map(toWire).toList();
+      ids.addAll(list.map((e) => e.id));
+    }
+    return ids;
   }
 
   Future<void> _markNetworkOrFailed({
