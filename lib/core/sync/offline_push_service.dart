@@ -507,20 +507,24 @@ class OfflinePushService extends ChangeNotifier {
         );
       }
 
-      // inProgress → leave every row InProgress (no duplicate re-POST).
-      if (pendingAssessments.isNotEmpty && poll != _PushPollResult.inProgress) {
-        final succeeded = <String>[];
-        final failed = <String>[];
-        for (final entity in pendingAssessments) {
-          final reference = entity.referenceId;
-          final reported =
-              reference == null ? null : outcome.assessmentStatus[reference];
-          // Anything the server did not name inherits the batch verdict.
-          final ok = reported == null
-              ? poll == _PushPollResult.success
-              : reported == 'Success';
-          (ok ? succeeded : failed).add(entity.id);
+      // Every assessment this push sent: top-level and nested in a member.
+      final polled = polledAssessments(
+        ready: pendingAssessments,
+        nested: assessmentQueue.nested,
+        nestedIds: nestedIds,
+      );
 
+      // inProgress → leave every row InProgress (no duplicate re-POST).
+      if (polled.isNotEmpty && poll != _PushPollResult.inProgress) {
+        final verdict = assessmentVerdicts(
+          polled,
+          statusByReference: outcome.assessmentStatus,
+          batchSucceeded: poll == _PushPollResult.success,
+        );
+        final succeeded = verdict.succeeded;
+        final failed = verdict.failed;
+        for (final entity in polled) {
+          final reference = entity.referenceId;
           final fhirId =
               reference == null ? null : outcome.assessmentFhirId[reference];
           if (fhirId != null) {
@@ -731,6 +735,42 @@ class OfflinePushService extends ChangeNotifier {
       assessmentFhirId: assessmentFhirId,
       followUpFailed: followUpFailed,
     );
+  }
+
+  /// The assessments one push sent: the top-level [ready] ones plus those
+  /// nested in a member payload ([nestedIds], from [nestAssessments]).
+  @visibleForTesting
+  static List<LocalAssessmentEntity> polledAssessments({
+    required List<LocalAssessmentEntity> ready,
+    required Map<String, List<LocalAssessmentEntity>> nested,
+    required List<String> nestedIds,
+  }) {
+    final placed = nestedIds.toSet();
+    return [
+      ...ready,
+      for (final list in nested.values)
+        ...list.where((e) => placed.contains(e.id)),
+    ];
+  }
+
+  /// Splits [polled] by the status the server reported for each (keyed by
+  /// referenceId). One the server did not name takes the batch verdict.
+  @visibleForTesting
+  static ({List<String> succeeded, List<String> failed}) assessmentVerdicts(
+    List<LocalAssessmentEntity> polled, {
+    required Map<int, String> statusByReference,
+    required bool batchSucceeded,
+  }) {
+    final succeeded = <String>[];
+    final failed = <String>[];
+    for (final entity in polled) {
+      final reference = entity.referenceId;
+      final reported =
+          reference == null ? null : statusByReference[reference];
+      final ok = reported == null ? batchSucceeded : reported == 'Success';
+      (ok ? succeeded : failed).add(entity.id);
+    }
+    return (succeeded: succeeded, failed: failed);
   }
 
   /// Puts each member's assessments in its `assessments` list, matched on the
