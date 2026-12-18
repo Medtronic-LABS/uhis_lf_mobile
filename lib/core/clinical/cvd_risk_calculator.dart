@@ -112,8 +112,11 @@ abstract final class CvdRiskCalculator {
   }) {
     if (table.isEmpty || dateOfBirth == null) return null;
     if (bmi == null || avgSystolic == null) return null;
+    // Unknown sex: no score rather than the male rows by default.
+    final sex = chartSex(gender);
+    if (sex == null) return null;
     final age = completedYears(dateOfBirth, now ?? DateTime.now());
-    final model = _matchingModel(table, age, gender, isSmoker);
+    final model = _matchingModel(table, age, sex, isSmoker);
     if (model == null) return null;
     for (final f in model.riskFactors) {
       if (_inBand(f.bmi, bmi) && _inBand(f.sbp, avgSystolic.toDouble())) {
@@ -133,15 +136,24 @@ abstract final class CvdRiskCalculator {
     return years;
   }
 
-  /// Spice `findMatchingModel`: same smoker status and sex (anything but
-  /// female counts as male), the band holding [age], else the nearest band.
+  /// The chart's sex for a stored [gender]: `female` for `Female` or the
+  /// short `F` (as the rest of the app reads it), otherwise `male` (Spice
+  /// `normalizeGender`: anything but female). Null when no gender is
+  /// known, so no score is given rather than a guessed one.
+  static String? chartSex(String? gender) {
+    final g = gender?.trim().toLowerCase();
+    if (g == null || g.isEmpty) return null;
+    return g == 'female' || g == 'f' ? 'female' : 'male';
+  }
+
+  /// Spice `findMatchingModel`: same smoker status and [sex], the band
+  /// holding [age], else the nearest band.
   static CvdRiskModel? _matchingModel(
     List<CvdRiskModel> table,
     int age,
-    String? gender,
+    String sex,
     bool isSmoker,
   ) {
-    final sex = gender?.toLowerCase() == 'female' ? 'female' : 'male';
     final candidates = [
       for (final m in table)
         if (m.isSmoker == isSmoker && m.gender.toLowerCase() == sex) m,

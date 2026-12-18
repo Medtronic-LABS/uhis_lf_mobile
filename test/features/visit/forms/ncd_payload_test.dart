@@ -67,6 +67,36 @@ void main() {
       expect(score(age: 52, gender: 'other', bmi: 27.4, sbp: 145)!.score, 7);
     });
 
+    test('a woman stored as F or f uses the female rows', () {
+      final female =
+          score(age: 42, gender: 'Female', bmi: 19, sbp: 110, smoker: true);
+      for (final g in ['F', 'f', ' female ']) {
+        expect(
+          score(age: 42, gender: g, bmi: 19, sbp: 110, smoker: true)!.score,
+          female!.score,
+          reason: g,
+        );
+      }
+    });
+
+    test('unknown gender: no score rather than the male rows', () {
+      expect(CvdRiskCalculator.chartSex(null), isNull);
+      expect(CvdRiskCalculator.chartSex(''), isNull);
+      expect(score(age: 52, gender: '', bmi: 27.4, sbp: 145), isNull);
+      expect(
+        CvdRiskCalculator.calculate(
+          table: table,
+          dateOfBirth: born(52),
+          gender: null,
+          bmi: 27.4,
+          avgSystolic: 145,
+          isSmoker: false,
+          now: now,
+        ),
+        isNull,
+      );
+    });
+
     test('no score without age, BMI or systolic', () {
       expect(
         CvdRiskCalculator.calculate(
@@ -269,6 +299,36 @@ void main() {
           );
       expect(resolve(), in5);
       expect(resolve(sk: DateTime(2027, 1, 2)), DateTime(2027, 1, 2));
+    });
+
+    test('+5 is always a candidate: a later ANC row does not push it', () {
+      final today = DateTime.now();
+      DateTime? resolve(DateTime first) =>
+          VisitSummaryDetails.resolveStep3FollowUpDate(
+            programmes: const {},
+            isReferred: true,
+            firstTimelineDate: first,
+            assessmentTypes: const ['NCD', 'ANC'],
+            ncdReferred: true,
+          );
+      // NABA gave only an ANC row, about four weeks out.
+      expect(
+        resolve(DateTime(today.year, today.month, today.day + 28)),
+        in5,
+      );
+      // A sooner date from another programme is still kept.
+      final soon = DateTime(today.year, today.month, today.day + 2);
+      expect(resolve(soon), soon);
+    });
+
+    test('+5 adds calendar days', () {
+      // 2026-03-29 is a DST change in many zones: still midnight, +5 days.
+      expect(
+        VisitSummaryDetails.ncdReferredNextVisitDate(
+          DateTime(2026, 3, 27, 22, 30),
+        ),
+        DateTime(2026, 4, 1),
+      );
     });
 
     test('Spice date: today + 5 at midnight', () {

@@ -137,7 +137,8 @@ abstract final class VisitSummaryDetails {
   /// dated today + 5 days, with no date picker.
   static DateTime ncdReferredNextVisitDate([DateTime? now]) {
     final n = now ?? DateTime.now();
-    return DateTime(n.year, n.month, n.day).add(const Duration(days: 5));
+    // Calendar days, not 120 hours: correct across a daylight-saving change.
+    return DateTime(n.year, n.month, n.day + 5);
   }
 
   /// Assessment types whose Spice summary never dates the next visit, plus
@@ -249,12 +250,15 @@ abstract final class VisitSummaryDetails {
     )) {
       return null;
     }
-    // Referred NCD: its rows already show +5 (followUpItemsForSummary), and
-    // the caller passes the soonest row, so firstTimelineDate is +5 unless
-    // another programme on the visit asks for an earlier date. The visit
-    // sends one date for every row, so the earlier one is kept.
+    // Referred NCD: Spice's +5 is always a candidate. The visit sends one
+    // date for every row, so a sooner date from another programme is
+    // kept, but a later one (or an NCD row NABA left out) never pushes
+    // the referred NCD past +5.
     if (ncdReferred) {
-      return skSelected ?? firstTimelineDate ?? ncdReferredNextVisitDate();
+      if (skSelected != null) return skSelected;
+      final ncd = ncdReferredNextVisitDate();
+      final first = firstTimelineDate;
+      return first != null && first.isBefore(ncd) ? first : ncd;
     }
     return skSelected ?? firstTimelineDate ?? programmeDefault;
   }
