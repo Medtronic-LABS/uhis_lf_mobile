@@ -77,7 +77,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
     ReferralRepository? referralRepo,
     TelemetryService? telemetryService,
     ValueAuditDao? valueAuditDao,
-  }) : _encounterId = encounterId,
+    bool rejectImplausibleScannedLmp = AppConfig.ancScanRejectImplausibleLmp,
+  }) : _rejectImplausibleScannedLmp = rejectImplausibleScannedLmp,
+       _encounterId = encounterId,
        _patientId = patientId,
        _activeFormTypes = activeFormTypes,
        _draftDao = draftDao,
@@ -154,6 +156,27 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Why the last [applyScannedAncVisit] left the PW Profile LMP unfilled, or
   /// null when it was applied, not applicable or SK-entered.
   ScannedLmpSkip? get lastScanLmpSkip => _lastScanLmpSkip;
+
+  List<ScannedLmpWarning> _lastScanLmpWarnings = const [];
+
+  /// The checks the LMP filled in by the last [applyScannedAncVisit] failed;
+  /// empty when it passed them or was not filled in.
+  List<ScannedLmpWarning> get lastScanLmpWarnings => _lastScanLmpWarnings;
+
+  List<ScannedLmpWarning> _scannedLmpFieldWarnings = const [];
+
+  /// The checks failed by the scanned LMP now in the `lmp` field, shown under
+  /// the field until the SK changes the date. Unlike [lastScanLmpWarnings] it
+  /// outlives a later scan that leaves the field alone (LMP not read, or
+  /// rejected), since the date it warns about is still there.
+  List<ScannedLmpWarning> get scannedLmpFieldWarnings =>
+      _scannedLmpFieldWarnings;
+
+  /// Whether a scanned LMP that disagrees with the card's EDD is rejected
+  /// rather than filled in with a warning
+  /// ([AppConfig.ancScanRejectImplausibleLmp]). A too-recent or too-old LMP is
+  /// always rejected.
+  final bool _rejectImplausibleScannedLmp;
 
   /// Estimated delivery date (LMP + 280 days).
   DateTime? get eddDate => _eddDate;
@@ -1084,6 +1107,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
     // Android AssessmentPregnantWomenRegistrationFragment: LMP drives EDD,
     // gestational week labels, and clears obstetric fields when too early.
     if (fieldId == 'lmp') {
+      _scannedLmpFieldWarnings = const [];
       _applyPwProfileLmpChange(value);
     }
     // Android resets on-treatment when existing illness changes.
@@ -2300,17 +2324,25 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
   /// Applies the card header's LMP to the PW Profile's `lmp` field — only
   /// when PW Profile is part of this visit (a new woman registered with
-  /// PW + ANC together), the SK hasn't set it, and the date is plausible:
-  /// at least [FieldVisibilityRules.lmpThresholdDays] old (a real ANC card
-  /// cannot carry a more recent LMP, and [_applyPwProfileLmpChange] would
-  /// treat it as "too early" and clear the SK's pregnancy details), at most
-  /// [FieldVisibilityRules.lmpMinDaysBefore] old, and, when the card also
-  /// prints an EDD, consistent with it (see [_lmpAgreesWithEdd]). Goes
-  /// through [_applyPwProfileLmpChange] so EDD, gestational age and ANC
-  /// visibility update exactly as if the SK had picked the date. Returns
-  /// whether the field was applied.
+  /// PW + ANC together) and the SK hasn't set it. The date is then checked.
+  /// Outside the LMP field's own range it is always rejected:
+  /// - under [FieldVisibilityRules.lmpThresholdDays] old, or in the future
+  ///   ([ScannedLmpSkip.tooRecent]): [_applyPwProfileLmpChange] would treat
+  ///   it as "too early" and clear the SK's pregnancy details;
+  /// - older than [FieldVisibilityRules.lmpMinDaysBefore]
+  ///   ([ScannedLmpSkip.tooOld]): its EDD is already past, and once that is
+  ///   over `PregnancyCohortRules.overdueGraceDays` ago she drops out of ANC.
+  ///
+  /// An LMP that disagrees with the card's EDD (see [_lmpAgreesWithEdd]) only
+  /// leaves a wrong date the SK can correct: it is rejected while
+  /// [_rejectImplausibleScannedLmp] is on, and otherwise applied and reported
+  /// in [lastScanLmpWarnings] and [scannedLmpFieldWarnings]. Goes through
+  /// [_applyPwProfileLmpChange] so EDD, gestational age and ANC visibility
+  /// update exactly as if the SK had picked the date. Returns whether the
+  /// field was applied.
   bool _applyScannedLmp(DateTime? lmp, DateTime? edd) {
     _lastScanLmpSkip = null;
+    _lastScanLmpWarnings = const [];
     if (!_activeFormTypes.contains('pwProfile')) return false;
     if (lmp == null) {
       if (!_isSkOwned('lmp')) _lastScanLmpSkip = ScannedLmpSkip.notRead;
@@ -2324,16 +2356,26 @@ class UnifiedFormNotifier extends ChangeNotifier {
       return false;
     }
     final days = CalendarDay.daysBetween(lmp, DateTime.now());
-    if (days < FieldVisibilityRules.lmpThresholdDays ||
-        days > FieldVisibilityRules.lmpMinDaysBefore) {
-      debugPrint('[AncScan] SKIPPED [lmp] $lmp outside plausible window');
-      _lastScanLmpSkip = ScannedLmpSkip.outOfRange;
+    if (days < FieldVisibilityRules.lmpThresholdDays) {
+      _lastScanLmpSkip = ScannedLmpSkip.tooRecent;
+      debugPrint('[AncScan] SKIPPED [lmp] $lmp too recent or in the future');
+      return false;
+    }
+    if (days > FieldVisibilityRules.lmpMinDaysBefore) {
+      _lastScanLmpSkip = ScannedLmpSkip.tooOld;
+      debugPrint(
+        '[AncScan] SKIPPED [lmp] $lmp older than the LMP field allows',
+      );
       return false;
     }
     if (!_lmpAgreesWithEdd(lmp, edd)) {
-      debugPrint('[AncScan] SKIPPED [lmp] $lmp disagrees with card EDD');
-      _lastScanLmpSkip = ScannedLmpSkip.eddMismatch;
-      return false;
+      if (_rejectImplausibleScannedLmp) {
+        _lastScanLmpSkip = ScannedLmpSkip.eddMismatch;
+        debugPrint('[AncScan] SKIPPED [lmp] $lmp disagrees with card EDD');
+        return false;
+      }
+      _lastScanLmpWarnings = const [ScannedLmpWarning.eddMismatch];
+      debugPrint('[AncScan] WARNING [lmp] $lmp disagrees with card EDD');
     }
     final iso = DateTime(
       lmp.year,
@@ -2343,6 +2385,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
     _data = _data.setValue('lmp', iso);
     _fieldSources['lmp'] = FieldSource.scanPending;
     _applyPwProfileLmpChange(iso);
+    _scannedLmpFieldWarnings = _lastScanLmpWarnings;
     debugPrint('[AncScan] APPLIED [lmp] = $iso');
     return true;
   }

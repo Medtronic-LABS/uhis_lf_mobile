@@ -1906,11 +1906,19 @@ class _AncScanFab extends StatelessWidget {
     final filledMessage = result.flagged && result.flagReason != null
         ? '$applied field(s) filled from card · ${Step2AsrStrings.scanFilledBadge} — double-check against the card'
         : '$applied field(s) filled from card';
+    final lmpMessages = [
+      if (lmpSkip != null) AncLmpScanStrings.forSkip(lmpSkip),
+      ...notifier.lastScanLmpWarnings.map(AncLmpScanStrings.forWarning),
+    ];
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(lmpSkip == null
-            ? filledMessage
-            : '$filledMessage\n${AncLmpScanStrings.forSkip(lmpSkip)}'),
+        content: Text([filledMessage, ...lmpMessages].join('\n')),
+        // With an action the SnackBar stays until the SK taps it, so an LMP
+        // message can't vanish unread. A filled-in LMP's warning also stays
+        // under the field (UnifiedFormNotifier.scannedLmpFieldWarnings).
+        action: lmpMessages.isEmpty
+            ? null
+            : SnackBarAction(label: CommonStrings.ok, onPressed: () {}),
       ),
     );
   }
@@ -3365,11 +3373,21 @@ class _SectionCard extends StatelessWidget {
           statusBadge: vitalStatus != null
               ? _VitalBadge(label: vitalStatus.label, color: vitalStatus.color)
               : null,
-          inlineWarning: vitalStatus?.warning,
+          inlineWarning: vitalStatus?.warning ??
+              (ref.id == 'lmp' ? _scannedLmpWarning(context) : null),
           infoText: def.isInfoVisible ? def.displayInfoTitle : null,
           child: control,
         );
     }
+  }
+
+  /// Why the LMP filled in from an ANC card scan may be misread, kept under
+  /// the field until the SK changes the date; null when there is no warning.
+  static String? _scannedLmpWarning(BuildContext context) {
+    final warnings =
+        context.watch<UnifiedFormNotifier>().scannedLmpFieldWarnings;
+    if (warnings.isEmpty) return null;
+    return warnings.map(AncLmpScanStrings.forWarning).join('\n');
   }
 
   /// Returns a range validator for known clinical numeric fields.

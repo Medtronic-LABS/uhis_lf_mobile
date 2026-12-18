@@ -147,6 +147,7 @@ UnifiedFormNotifier buildTestNotifier({
   TelemetryService? telemetryService,
   PregnancySnapshotDao? pregnancySnapshotDao,
   PregnancyEpisodeDao? pregnancyEpisodeDao,
+  bool rejectImplausibleScannedLmp = false,
 }) =>
     UnifiedFormNotifier(
       encounterId: 'enc-test',
@@ -158,6 +159,7 @@ UnifiedFormNotifier buildTestNotifier({
       pregnancySnapshotDao: pregnancySnapshotDao ?? _FakePregnancySnapshotDao(),
       pregnancyEpisodeDao: pregnancyEpisodeDao ?? _FakePregnancyEpisodeDao(),
       telemetryService: telemetryService,
+      rejectImplausibleScannedLmp: rejectImplausibleScannedLmp,
     );
 
 /// Lets fire-and-forget `_saveDraft()` futures settle inside a test body.
