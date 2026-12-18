@@ -248,10 +248,6 @@ class OfflinePushService extends ChangeNotifier {
         organizationId: orgId,
       );
       final provenance = ProvanceDto.fromMap(provenanceJson);
-      // Android FollowUp provenance omits spiceRole on create; keep assessments
-      // on the richer provenance, slim the follow-up copy.
-      final followUpProvenance = Map<String, dynamic>.from(provenanceJson)
-        ..remove('spiceRole');
 
       for (final hh in unsyncedHouseholds) {
         final nested = await _members.getUnsyncedForHousehold(
@@ -326,7 +322,7 @@ class OfflinePushService extends ChangeNotifier {
       if (_followUpCalls != null) {
         try {
           final result = await _followUpCalls.serializePendingForPush(
-            provenance: followUpProvenance,
+            provenance: provenanceJson,
             calledByUserId: '$userId',
             calledByUserFullName:
                 callerFullName.isNotEmpty ? callerFullName : 'SK $userId',

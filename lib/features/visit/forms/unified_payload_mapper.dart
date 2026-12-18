@@ -287,7 +287,12 @@ abstract final class UnifiedPayloadMapper {
     // Numeric vitals.
     final weight = asNum(d.getValue('weight'));
     final height = asNum(d.getValue('height'));
-    final bmi = asNum(d.getValue('bmi'));
+    // Spice AssessmentRMNCHFragment renders BMI (and its category) only
+    // while the BMI field is shown: ANC visit 1 before 12 weeks.
+    final bmi = shown('bmi')
+        ? asNum(d.getValue('bmi')) ??
+            spiceBmi(height?.toDouble(), weight?.toDouble())
+        : null;
     final temperature = asNum(d.getValue('temperature'));
     final pulse = d.getValue('pulse');
     final fundalHeight = asNum(d.getValue('fundalHeight'));
@@ -392,26 +397,34 @@ abstract final class UnifiedPayloadMapper {
     final calciumProvided =
         d.getValue('calciumProvided') ?? d.getValue('calciumTabletsProvided');
 
+    // Only what the form shows at this gestational age (folic acid up to
+    // 12 weeks, IFA and calcium after): Spice reads only shown fields.
+    final showFolic = shown('folicAcidProvided');
+    final showIfa = shown('ifaProvided');
+    final showCalcium = shown('calciumProvided');
     final vaccination = _compact({
       'ttTdCompleted': d.getValue('ttTdCompleted'),
-      'folicAcidTotalConsumed': d.getValue('folicAcidTotalConsumed') ??
-          d.getValue('folicAcidTablets'),
-      'folicAcidProvided': d.getValue('folicAcidProvided'),
-      'ifaTotalConsumed': ifaConsumed,
-      'ifaProvided': ifaProvided,
-      'calciumTotalConsumed': calciumConsumed,
-      'calciumProvided': calciumProvided,
+      if (showFolic)
+        'folicAcidTotalConsumed': d.getValue('folicAcidTotalConsumed') ??
+            d.getValue('folicAcidTablets'),
+      if (showFolic) 'folicAcidProvided': d.getValue('folicAcidProvided'),
+      if (showIfa) 'ifaTotalConsumed': ifaConsumed,
+      if (showIfa) 'ifaProvided': ifaProvided,
+      if (showCalcium) 'calciumTotalConsumed': calciumConsumed,
+      if (showCalcium) 'calciumProvided': calciumProvided,
     });
 
     final birthPrep = _compact({
       'facilityIdentifiedForDelivery': d.getValue('facilityIdentifiedForDelivery'),
-      'ancVisitsOtherProviders': d.getValue('ancVisitsOtherProviders'),
+      // Spice keeps the typed text ("3"), as for the pregnancy outcome.
+      'ancVisitsOtherProviders':
+          _asWholeNumberText(d.getValue('ancVisitsOtherProviders')),
       'ancFromMedicalDoctor': d.getValue('ancFromMedicalDoctor'),
       'ultrasound': d.getValue('ultrasound'),
     });
 
     final visitNo = d.getValue('ancVisitNumber') ?? d.getValue('visitNo');
-    final bmiCategory = d.getValue('bmiCategory');
+    final bmiCategory = bmi == null ? null : spiceBmiCategory(bmi.toDouble());
 
     // Compute ANC care gaps (mirrors Android ANCAssessmentEvaluator.evaluateGapsInANC).
     int? toInt(dynamic v) {
@@ -831,6 +844,21 @@ abstract final class UnifiedPayloadMapper {
         'cvdRiskScoreDisplay': cvd.display,
       },
     };
+  }
+
+  /// Spice `CommonUtils.getBMIInformation` category for [bmi]. Null
+  /// outside every band.
+  ///
+  /// Always English, on purpose: Spice sends the device-language string
+  /// (`ওজন কম` etc. on a Bangla phone), which mixes languages in the
+  /// backend data. English is the stable value to report on.
+  static String? spiceBmiCategory(double bmi) {
+    if (bmi <= 18.49) return 'Under Weight';
+    if (bmi >= 18.50 && bmi <= 24.99) return 'Normal Weight';
+    if (bmi >= 25.00 && bmi <= 29.99) return 'Over Weight';
+    if (bmi >= 30.00 && bmi <= 34.99) return 'Obese';
+    if (bmi >= 35.00) return 'Extremely Obese';
+    return null;
   }
 
   /// Spice `CommonUtils.getBMIForNcd`: weight / height(m)², 2 decimals.

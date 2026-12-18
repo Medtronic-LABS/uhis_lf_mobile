@@ -743,6 +743,20 @@ void main() {
     expect(wire['village'], 'SREERAMPUR');
     expect(wire['subVillage'], 'KHENGTI-02');
   });
+
+  // LEAP-288 follow-up: Spice sends no spiceRole; the offline-service
+  // fills it from the signed-in user.
+  test('provenance carries no spiceRole', () {
+    final p = HouseholdWireBuilder.provenance(
+      userId: 402,
+      userFhirId: 'fhir-402',
+      organizationId: '981',
+      now: DateTime.utc(2026, 12, 18),
+    );
+    expect(p.containsKey('spiceRole'), isFalse);
+    expect(p['spiceUserId'], 402);
+    expect(p['userId'], 'fhir-402');
+  });
 }
 
 /// Counts how often a village's name is read, i.e. how often the id → name
