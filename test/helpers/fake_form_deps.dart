@@ -145,6 +145,8 @@ UnifiedFormNotifier buildTestNotifier({
   required FakeAssessmentDraftDao draftDao,
   List<String> activeFormTypes = const ['ncd'],
   TelemetryService? telemetryService,
+  PregnancySnapshotDao? pregnancySnapshotDao,
+  PregnancyEpisodeDao? pregnancyEpisodeDao,
 }) =>
     UnifiedFormNotifier(
       encounterId: 'enc-test',
@@ -153,8 +155,8 @@ UnifiedFormNotifier buildTestNotifier({
       draftDao: draftDao,
       assessmentRepo: _FakeAssessmentRepository(),
       patientDao: _FakePatientDao(),
-      pregnancySnapshotDao: _FakePregnancySnapshotDao(),
-      pregnancyEpisodeDao: _FakePregnancyEpisodeDao(),
+      pregnancySnapshotDao: pregnancySnapshotDao ?? _FakePregnancySnapshotDao(),
+      pregnancyEpisodeDao: pregnancyEpisodeDao ?? _FakePregnancyEpisodeDao(),
       telemetryService: telemetryService,
     );
 

@@ -372,4 +372,23 @@ void main() {
     expect(projected?.lmpDate, isNull);
     expect(projected?.pncVisitNo, 1);
   });
+
+  test('mostRecentFor: on a started_at tie the later-inserted row wins',
+      () async {
+    final (app, _, episodeDao) = await openTestDb();
+    const patientId = 'started-at-tie';
+    PregnancyEpisodeRow row(String id) => PregnancyEpisodeRow(
+          id: id,
+          patientId: patientId,
+          startedAt: 5000,
+          obstetric: const PregnancySnapshotRow(
+            patientId: patientId,
+            facts: PregnancyFacts.empty,
+          ),
+        );
+    // Inserted in the order that would lose on an id sort.
+    await app.db.insert(AppDatabase.tablePregnancyEpisodes, row('b').toDb());
+    await app.db.insert(AppDatabase.tablePregnancyEpisodes, row('a').toDb());
+    expect((await episodeDao.mostRecentFor(patientId))!.id, 'a');
+  });
 }

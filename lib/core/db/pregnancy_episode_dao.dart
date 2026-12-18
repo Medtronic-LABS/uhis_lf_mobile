@@ -224,6 +224,18 @@ class PregnancyEpisodeDao {
     return PregnancyEpisodeRow.fromDb(rows.first);
   }
 
+  /// The episode with this [id], if it exists.
+  Future<PregnancyEpisodeRow?> byId(String id) async {
+    final rows = await _db.db.query(
+      AppDatabase.tablePregnancyEpisodes,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return PregnancyEpisodeRow.fromDb(rows.first);
+  }
+
   /// The most recent episode for this patient, open or closed. On a
   /// started_at tie the later-inserted row wins.
   Future<PregnancyEpisodeRow?> mostRecentFor(String patientId) async {
@@ -316,15 +328,21 @@ class PregnancyEpisodeDao {
   /// [newEpisode] skips that lookup and records the outcome on a fresh
   /// episode: Spice `resolvePregnancyOutcomeEpisodeId` gives an outcome a
   /// new episode id when the mother's latest one already has an outcome.
+  ///
+  /// [episodeId] closes that episode and no other; when it is not found
+  /// a fresh one is recorded rather than falling back to another episode.
   Future<PregnancyEpisodeRow> closeEpisode({
     required String patientId,
     required int deliveryDateMillis,
     PregnancyFacts? facts,
     PregnancySnapshotRow? obstetricPatch,
     bool newEpisode = false,
+    String? episodeId,
   }) async {
     final existing = newEpisode
         ? null
+        : episodeId != null
+        ? await byId(episodeId)
         : await openEpisodeFor(patientId) ?? await mostRecentFor(patientId);
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final base = existing ??

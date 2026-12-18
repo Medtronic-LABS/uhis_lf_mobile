@@ -495,24 +495,37 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
             final local = await patientDao.byAnyId(patientId);
             final localId = local?.id ?? patientId;
             final poData = CanonicalVisitData(fieldValues);
-            final existingEpisode =
-                await pregnancyEpisodeDao.openEpisodeFor(localId) ??
-                    await pregnancyEpisodeDao.mostRecentFor(localId);
-            final poSnapshot = PregnancyOutcomeSnapshotMapper.fromPoData(
-              patientId: localId,
-              data: poData,
-              existing: existingEpisode?.obstetric,
-            );
-            final deliveryMs = poSnapshot.deliveryDateMillis ??
-                DateTime.now().millisecondsSinceEpoch;
-            await pregnancyEpisodeDao.closeEpisode(
-              patientId: localId,
-              deliveryDateMillis: deliveryMs,
-              obstetricPatch: poSnapshot,
-            );
-            debugPrint('[VisitForm] pregnancy episode closed → postpartum '
-                'deliveryMs=$deliveryMs patientId=$localId '
-                'postpartum=${poSnapshot.facts.isPostpartumWindow}');
+            // Close the episode the submit recorded this outcome against.
+            // Never fall back to the most recent one: when the latest
+            // pregnancy is already closed, that would stamp this delivery
+            // onto it. A new outcome episode was closed by the submit.
+            final outcomeEpisodeId = formNotifier.lastOutcomeEpisodeId;
+            final existingEpisode = formNotifier.lastOutcomeEpisodeClosed
+                ? null
+                : outcomeEpisodeId != null
+                    ? await pregnancyEpisodeDao.byId(outcomeEpisodeId)
+                    : await pregnancyEpisodeDao.openEpisodeFor(localId);
+            if (existingEpisode == null) {
+              debugPrint('[VisitForm] pregnancy episode close skipped — '
+                  'closed by submit or no episode for this outcome');
+            } else {
+              final poSnapshot = PregnancyOutcomeSnapshotMapper.fromPoData(
+                patientId: localId,
+                data: poData,
+                existing: existingEpisode.obstetric,
+              );
+              final deliveryMs = poSnapshot.deliveryDateMillis ??
+                  DateTime.now().millisecondsSinceEpoch;
+              await pregnancyEpisodeDao.closeEpisode(
+                patientId: localId,
+                deliveryDateMillis: deliveryMs,
+                obstetricPatch: poSnapshot,
+                episodeId: existingEpisode.id,
+              );
+              debugPrint('[VisitForm] pregnancy episode closed → postpartum '
+                  'deliveryMs=$deliveryMs patientId=$localId '
+                  'postpartum=${poSnapshot.facts.isPostpartumWindow}');
+            }
           }
 
           try {

@@ -33,6 +33,14 @@ void main() {
       expect(outcomes['stillbirthNumbers'], 0.0);
     });
 
+    test('a non-finite ANC visit count is left out, not thrown on', () {
+      final d = po({
+        'ancVisitsOtherProviders': double.nan,
+        'deliveryOutcomeType': 'liveBirth',
+      });
+      expect(d.containsKey('ancServicesBirthPreparedness'), isFalse);
+    });
+
     test('ANC visits text: 3.0 and " 3 " both send "3"', () {
       Object? visits(Object v) =>
           (po({'ancVisitsOtherProviders': v})['ancServicesBirthPreparedness']

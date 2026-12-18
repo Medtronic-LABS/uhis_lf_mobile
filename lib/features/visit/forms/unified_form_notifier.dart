@@ -2479,16 +2479,16 @@ class UnifiedFormNotifier extends ChangeNotifier {
           formTypes.contains('pncMother') &&
           (!formTypes.contains('pregnancyOutcome') ||
               _data.getValue('deliveryOutcomeType')?.toString() == 'liveBirth');
+      // Decided once, here, and passed on: the PNC numbering below and the
+      // episode write must agree on whether this outcome starts an episode.
+      final newOutcomeEpisode =
+          await _startsNewOutcomeEpisode(formTypes, localId);
       int? assignedPncVisitNo;
       if (willEmitPnc && _data.getValue('pncVisitNumber') == null) {
         // A delivery recorded on a new episode (the latest is already
         // closed) starts that episode's PNC count, as Spice rebuilds
         // PregnancyDetail for the outcome's episode before the PNC: visit 1,
         // not the previous pregnancy's count + 1.
-        final newOutcomeEpisode =
-            formTypes.contains('pregnancyOutcome') &&
-            _pregnancyEpisodeId == null &&
-            await _pregnancyEpisodeDao.openEpisodeFor(localId) == null;
         assignedPncVisitNo = newOutcomeEpisode
             ? 1
             : await _pregnancySnapshotDao.nextPncVisitNo(
@@ -2750,6 +2750,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       // UUID per visit that never linked sequential visits to the same
       // pregnancy).
       String? sharedPregnancyEpisodeId = _pregnancyEpisodeId;
+      final isOutcomeVisit = formTypes.contains('pregnancyOutcome');
       if (sharedPregnancyEpisodeId == null) {
         try {
           sharedPregnancyEpisodeId = await _persistPregnancyEpisodeAfterSubmit(
@@ -2757,11 +2758,32 @@ class UnifiedFormNotifier extends ChangeNotifier {
             payloads: payloads,
             assignedAncVisitNo: assignedAncVisitNo,
             assignedPncVisitNo: assignedPncVisitNo,
+            newOutcomeEpisode: newOutcomeEpisode,
           );
-        } catch (e) {
-          debugPrint('[PregnancyEpisode] persist after submit skipped: $e');
+        } catch (e, st) {
+          ConsoleLog.warn(
+            '[PregnancyEpisode] persist after submit failed '
+            '(${e.runtimeType})',
+          );
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: e,
+              stack: st,
+              library: 'unified_form_notifier',
+              context: ErrorDescription('saving the pregnancy episode'),
+              silent: !kDebugMode,
+            ),
+          );
+          // An outcome without its episode would go out unlinked and leave
+          // the post-submit close to guess: fail the submit so the SK can
+          // retry (the retry reuses any episode this attempt created).
+          if (isOutcomeVisit) rethrow;
         }
       }
+      // Tells VisitFormScreen which episode this outcome belongs to, so its
+      // post-submit close never falls back to an earlier pregnancy.
+      lastOutcomeEpisodeId = isOutcomeVisit ? sharedPregnancyEpisodeId : null;
+      lastOutcomeEpisodeClosed = isOutcomeVisit && newOutcomeEpisode;
 
       final skLocation = await LocationService.getCurrentPosition(
         source: 'visit',
@@ -3592,6 +3614,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
     required List<ProgrammePayload> payloads,
     int? assignedAncVisitNo,
     int? assignedPncVisitNo,
+    bool newOutcomeEpisode = false,
   }) async {
     final types = payloads.map((p) => p.assessmentType.toUpperCase()).toSet();
     if (!types.any(kPregnancyEpisodeLinkedTypes.contains)) return null;
@@ -3611,14 +3634,14 @@ class UnifiedFormNotifier extends ChangeNotifier {
     // episode, but when the latest one is closed (its outcome is already
     // recorded) the outcome gets a new episode. On a delivery visit the PNC
     // below then continues that new episode.
-    if (isOutcome && !hasPw && !hasAnc) {
+    // [newOutcomeEpisode] is decided once by the caller
+    // ([_startsNewOutcomeEpisode]) so it matches the PNC numbering.
+    if (newOutcomeEpisode) {
+      final created = await _closeNewOutcomeEpisode(localId);
+      if (!hasPnc) return created.id;
+    } else if (isOutcome && !hasPw && !hasAnc && !hasPnc) {
       final open = await _pregnancyEpisodeDao.openEpisodeFor(localId);
-      if (open == null) {
-        final created = await _closeNewOutcomeEpisode(localId);
-        if (!hasPnc) return created.id;
-      } else if (!hasPnc) {
-        return open.id;
-      }
+      if (open != null) return open.id;
     }
 
     if (!hasPw && !hasAnc && !hasPnc) {
@@ -3759,12 +3782,66 @@ class UnifiedFormNotifier extends ChangeNotifier {
     return episode.id;
   }
 
+  /// Whether this submit records a pregnancy outcome on a new episode
+  /// (Spice `resolvePregnancyOutcomeEpisodeId`): an outcome-only visit
+  /// (no PW / ANC) whose mother has no open episode. The one place this is
+  /// decided; the PNC numbering and the episode write both use it.
+  Future<bool> _startsNewOutcomeEpisode(
+    List<String> formTypes,
+    String localId,
+  ) async =>
+      formTypes.contains('pregnancyOutcome') &&
+      !formTypes.contains('pwProfile') &&
+      !formTypes.contains('anc') &&
+      _pregnancyEpisodeId == null &&
+      await _pregnancyEpisodeDao.openEpisodeFor(localId) == null;
+
+  /// Id of the new outcome episode created by an earlier attempt of this
+  /// submit, so a retry after a later failure reuses it instead of
+  /// creating a second one.
+  String? _newOutcomeEpisodeId;
+
+  /// The episode this submit's pregnancy outcome was recorded against, or
+  /// null when the visit has no outcome. Read by VisitFormScreen.
+  String? lastOutcomeEpisodeId;
+
+  /// True when the submit already closed [lastOutcomeEpisodeId] (a new
+  /// outcome episode), so VisitFormScreen must not close it again.
+  bool lastOutcomeEpisodeClosed = false;
+
+  @visibleForTesting
+  Future<String?> persistPregnancyEpisodeForTesting({
+    required List<String> formTypes,
+    required List<ProgrammePayload> payloads,
+    int? assignedPncVisitNo,
+  }) async {
+    final localId = await _localPatientId();
+    return _persistPregnancyEpisodeAfterSubmit(
+      formTypes: formTypes,
+      payloads: payloads,
+      assignedPncVisitNo: assignedPncVisitNo,
+      newOutcomeEpisode: await _startsNewOutcomeEpisode(formTypes, localId),
+    );
+  }
+
   /// Records this visit's pregnancy outcome on a new, closed episode, so
-  /// the submit's payloads carry its id. VisitFormScreen closes the most
-  /// recent episode again after submit, which is this one. Nothing is
-  /// carried over from the previous episode: its LMP/EDD, visit counts and
-  /// risk facts belong to the earlier pregnancy.
+  /// the submit's payloads carry its id. Nothing is carried over from the
+  /// previous episode: its LMP/EDD, visit counts and risk facts belong to
+  /// the earlier pregnancy. A retry of the same submit reuses the episode
+  /// the earlier attempt created.
   Future<PregnancyEpisodeRow> _closeNewOutcomeEpisode(String localId) async {
+    final earlier = _newOutcomeEpisodeId == null
+        ? null
+        : await _pregnancyEpisodeDao.byId(_newOutcomeEpisodeId!);
+    if (earlier != null) return earlier;
+    final created = await _closeNewOutcomeEpisodeOnce(localId);
+    _newOutcomeEpisodeId = created.id;
+    return created;
+  }
+
+  Future<PregnancyEpisodeRow> _closeNewOutcomeEpisodeOnce(
+    String localId,
+  ) async {
     final poSnapshot = PregnancyOutcomeSnapshotMapper.fromPoData(
       patientId: localId,
       data: _data,

@@ -1507,6 +1507,7 @@ abstract final class UnifiedPayloadMapper {
   static String? _asWholeNumberText(Object? value) {
     if (value == null) return null;
     if (value is num) {
+      if (!value.isFinite) return null;
       return value == value.truncate() ? '${value.toInt()}' : '$value';
     }
     final s = value.toString().trim();
