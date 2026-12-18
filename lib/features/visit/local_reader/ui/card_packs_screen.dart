@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../card_pack.dart';
 import '../pack_store.dart';
+import 'card_pack_details_screen.dart';
 
 typedef PickedPack = ({String name, Uint8List bytes});
 typedef PackPicker = Future<PickedPack?> Function();
@@ -60,6 +61,21 @@ class _CardPacksScreenState extends State<CardPacksScreen> {
     }
   }
 
+  /// Opens a pack's details. When it was deleted there, reloads the list and says which version (if any) is used now.
+  Future<void> _open(CardPack p) async {
+    final deleted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => CardPackDetailsScreen(pack: p, dir: widget.dir)),
+    );
+    if (deleted != true || !mounted) return;
+    final next = _load();
+    setState(() {
+      _scan = next;
+    });
+    final now = (await next).packs[p.id];
+    if (!mounted) return;
+    _say(now == null ? CardPackStrings.deleted(p.name, p.version) : CardPackStrings.deletedNowUsing(p.name, p.version, now.version));
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(SettingsStrings.cardPacks)),
@@ -84,9 +100,12 @@ class _CardPacksScreenState extends State<CardPacksScreen> {
             return ListView(children: [
               for (final p in scan.packs.values)
                 ListTile(
+                  key: ValueKey('card-pack-${p.id}-${p.version}'),
                   leading: const Icon(Icons.credit_card),
                   title: Text(p.name),
                   subtitle: Text(CardPackStrings.packSubtitle(p.id, p.version, p.fieldKeys.length)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _open(p),
                 ),
               for (final e in scan.rejected.entries)
                 ListTile(

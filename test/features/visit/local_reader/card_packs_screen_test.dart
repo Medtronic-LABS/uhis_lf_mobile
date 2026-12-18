@@ -70,6 +70,31 @@ void _tests() {
     expect(dir.listSync(), isEmpty);
     expect(find.byType(SnackBar), findsOneWidget);
   });
+
+  testWidgets('tapping a pack shows its details, and deleting it removes the file', (t) async {
+    await open(t, () => (name: 'anc_v9.cardpack', bytes: anc));
+    await tapAdd(t);
+    await t.runAsync(() => t.tap(find.byKey(const ValueKey('card-pack-anc-9'))));
+    await t.pumpAndSettle();
+    expect(find.text('Pack id'), findsOneWidget);
+    expect(find.text('anc'), findsWidgets);
+    expect(find.byKey(const ValueKey('delete-card-pack')), findsOneWidget);
+
+    await t.ensureVisible(find.byKey(const ValueKey('delete-card-pack')));
+    await t.tap(find.byKey(const ValueKey('delete-card-pack')));
+    await t.pumpAndSettle();
+    expect(find.text('Delete pack'), findsWidgets);
+    await t.runAsync(() => t.tap(find.byKey(const ValueKey('confirm-delete-card-pack'))));
+    await settle(t);
+    for (var i = 0; i < 50 && dir.listSync().isNotEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await t.pump();
+    }
+    await settle(t);
+    expect(dir.listSync(), isEmpty);
+    expect(find.textContaining('Deleted '), findsOneWidget);
+    expect(find.text('No card pack installed. Add a .cardpack file.'), findsOneWidget);
+  });
 }
 
 void main() {
