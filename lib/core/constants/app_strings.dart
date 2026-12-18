@@ -7563,13 +7563,25 @@ abstract final class AncLmpScanStrings {
             'AncLmpScan.notRead',
             "The LMP on the card couldn't be read — enter it manually.",
           ),
-        ScannedLmpSkip.outOfRange => getTranslatedString(
-            'AncLmpScan.outOfRange',
+        ScannedLmpSkip.tooRecent => getTranslatedString(
+            'AncLmpScan.tooRecent',
+            "The LMP on the card is too recent (under 6 weeks) — check it and enter it manually.",
+          ),
+        ScannedLmpSkip.tooOld => getTranslatedString(
+            'AncLmpScan.tooOld',
             "The LMP on the card is not within the last 42 weeks — check it and enter it manually.",
           ),
         ScannedLmpSkip.eddMismatch => getTranslatedString(
             'AncLmpScan.eddMismatch',
             "The LMP and EDD on the card don't match — check them and enter the LMP manually.",
+          ),
+      };
+
+  /// Tells the SK why an LMP that *was* filled in from the card may be wrong.
+  static String forWarning(ScannedLmpWarning warning) => switch (warning) {
+        ScannedLmpWarning.eddMismatch => getTranslatedString(
+            'AncLmpScan.eddMismatchWarning',
+            "The LMP filled in from the card doesn't match the card's EDD — check both against the card.",
           ),
       };
 }

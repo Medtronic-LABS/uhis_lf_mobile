@@ -14815,13 +14815,21 @@
     "en": "The LMP on the card couldn't be read — enter it manually.",
     "bn": "কার্ডের শেষ মাসিকের তারিখ (এলএমপি) পড়া যায়নি — নিজে লিখুন।"
   },
-  "AncLmpScan.outOfRange": {
+  "AncLmpScan.tooRecent": {
+    "en": "The LMP on the card is too recent (under 6 weeks) — check it and enter it manually.",
+    "bn": "কার্ডের এলএমপি খুব সাম্প্রতিক (৬ সপ্তাহের কম) — যাচাই করে নিজে লিখুন।"
+  },
+  "AncLmpScan.tooOld": {
     "en": "The LMP on the card is not within the last 42 weeks — check it and enter it manually.",
     "bn": "কার্ডের এলএমপি গত ৪২ সপ্তাহের মধ্যে নয় — যাচাই করে নিজে লিখুন।"
   },
   "AncLmpScan.eddMismatch": {
     "en": "The LMP and EDD on the card don't match — check them and enter the LMP manually.",
     "bn": "কার্ডের এলএমপি ও প্রসবের সম্ভাব্য তারিখ মেলে না — যাচাই করে এলএমপি নিজে লিখুন।"
+  },
+  "AncLmpScan.eddMismatchWarning": {
+    "en": "The LMP filled in from the card doesn't match the card's EDD — check both against the card.",
+    "bn": "কার্ড থেকে বসানো এলএমপি কার্ডের প্রসবের সম্ভাব্য তারিখের সাথে মেলে না — দুটোই কার্ডের সাথে মিলিয়ে দেখুন।"
   },
   "CardScan.unreadable": {
     "en": "The photo couldn't be read — retake it or enter the values manually.",
