@@ -259,6 +259,9 @@ class HouseholdWireBuilder {
   /// Household / member provenance — Android `ProvanceDto` with an
   /// `Instant.parse`-friendly offset datetime. `userId` is the SK's FHIR
   /// practitioner id, falling back to the Spice user id.
+  ///
+  /// No `spiceRole`: Spice never sends one, and the offline-service fills
+  /// it from the signed-in user when it is missing.
   static Map<String, dynamic> provenance({
     required int userId,
     required String userFhirId,
@@ -270,7 +273,6 @@ class HouseholdWireBuilder {
       'organizationId': organizationId,
       'spiceUserId': userId,
       'userId': userFhirId.isNotEmpty ? userFhirId : '$userId',
-      'spiceRole': skRole,
     }).toJson();
   }
 

@@ -755,4 +755,97 @@ void main() {
       );
     });
   });
+
+  // LEAP-288 follow-up: the data comparison report's remaining ANC gaps.
+  group('report gaps: BMI, supplements, visits with other providers', () {
+    Map<String, dynamic> anc(
+      Map<String, dynamic> values, {
+      required double ga,
+      int visit = 1,
+    }) =>
+        UnifiedPayloadMapper.decompose(
+          CanonicalVisitData({'ancVisitNumber': visit, ...values}),
+          {'anc'},
+          gestationalAgeWeeks: ga,
+        ).single.details;
+    Map<String, dynamic>? section(Map<String, dynamic> p, String k) =>
+        (p[k] as Map?)?.cast<String, dynamic>();
+
+    test('visit 1 before 12 weeks: BMI and its category, as UHIS', () {
+      // UHIS: bmi 19.53, bmiCategory "Normal Weight".
+      final p = anc({'height': 160, 'weight': 50}, ga: 10);
+      expect(section(p, 'medicalHistoryPhysicalExamination')?['bmi'], 19.53);
+      expect(p['bmiCategory'], 'Normal Weight');
+    });
+
+    test('BMI field hidden (visit 2, or 12 weeks on): no BMI sent', () {
+      final values = {'height': 160, 'weight': 50, 'bmi': 19.53};
+      for (final p in [
+        anc(values, ga: 10, visit: 2),
+        anc(values, ga: 12),
+      ]) {
+        expect(
+          section(p, 'medicalHistoryPhysicalExamination')
+              ?.containsKey('bmi'),
+          isNot(isTrue),
+        );
+        expect(p.containsKey('bmiCategory'), isFalse);
+      }
+    });
+
+    test('BMI category uses Spice getBMIInformation bands', () {
+      const cases = [
+        (18.49, 'Under Weight'),
+        (18.5, 'Normal Weight'),
+        (24.99, 'Normal Weight'),
+        (25.0, 'Over Weight'),
+        (29.99, 'Over Weight'),
+        (30.0, 'Obese'),
+        (34.99, 'Obese'),
+        (35.0, 'Extremely Obese'),
+      ];
+      for (final (bmi, label) in cases) {
+        expect(UnifiedPayloadMapper.spiceBmiCategory(bmi), label,
+            reason: '$bmi');
+      }
+    });
+
+    test('supplements: only those the form shows at this age', () {
+      const counts = {
+        'folicAcidProvided': 10,
+        'folicAcidTotalConsumed': 10,
+        'ifaProvided': 10,
+        'ifaTotalConsumed': 10,
+        'calciumProvided': 10,
+        'calciumTotalConsumed': 10,
+      };
+      // Early pregnancy: folic acid only (UHIS sent no IFA / calcium).
+      final early = section(anc(counts, ga: 10), 'vaccinationAndSupplements');
+      expect(early?.keys.toSet(),
+          {'folicAcidProvided', 'folicAcidTotalConsumed'});
+      // After 12 weeks: IFA and calcium, no folic acid.
+      final later = section(
+        anc(counts, ga: 20, visit: 2),
+        'vaccinationAndSupplements',
+      );
+      expect(later?.keys.toSet(), {
+        'ifaProvided',
+        'ifaTotalConsumed',
+        'calciumProvided',
+        'calciumTotalConsumed',
+      });
+    });
+
+    test('ancVisitsOtherProviders goes out as the typed text', () {
+      for (final v in [3, 3.0, '3']) {
+        final p = anc({'ancVisitsOtherProviders': v}, ga: 30, visit: 2);
+        expect(
+          section(p, 'ancServicesBirthPreparedness')?[
+              'ancVisitsOtherProviders'],
+          '3',
+          reason: '$v',
+        );
+      }
+    });
+  });
 }
