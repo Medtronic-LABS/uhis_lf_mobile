@@ -56,6 +56,9 @@ abstract final class UnifiedPayloadMapper {
     /// The mother's ANC visits in this pregnancy (Spice
     /// `pregnancyDetail.ancVisitNo`), for PNC's pregnancy-history card.
     int? pncMotherAncVisits,
+    /// The ANC count could not be read: leave the pre-filled history
+    /// (parity, living children) out rather than read unknown as none.
+    bool pncHistoryUnknown = false,
   }) {
     final payloads = <ProgrammePayload>[];
 
@@ -104,6 +107,7 @@ abstract final class UnifiedPayloadMapper {
           data,
           defaultVisitNo: isDeliveryVisit ? 1 : null,
           ancVisits: pncMotherAncVisits,
+          historyUnknown: pncHistoryUnknown,
         ),
       ));
     }
@@ -844,6 +848,7 @@ abstract final class UnifiedPayloadMapper {
     CanonicalVisitData d, {
     int? defaultVisitNo,
     int? ancVisits,
+    bool historyUnknown = false,
   }) {
     double? asNum(dynamic v) {
       if (v is num) return v.toDouble();
@@ -952,10 +957,11 @@ abstract final class UnifiedPayloadMapper {
     final visitNo = d.getValue('pncVisitNumber') ??
         d.getValue('visitNo') ??
         defaultVisitNo;
-    final showHistory = FieldVisibilityRules.isPncPregnancyHistoryShown(
-      pncVisitNumber: asInt(visitNo),
-      ancVisitNumber: (ancVisits ?? 0) + 1,
-    );
+    final showHistory = !historyUnknown &&
+        FieldVisibilityRules.isPncPregnancyHistoryShown(
+          pncVisitNumber: asInt(visitNo),
+          ancVisitNumber: (ancVisits ?? 0) + 1,
+        );
     final pregnancy = showHistory
         ? _compact({
             'parity': d.getValue('parity'),

@@ -2620,13 +2620,17 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
       // PNC pregnancy-history card: read the ANC count at submit rather
       // than rely on the screen's async load having finished.
+      // A failed read is unknown, not "no ANC visits": the mapper then
+      // leaves the pre-filled history out instead of sending it.
       int? pncMotherAncVisits;
+      var pncHistoryUnknown = false;
       if (willEmitPnc) {
         try {
           pncMotherAncVisits =
               (await _pregnancySnapshotForPatient())?.ancVisitNo;
-        } catch (e) {
-          debugPrint('[PncHistory] snapshot read failed: $e');
+        } catch (e, st) {
+          pncHistoryUnknown = true;
+          debugPrint('[PncHistory] snapshot read failed: $e\n$st');
         }
       }
       final payloads = UnifiedPayloadMapper.decompose(
@@ -2637,6 +2641,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
         gestationalAgeWeeks: ancGestationalAgeWeeks,
         previousAncVisits: _previousAncVisits,
         pncMotherAncVisits: pncMotherAncVisits,
+        pncHistoryUnknown: pncHistoryUnknown,
       );
       if (payloads.isEmpty) {
         debugPrint(

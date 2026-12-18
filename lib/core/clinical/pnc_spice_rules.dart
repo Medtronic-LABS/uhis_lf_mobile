@@ -11,7 +11,11 @@ library;
 
 import 'assessment_thresholds.dart';
 
-/// Spice TEMP_FEVER_MAX_THRESHOLD: fever is 100 ≤ t < 101.9 °F.
+/// Spice TEMP_FEVER_MAX_THRESHOLD: fever is 100 ≤ t < 101.9 °F
+/// (PNCAssessmentEvaluator, `in TEMP_FEVER_MIN..<TEMP_FEVER_MAX`), and high
+/// fever is t ≥ 102 (TEMP_HIGH_FEVER_THRESHOLD). So 101.9 ≤ t < 102 gets
+/// neither, in Spice too: 101.9 °F, a value the form accepts, raises no
+/// fever risk. Kept for parity; flagged to the clinical leads (PR #814).
 const double _tempFeverMaxF = 101.9;
 
 /// Outcome of [PncSpiceRules.evaluate].
@@ -180,6 +184,9 @@ abstract final class PncSpiceRules {
     final out = <String>[];
     final hb = measuredHemoglobin(m['hemoglobin']);
     // Spice: 8..10 inclusive is moderate, then 10 < hb < 11 is mild.
+    // anemiaLevel below is strict (< 10 → Moderate), so at exactly 10.0
+    // Spice sends Moderate Anemia here and pncIllness.anemia "Mild".
+    // Both copy Spice (getNonUrgentReferral vs getAnemiaLevel).
     if (hb != null && hb >= hbSevereAnaemia && hb <= hbModerateAnaemia) {
       out.add(moderateAnemia);
     }
@@ -238,7 +245,8 @@ abstract final class PncSpiceRules {
     return out;
   }
 
-  /// Spice getAnemiaLevel (0 = not tested).
+  /// Spice getAnemiaLevel (0 = not tested). Strict bounds, unlike
+  /// [nonUrgent]'s inclusive 8..10: Hb 10.0 is Mild here (as in Spice).
   static String anemiaLevel(Map<String, dynamic> m) {
     final hb = measuredHemoglobin(m['hemoglobin']);
     if (hb == null) return 'None';

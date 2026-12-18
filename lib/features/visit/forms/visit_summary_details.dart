@@ -213,6 +213,24 @@ abstract final class VisitSummaryDetails {
     return skSelected ?? firstTimelineDate ?? programmeDefault;
   }
 
+  /// Types whose Spice summary never dates the next visit, plus PNC
+  /// itself, the pregnancy outcome riding with it, and ANC (its rows are
+  /// dropped on a PNC visit). Normalised: no underscores.
+  static const _undatedOrPncTypes = {
+    'PNC',
+    'PNCMOTHER',
+    'PREGNANCYOUTCOME',
+    'PWPROFILE',
+    'FAMILYPLANNING',
+    'FP',
+    'EYECARE',
+    'ANC',
+  };
+
+  static bool _hasOtherDatedThanPnc(Iterable<String>? assessmentTypes) =>
+      normalizedAssessmentTypes(assessmentTypes)
+          .any((t) => !_undatedOrPncTypes.contains(t));
+
   /// Spice AssessmentRMNCHSummaryFragment.bindPNCSummary: today + 3 days.
   ///
   /// Spice means to band by days since delivery (3 / 7 / 14 / 42 days),
@@ -265,14 +283,17 @@ abstract final class VisitSummaryDetails {
         .toList();
     // PO+PNC: PNC summary dates the next visit — drop ANC rows while the
     // patient may still be ANC-enrolled until postpartum projection lands.
-    // PNC (and untagged) rows show Spice's PNC date, so the date the SK
-    // sees is the one sent.
+    // PNC rows show Spice's PNC date, so the date the SK sees is the one
+    // sent. Untagged rows too, but only when no other dated programme is on
+    // the visit: there they may be that programme's advice (e.g. a child
+    // visit's), which must keep its own date.
     if (includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
       final pncDate = pncMotherNextVisitDate();
+      final pncOnly = !_hasOtherDatedThanPnc(assessmentTypes);
       filtered = [
         for (final i in filtered)
           if (!isAncWireType(i.programme))
-            (i.programme ?? '').trim().isEmpty ||
+            (pncOnly && (i.programme ?? '').trim().isEmpty) ||
                     isPncMotherWireType(i.programme)
                 ? NabaFollowUpItem(
                     activity: i.activity,

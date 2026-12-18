@@ -207,6 +207,10 @@ void main() {
 
     test('temperature in °F: fever 100–101.89, high fever from 102', () {
       expect(nonUrgent(pnc({'temperature': 100})), [PncSpiceRules.fever]);
+      expect(nonUrgent(pnc({'temperature': 101.89})), [PncSpiceRules.fever]);
+      // Spice's gap (`100.0..<101.9`, then `>= 102.0`): 101.9 itself and
+      // anything below 102 raise nothing, in Spice too.
+      expect(pnc({'temperature': 101.9})['motherRisks'], isNull);
       expect(pnc({'temperature': 101.95})['motherRisks'], isNull);
       expect(urgent(pnc({'temperature': 102})),
           [PncSpiceRules.urgentHighFever]);
@@ -388,6 +392,84 @@ void main() {
         ),
         picked,
       );
+    });
+  });
+
+  group('PR #814 review: boundaries and failure path', () {
+    test('Hb 10.0: Moderate Anemia risk beside anemia "Mild", as Spice', () {
+      // getNonUrgentReferral is 8..10 inclusive; getAnemiaLevel is < 10.
+      final p = pnc({'hemoglobin': 10.0});
+      expect(nonUrgent(p), [PncSpiceRules.moderateAnemia]);
+      expect((p['pncIllness'] as Map)['anemia'], 'Mild');
+      expect((pnc({'hemoglobin': 9.9})['pncIllness'] as Map)['anemia'],
+          'Moderate');
+    });
+
+    test('fasting sugar 7.0 is high, 6.9 is not', () {
+      expect(
+        urgent(pnc({'bloodSugar': 'fasting', 'fastingBloodSugar': 7.0})),
+        [PncSpiceRules.urgentHighBloodSugar],
+      );
+      expect(
+        pnc({'bloodSugar': 'fasting', 'fastingBloodSugar': 6.9})[
+            'motherRisks'],
+        isNull,
+      );
+    });
+
+    test('DM without treatment is urgent; on treatment is not', () {
+      expect(
+        urgent(pnc({'dmPatient': 'yes', 'onTreatmentDmGdm': 'no'})),
+        contains(PncSpiceRules.urgentDmNotOnTreatment),
+      );
+      expect(
+        urgent(pnc({'dmPatient': 'yes', 'onTreatmentDmGdm': 'yes'})),
+        isNot(contains(PncSpiceRules.urgentDmNotOnTreatment)),
+      );
+    });
+
+    test('ANC count unreadable: pre-filled history is left out', () {
+      Map<String, dynamic> details({required bool unknown}) =>
+          UnifiedPayloadMapper.decompose(
+            CanonicalVisitData({
+              ...calm,
+              'parity': 2,
+              'livingChildren': 2,
+            }),
+            {'pncMother'},
+            pncHistoryUnknown: unknown,
+          ).single.details;
+      // Unknown is not "no ANC visits": nothing pre-filled is sent.
+      expect(details(unknown: true).containsKey('pregnancyHistory'), isFalse);
+      expect(details(unknown: false)['pregnancyHistory'],
+          {'parity': 2, 'livingChildren': 2});
+    });
+
+    test('untagged rows keep their date beside another dated programme',
+        () {
+      final today = DateTime.now();
+      final plus3 = DateTime(today.year, today.month, today.day + 3);
+      const rows = [
+        NabaFollowUpItem(
+          activity: 'PNC check',
+          timeline: '7 days',
+          programme: 'PNC',
+        ),
+        NabaFollowUpItem(activity: 'Weigh the baby', timeline: '2 days'),
+      ];
+      final withChild = VisitSummaryDetails.followUpItemsForSummary(
+        rows,
+        assessmentTypes: const ['PNC_MOTHER', 'CHILDHOOD_VISIT'],
+      );
+      expect(withChild[0].resolvedDate, plus3);
+      expect(withChild[1].resolvedDate, isNull);
+
+      // PNC (with its outcome) only: untagged rows are PNC's.
+      final pncOnly = VisitSummaryDetails.followUpItemsForSummary(
+        rows,
+        assessmentTypes: const ['PREGNANCYOUTCOME', 'PNC_MOTHER'],
+      );
+      expect(pncOnly.every((r) => r.resolvedDate == plus3), isTrue);
     });
   });
 }
