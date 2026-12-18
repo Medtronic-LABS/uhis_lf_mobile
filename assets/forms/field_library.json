@@ -1743,7 +1743,8 @@
       {
         "id": 8,
         "name": "Other",
-        "cultureValue": "অন্যান্য"
+        "cultureValue": "অন্যান্য",
+        "value": "other"
       }
     ]
   },
