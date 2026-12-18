@@ -27,14 +27,14 @@ abstract final class ChildhoodVisit {
     String? defaultSiteId,
     String? nextVisitDate,
   }) {
+    // Spice `DEFAULT_SITE_ID ?: "-1"`; an empty or blank id is treated as
+    // missing, and a real one is sent trimmed.
+    final siteId = defaultSiteId?.trim();
     final out = <String, dynamic>{
       'nextVisitDate': ?nextVisitDate,
-      // Spice `DEFAULT_SITE_ID ?: "-1"`; an empty id is treated as missing.
       if (referred)
         'referralFacilityType':
-            defaultSiteId != null && defaultSiteId.isNotEmpty
-                ? defaultSiteId
-                : '-1',
+            siteId != null && siteId.isNotEmpty ? siteId : '-1',
     };
     return out.isEmpty ? null : out;
   }

@@ -219,6 +219,33 @@ void main() {
         ChildhoodVisit.summary(referred: true, defaultSiteId: ''),
         {'referralFacilityType': '-1'},
       );
+      // PR #818 review: blank is missing too, and a real id goes out trimmed.
+      expect(
+        ChildhoodVisit.summary(referred: true, defaultSiteId: '  '),
+        {'referralFacilityType': '-1'},
+      );
+      expect(
+        ChildhoodVisit.summary(referred: true, defaultSiteId: ' 981 '),
+        {'referralFacilityType': '981'},
+      );
+    });
+
+    test('childReferral "yes" with stray spaces or case still refers', () {
+      for (final v in ['yes ', ' Yes', 'YES']) {
+        final r = buildTestNotifier(
+          draftDao: FakeAssessmentDraftDao(),
+          activeFormTypes: const ['pncChild'],
+        )
+          ..updateField('childReferral', v)
+          ..updateField('childVisitNumber', 2);
+        final ref = r.computeReferralForTesting();
+        expect(ref.referredBy, contains('CHILDHOOD_VISIT'), reason: v);
+        expect(
+          ref.reasons,
+          ['Childhood Visit Signs - Childhood Visit  2'],
+          reason: v,
+        );
+      }
     });
 
     test('unreferred child label stays off the visit-level reasons', () {

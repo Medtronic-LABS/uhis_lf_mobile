@@ -4579,6 +4579,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       final childRef = _data
           .getValue('childReferral')
           ?.toString()
+          .trim()
           .toLowerCase();
       final childReferred = childRef == 'yes';
       if (childReferred) {
