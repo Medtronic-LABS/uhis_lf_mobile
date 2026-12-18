@@ -332,7 +332,7 @@ class LocalAssessmentEntity {
       'referredReasons': _joinedReferredReasons(referredReasons),
       // otherDetails may stash Flutter-only keys (e.g. encounterId) — strip
       // before emitting the Spice top-level `summary`.
-      if (_wireSummary(otherDetails) case final summary?) 'summary': summary,
+      'summary': ?_wireSummary(otherDetails, wireType),
       'encounter': {
         'householdId': householdId,
         'memberId': memberId,
@@ -370,7 +370,21 @@ class LocalAssessmentEntity {
 
   /// Decodes [otherDetails] into the wire `summary`, dropping internal keys
   /// that must not leave the device (notably `encounterId`).
-  static Map<String, dynamic>? _wireSummary(String? otherDetails) {
+  static Map<String, dynamic>? _wireSummary(
+    String? otherDetails,
+    String wireType,
+  ) {
+    final summary = _decodedSummary(otherDetails);
+    // Eye care rows saved before LEAP-292 have no summary, or only
+    // referredSite: give them Spice's "-1" facility type too, so old and
+    // new rows reach the backend's EYE_CARE branch in the same shape.
+    if (wireType == 'EYE_CARE') {
+      return {...?summary}..putIfAbsent('referralFacilityType', () => '-1');
+    }
+    return summary;
+  }
+
+  static Map<String, dynamic>? _decodedSummary(String? otherDetails) {
     if (otherDetails == null || otherDetails.isEmpty) return null;
     try {
       final decoded = jsonDecode(otherDetails);
@@ -612,7 +626,6 @@ class LocalAssessmentEntity {
       // Eye care: FormResultComposer.addToMenuGroup(menuType = "eye_care")
       // nests the eyeCare / generalInformation card families under the menu id.
       'EYE_CARE' => 'eye_care',
-      // All others — TB, EPI — are flat pass-through
       'CHILD_IMMUNIZATION' => 'childImmunization',
       // All others — TB, EPI, CATARACT — are flat pass-through
       // (Android OfflineSyncRepository default branch).

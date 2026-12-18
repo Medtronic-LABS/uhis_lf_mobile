@@ -294,16 +294,6 @@ class UnifiedFormNotifier extends ChangeNotifier {
   static const neverReferredAssessmentTypes =
       VisitSummaryDetails.neverReferredAssessmentTypes;
 
-  /// Eye care `summary`. Spice EyeCareAssessmentSummaryFragment stamps the
-  /// reporting organisation on every eye care assessment, and
-  /// updateOtherAssessmentDetails defaults referralFacilityType to "-1" when
-  /// no PHU was picked (eye care is never referred, so none ever is).
-  static Map<String, dynamic> eyeCareSummary(String? organizationFhirId) => {
-    if (organizationFhirId != null && organizationFhirId.isNotEmpty)
-      'referredSite': organizationFhirId,
-    'referralFacilityType': '-1',
-  };
-
   /// The referral one saved assessment carries: only what its own programme
   /// raised, as on Android, where each assessment is saved with its own
   /// referral result — another programme's referral on the same visit must
@@ -314,7 +304,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
     required String assessmentType,
     required VisitReferral referral,
   }) {
-    if (neverReferredAssessmentTypes.contains(assessmentType)) {
+    if (VisitSummaryDetails.isNeverReferred(assessmentType)) {
       return (isReferred: false, reasons: null);
     }
     final reasons = referral.reasonsByType[assessmentType];
@@ -2591,7 +2581,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
         );
       }
 
-      final eyeCareOtherDetails = eyeCareSummary(_defaultReferralSiteId);
+      final eyeCareOtherDetails =
+          VisitSummaryDetails.eyeCareSummary(_defaultReferralSiteId);
 
       // Childhood visit: Spice stamps summary.nextVisitDate from birth + age
       // band (AssessmentViewModel, ChildHood_Visit menu).
@@ -2808,7 +2799,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
         if (referredBy.contains(payload.assessmentType)) {
           referralOwner ??= saved;
         }
-        if (!neverReferredAssessmentTypes.contains(payload.assessmentType)) {
+        if (!VisitSummaryDetails.isNeverReferred(payload.assessmentType)) {
           firstReferable ??= saved;
         }
       }

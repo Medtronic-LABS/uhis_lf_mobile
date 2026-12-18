@@ -26,6 +26,27 @@ abstract final class VisitSummaryDetails {
     'EYE_CARE',
   };
 
+  /// Whether [assessmentType] is never referred, under any spelling the
+  /// app uses for it (`eye_care`, `EYECARE`, `EYE`, `FP`, `PW_PROFILE`).
+  static bool isNeverReferred(String? assessmentType) {
+    if (assessmentType == null || assessmentType.isEmpty) return false;
+    if (isEyeCareWireType(assessmentType)) return true;
+    final t = assessmentType.toUpperCase();
+    return neverReferredAssessmentTypes.contains(t) ||
+        t == 'FP' ||
+        t == 'PW_PROFILE';
+  }
+
+  /// Eye care `summary`. Spice EyeCareAssessmentSummaryFragment stamps the
+  /// reporting organisation on every eye care assessment, and
+  /// updateOtherAssessmentDetails defaults referralFacilityType to "-1"
+  /// when no PHU was picked (eye care is never referred, so none ever is).
+  static Map<String, dynamic> eyeCareSummary(String? organizationFhirId) => {
+    if (organizationFhirId != null && organizationFhirId.isNotEmpty)
+      'referredSite': organizationFhirId,
+    'referralFacilityType': '-1',
+  };
+
   /// Whether Step 3 stamps referral keys on a row. A row's own referral
   /// wins (NCD + ANC visit where only ANC refers: NCD gets no facility).
   /// When no row on the visit was saved as referred, the referral came
@@ -361,7 +382,7 @@ abstract final class VisitSummaryDetails {
     // PW, FP and eye care are never referred (Spice has no referral for
     // them), even when another
     // programme on the visit refers.
-    if (isReferred && !neverReferredAssessmentTypes.contains(type)) {
+    if (isReferred && !isNeverReferred(type)) {
       if (referralFacilityType != null && referralFacilityType.isNotEmpty) {
         patch['referralFacilityType'] = referralFacilityType;
       }
