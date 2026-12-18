@@ -57,8 +57,10 @@ abstract final class UnifiedPayloadMapper {
     /// `pregnancyDetail.ancVisitNo`), for PNC's pregnancy-history card.
     int? pncMotherAncVisits,
     /// The ANC count could not be read: leave the pre-filled history
-    /// (parity, living children) out rather than read unknown as none.
+    /// (parity, living children) out rather than read unknown as none,
+    /// keeping only [pncHistoryEnteredKeys], the ones the SK typed.
     bool pncHistoryUnknown = false,
+    Set<String> pncHistoryEnteredKeys = const {},
   }) {
     final payloads = <ProgrammePayload>[];
 
@@ -108,6 +110,7 @@ abstract final class UnifiedPayloadMapper {
           defaultVisitNo: isDeliveryVisit ? 1 : null,
           ancVisits: pncMotherAncVisits,
           historyUnknown: pncHistoryUnknown,
+          historyEnteredKeys: pncHistoryEnteredKeys,
         ),
       ));
     }
@@ -849,6 +852,7 @@ abstract final class UnifiedPayloadMapper {
     int? defaultVisitNo,
     int? ancVisits,
     bool historyUnknown = false,
+    Set<String> historyEnteredKeys = const {},
   }) {
     double? asNum(dynamic v) {
       if (v is num) return v.toDouble();
@@ -967,7 +971,13 @@ abstract final class UnifiedPayloadMapper {
             'parity': d.getValue('parity'),
             'livingChildren': d.getValue('livingChildren'),
           })
-        : const <String, dynamic>{};
+        : historyUnknown
+            // Unknown count: only what the SK typed, never a guess.
+            ? _compact({
+                for (final k in const ['parity', 'livingChildren'])
+                  if (historyEnteredKeys.contains(k)) k: d.getValue(k),
+              })
+            : const <String, dynamic>{};
 
     final contraception = _compact({
       'familyPlanningMethods': d.getValue('familyPlanningMethods'),

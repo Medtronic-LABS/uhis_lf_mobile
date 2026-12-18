@@ -240,7 +240,8 @@ abstract final class VisitSummaryDetails {
   /// apps send the same date; the SK can still pick another date.
   static DateTime pncMotherNextVisitDate([DateTime? now]) {
     final n = now ?? DateTime.now();
-    return DateTime(n.year, n.month, n.day).add(const Duration(days: 3));
+    // Calendar days, not 72 hours: correct across a daylight-saving change.
+    return DateTime(n.year, n.month, n.day + 3);
   }
 
   static Set<Programme> _effectiveProgrammes({

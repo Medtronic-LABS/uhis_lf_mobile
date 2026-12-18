@@ -428,6 +428,58 @@ void main() {
       );
     });
 
+    test('history: no record sends it, unknown keeps only typed values',
+        () {
+      Map<String, dynamic> details({
+        bool unknown = false,
+        Set<String> entered = const {},
+      }) =>
+          UnifiedPayloadMapper.decompose(
+            CanonicalVisitData({
+              ...calm,
+              'parity': 2,
+              'livingChildren': 3,
+            }),
+            {'pncMother'},
+            pncHistoryUnknown: unknown,
+            pncHistoryEnteredKeys: entered,
+          ).single.details;
+      // Read succeeded, no record: none, as Spice `ancVisitNo ?: 0`.
+      expect(details()['pregnancyHistory'],
+          {'parity': 2, 'livingChildren': 3});
+      // Read failed: only what the SK typed on the card.
+      expect(
+        details(unknown: true, entered: {'livingChildren'})[
+            'pregnancyHistory'],
+        {'livingChildren': 3},
+      );
+    });
+
+    test('PNC + child: the soonest row dates the visit', () {
+      // One next-visit date per visit; Step 3 passes the soonest row.
+      final today = DateTime.now();
+      final child = DateTime(today.year, today.month, today.day + 2);
+      expect(
+        VisitSummaryDetails.resolveStep3FollowUpDate(
+          programmes: const {},
+          isReferred: false,
+          firstTimelineDate: child,
+          assessmentTypes: const ['PNC_MOTHER', 'CHILDHOOD_VISIT'],
+        ),
+        child,
+      );
+    });
+
+    test('next visit adds calendar days', () {
+      // 2026-03-29 is a DST change in many zones: still midnight, +3 days.
+      expect(
+        VisitSummaryDetails.pncMotherNextVisitDate(
+          DateTime(2026, 3, 28, 22, 30),
+        ),
+        DateTime(2026, 3, 31),
+      );
+    });
+
     test('ANC count unreadable: pre-filled history is left out', () {
       Map<String, dynamic> details({required bool unknown}) =>
           UnifiedPayloadMapper.decompose(

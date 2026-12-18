@@ -2620,19 +2620,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
 
       // PNC pregnancy-history card: read the ANC count at submit rather
       // than rely on the screen's async load having finished.
-      // A failed read is unknown, not "no ANC visits": the mapper then
-      // leaves the pre-filled history out instead of sending it.
-      int? pncMotherAncVisits;
-      var pncHistoryUnknown = false;
-      if (willEmitPnc) {
-        try {
-          pncMotherAncVisits =
-              (await _pregnancySnapshotForPatient())?.ancVisitNo;
-        } catch (e, st) {
-          pncHistoryUnknown = true;
-          debugPrint('[PncHistory] snapshot read failed: $e\n$st');
-        }
-      }
+      final pncHistory = willEmitPnc ? await readPncHistoryForSubmit() : null;
       final payloads = UnifiedPayloadMapper.decompose(
         _withWireOptionValues(_data),
         formTypes.toSet(),
@@ -2640,8 +2628,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
         memberDateOfBirth: memberDob,
         gestationalAgeWeeks: ancGestationalAgeWeeks,
         previousAncVisits: _previousAncVisits,
-        pncMotherAncVisits: pncMotherAncVisits,
-        pncHistoryUnknown: pncHistoryUnknown,
+        pncMotherAncVisits: pncHistory?.ancVisits,
+        pncHistoryUnknown: pncHistory?.unknown ?? false,
+        pncHistoryEnteredKeys: pncHistory?.enteredKeys ?? const {},
       );
       if (payloads.isEmpty) {
         debugPrint(
@@ -3888,6 +3877,51 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Pregnancy snapshot under the local PK, with memberId as a secondary key.
   Future<PregnancySnapshotRow?> pregnancySnapshot() =>
       _pregnancySnapshotForPatient();
+
+  /// The PNC pregnancy-history inputs at submit, read now rather than
+  /// relying on the screen's async load having finished.
+  ///
+  /// - Read succeeds: `ancVisits` is the mother's ANC count, null when she
+  ///   has no record (read as none, as Spice's `ancVisitNo ?: 0`).
+  /// - Read throws: `unknown` — not "no ANC visits". The mapper then drops
+  ///   values pre-filled from her record but keeps the [enteredKeys] the
+  ///   SK typed or changed on the card. The failure is reported, so a
+  ///   persistent one is visible in release builds too.
+  @visibleForTesting
+  Future<({int? ancVisits, bool unknown, Set<String> enteredKeys})>
+      readPncHistoryForSubmit() async {
+    try {
+      final snap = await _pregnancySnapshotForPatient();
+      return (
+        ancVisits: snap?.ancVisitNo,
+        unknown: false,
+        enteredKeys: const <String>{},
+      );
+    } catch (e, st) {
+      ConsoleLog.warn(
+        '[PncHistory] snapshot read failed (${e.runtimeType})',
+      );
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: e,
+          stack: st,
+          library: 'unified_form_notifier',
+          context: ErrorDescription('reading the PNC pregnancy history'),
+          silent: !kDebugMode,
+        ),
+      );
+      return (
+        ancVisits: null,
+        unknown: true,
+        enteredKeys: {
+          for (final k in const ['parity', 'livingChildren'])
+            if (_data.getValue(k) != null &&
+                _fieldSources[k] != FieldSource.prefilled)
+              k,
+        },
+      );
+    }
+  }
 
   /// Pregnancy snapshot under the local PK, with memberId as a secondary key.
   Future<PregnancySnapshotRow?> _pregnancySnapshotForPatient() async {
