@@ -80,15 +80,16 @@ void main() {
       );
     });
 
-    test('EYE_CARE stamps referral facility when referred, not nextVisitDate', () {
+    test('EYE_CARE gets no nextVisitDate or Step 3 referral facility', () {
+      // Spice saves eye care with a null referral result, so its summary
+      // keeps the "-1" facility type stamped at submit.
       final patch = VisitSummaryDetails.patchFor(
         assessmentType: 'EYE_CARE',
         nextVisitDate: date,
         isReferred: true,
         referralFacilityType: 'Community Clinic',
       );
-      expect(patch.containsKey('nextVisitDate'), isFalse);
-      expect(patch['referralFacilityType'], 'Community Clinic');
+      expect(patch, isEmpty);
     });
 
     test('FAMILY_PLANNING does not stamp nextVisitDate', () {

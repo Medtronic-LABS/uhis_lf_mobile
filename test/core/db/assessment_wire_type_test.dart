@@ -32,13 +32,16 @@ void main() {
   };
 
   // Aliases _wireType accepts, beyond the literal types found in lib/ below.
-  // EYE_CARE is left out here: LEAP-292 (#817) fixes it.
   const storedTypes = [
     'ANC',
     'CATARACT',
     'CHILDHOOD_VISIT',
     'CHILD_MENU',
     'CHILD_IMMUNIZATION',
+    'EYE_CARE',
+    'eye_care',
+    'EYECARE',
+    'EYE',
     'FAMILY_PLANNING',
     'FP',
     'ICCM',
@@ -78,7 +81,6 @@ void main() {
     };
     // Guards the scan itself: it must see the mapper's types.
     expect(found, containsAll(['ANC', 'NCD', 'CHILDHOOD_VISIT', 'ICCM']));
-    found.remove('EYE_CARE'); // LEAP-292 (#817): drop once it merges.
     for (final type in found) {
       final request = LocalAssessmentEntity(
         id: 'w-$type',

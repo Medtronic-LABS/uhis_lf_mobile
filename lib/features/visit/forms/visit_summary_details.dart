@@ -17,13 +17,38 @@ abstract final class VisitSummaryDetails {
   /// Recovered) — so another programme's referral on the same visit must not
   /// mark them referred, at submit or at Step 3 Accept: for FP the server
   /// would open a FAMILY_PLANNING referral ticket (createReferralTicket).
-  /// Pregnancy outcome too: Spice `calculatePregnancyOutcomeStatus` only
-  /// records "Recovered", so the row is never referred and has no summary.
+  /// Spice has no referral for these: PW and FP summaries have no referral
+  /// field, and eye care saves with a null referral result
+  /// (EyeCareAssessmentFragment.onFormSubmit). Pregnancy outcome too:
+  /// Spice `calculatePregnancyOutcomeStatus` only records "Recovered", so
+  /// the row is never referred and has no summary.
   static const neverReferredAssessmentTypes = {
     'PWPROFILE',
     'FAMILY_PLANNING',
     'PREGNANCY_OUTCOME',
     'PREGNANCYOUTCOME',
+    'EYE_CARE',
+  };
+
+  /// Whether [assessmentType] is never referred, under any spelling the
+  /// app uses for it (`eye_care`, `EYECARE`, `EYE`, `FP`, `PW_PROFILE`).
+  static bool isNeverReferred(String? assessmentType) {
+    if (assessmentType == null || assessmentType.isEmpty) return false;
+    if (isEyeCareWireType(assessmentType)) return true;
+    final t = assessmentType.toUpperCase();
+    return neverReferredAssessmentTypes.contains(t) ||
+        t == 'FP' ||
+        t == 'PW_PROFILE';
+  }
+
+  /// Eye care `summary`. Spice EyeCareAssessmentSummaryFragment stamps the
+  /// reporting organisation on every eye care assessment, and
+  /// updateOtherAssessmentDetails defaults referralFacilityType to "-1"
+  /// when no PHU was picked (eye care is never referred, so none ever is).
+  static Map<String, dynamic> eyeCareSummary(String? organizationFhirId) => {
+    if (organizationFhirId != null && organizationFhirId.isNotEmpty)
+      'referredSite': organizationFhirId,
+    'referralFacilityType': '-1',
   };
 
   /// Whether Step 3 stamps referral keys on a row. A row's own referral
@@ -467,15 +492,12 @@ abstract final class VisitSummaryDetails {
       _ => nextVisitDate != null,
     };
 
-    if (stampNextVisit && nextVisitDate != null) {
+    // Spice's eye care summary has no nextVisitDate, in any spelling (the
+    // switch above only names EYE_CARE).
+    if (stampNextVisit && nextVisitDate != null && !isEyeCareWireType(type)) {
       patch['nextVisitDate'] = formatNextVisitDate(nextVisitDate);
     }
 
-    // Referral facility keys — Spice RMNCH / NCD / TB / Eye summary spinners.
-    // Eye's `referredSite` (org FHIR) stays from form submit; site id / type
-    // from Step 3 still merge when referred. PW and FP are never referred
-    // (their Spice summaries have no referral field), even when another
-    // programme on the visit refers.
     // Childhood: Spice's summary screen hides the PHU picker for a child
     // (AssessmentRMNCHSummaryFragment.bindChildHoodSummary), so no Step 3
     // facility is added: the referred default-facility id stamped at submit
@@ -494,7 +516,11 @@ abstract final class VisitSummaryDetails {
       return patch;
     }
 
-    if (isReferred && !neverReferredAssessmentTypes.contains(type)) {
+    // Referral facility keys — Spice RMNCH / NCD / TB summary spinners.
+    // Eye's `referredSite` and "-1" facility type stay from form submit.
+    // PW, FP and eye care are never referred (Spice has no referral for
+    // them), even when another programme on the visit refers.
+    if (isReferred && !isNeverReferred(type)) {
       if (referralFacilityType != null && referralFacilityType.isNotEmpty) {
         patch['referralFacilityType'] = referralFacilityType;
       }

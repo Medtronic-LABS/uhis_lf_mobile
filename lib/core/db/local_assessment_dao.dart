@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../clinical/anc_spice_labels.dart';
 import '../clinical/assessment_thresholds.dart';
+import '../../features/visit/forms/visit_summary_details.dart';
 import '../../features/visit/models/anc_assessment.dart';
 import '../debug/console_log.dart';
 import '../models/json_read.dart';
@@ -332,7 +333,7 @@ class LocalAssessmentEntity {
       'referredReasons': _joinedReferredReasons(referredReasons),
       // otherDetails may stash Flutter-only keys (e.g. encounterId) — strip
       // before emitting the Spice top-level `summary`.
-      if (_wireSummary(otherDetails) case final summary?) 'summary': summary,
+      'summary': ?_wireSummary(otherDetails, wireType),
       'encounter': {
         'householdId': householdId,
         'memberId': memberId,
@@ -370,7 +371,27 @@ class LocalAssessmentEntity {
 
   /// Decodes [otherDetails] into the wire `summary`, dropping internal keys
   /// that must not leave the device (notably `encounterId`).
-  static Map<String, dynamic>? _wireSummary(String? otherDetails) {
+  static Map<String, dynamic>? _wireSummary(
+    String? otherDetails,
+    String wireType,
+  ) {
+    final summary = _decodedSummary(otherDetails);
+    // Eye care is never referred. Rows saved before LEAP-292 may have no
+    // summary, or a Step 3 facility (referralFacilityType, referredSiteId)
+    // from a combined visit: force Spice's "-1" and drop the facility, so
+    // old and new rows reach the backend's EYE_CARE branch in one shape.
+    // `referredSite` (the reporting organisation) is Spice's and stays;
+    // Spice's eye care summary has no nextVisitDate.
+    if (wireType == 'EYE_CARE') {
+      return {...?summary}
+        ..remove('referredSiteId')
+        ..remove('nextVisitDate')
+        ..['referralFacilityType'] = '-1';
+    }
+    return summary;
+  }
+
+  static Map<String, dynamic>? _decodedSummary(String? otherDetails) {
     if (otherDetails == null || otherDetails.isEmpty) return null;
     try {
       final decoded = jsonDecode(otherDetails);
@@ -406,9 +427,14 @@ class LocalAssessmentEntity {
   ///   Flutter "PNC_CHILD" → Android "PNC_NEONATE"
   ///   Flutter "CHILDHOOD_VISIT" → Android "CHILDHOOD_VISIT"
   ///   Flutter "ICCM" / "IMCI" → Android "ICCM"
-  ///   Flutter "EYE_CARE" → Android "eye_care"
+  ///   Flutter "EYE_CARE" (any spelling) → Android "EYE_CARE"
   ///   Flutter "FP" → Android "FAMILY_PLANNING"
   static String _wireType(String assessmentType) {
+    // Every eye care spelling the never-referred check accepts (EYE_CARE,
+    // EYECARE, EYE) goes out as the one the backend matches.
+    if (VisitSummaryDetails.isEyeCareWireType(assessmentType)) {
+      return 'EYE_CARE';
+    }
     return switch (assessmentType.toUpperCase()) {
       'PNC_CHILD' || 'PNC_NEONATE' || 'PNC_NEONATAL' => 'PNC_NEONATE',
       // Android sends the menu id uppercased: RMNCH.getMenuName returns
@@ -426,7 +452,11 @@ class LocalAssessmentEntity {
       // Uppercased like every Android type; the backend matches
       // Constants.ICCM ("ICCM"). The details key stays "iccm".
       'ICCM' || 'IMCI' => 'ICCM',
-      'EYE_CARE' => 'eye_care',
+      // Eye care (handled above): Android stores the menu id "eye_care"
+      // uppercased (AssessmentRepository.saveAssessment), so the wire type
+      // is "EYE_CARE": the backend only matches Constants.EYE_CARE, and
+      // with "eye_care" it saved no eye care observation, summary or
+      // ticket. The details key stays "eye_care" (_wrapDetailsForType).
       // Android stores the FP menu id uppercased and sends the stored value, so
       // the wire type is "FAMILY_PLANNING" (not the lowercase menu id).
       'FAMILY_PLANNING' || 'FP' => 'FAMILY_PLANNING',
@@ -559,7 +589,10 @@ class LocalAssessmentEntity {
     String assessmentType,
     Map<String, dynamic> details,
   ) {
-    final t = assessmentType.toUpperCase();
+    // Eye care, any spelling (see _wireType).
+    final t = VisitSummaryDetails.isEyeCareWireType(assessmentType)
+        ? 'EYE_CARE'
+        : assessmentType.toUpperCase();
 
     // PNC_NEONATE and CHILDHOOD_VISIT require a "cbs" sibling alongside the
     // programme wrapper — Android OfflineSyncRepository.getAssessmentDetails()
@@ -613,9 +646,8 @@ class LocalAssessmentEntity {
       // Eye care: FormResultComposer.addToMenuGroup(menuType = "eye_care")
       // nests the eyeCare / generalInformation card families under the menu id.
       'EYE_CARE' => 'eye_care',
-      // All others — TB, EPI — are flat pass-through
       'CHILD_IMMUNIZATION' => 'childImmunization',
-      // All others — TB, EPI, EYE_CARE, CATARACT — are flat pass-through
+      // All others — TB, EPI, CATARACT — are flat pass-through
       // (Android OfflineSyncRepository default branch).
       _ => null,
     };

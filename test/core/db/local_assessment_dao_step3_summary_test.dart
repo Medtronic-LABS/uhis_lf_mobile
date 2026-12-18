@@ -74,4 +74,54 @@ void main() {
     expect(summary['referralFacilityType'], 'Community Clinic');
     expect(summary['encounterId'], encounterId);
   });
+
+  test('eye care keeps referredSite and "-1" after a Step 3 referral',
+      () async {
+    // Combined visit: child immunisation referred (overdue vaccine), eye
+    // care on the same encounter. Step 3 must not change eye care's summary.
+    const encounterId = 'enc-eye';
+    LocalAssessmentEntity row(String id, String type, Map summary, bool ref) =>
+        LocalAssessmentEntity(
+          id: id,
+          householdMemberLocalId: 1,
+          patientId: 'p1',
+          assessmentType: type,
+          assessmentDetails: '{}',
+          otherDetails: jsonEncode({...summary, 'encounterId': encounterId}),
+          isReferred: ref,
+          syncStatus: AssessmentSyncStatus.pending,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        );
+    await dao.insert(row(
+      'eye',
+      'EYE_CARE',
+      VisitSummaryDetails.eyeCareSummary('981'),
+      false,
+    ));
+    await dao.insert(row('epi', 'CHILD_IMMUNIZATION', {}, true));
+
+    await dao.mergeOtherDetailsForEncounter(
+      encounterId: encounterId,
+      patchFor: (r) => VisitSummaryDetails.patchFor(
+        assessmentType: r.assessmentType,
+        isReferred: VisitSummaryDetails.summaryReferred(
+          rowReferred: r.isReferred,
+          anyRowReferred: true,
+          visitReferred: true,
+        ),
+        referralFacilityType: 'upazila',
+        referredSiteId: '55',
+      ),
+    );
+
+    final rows = {for (final r in await dao.getUnsynced()) r.id: r};
+    final eye = rows['eye']!.toApiRequest(provenance: null);
+    expect(eye['summary'], {
+      'referredSite': '981',
+      'referralFacilityType': '-1',
+    });
+    final epi = jsonDecode(rows['epi']!.otherDetails!) as Map;
+    expect(epi['referralFacilityType'], 'upazila');
+  });
 }

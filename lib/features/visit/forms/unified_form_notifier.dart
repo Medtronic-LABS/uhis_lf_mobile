@@ -330,8 +330,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// raised, as on Android, where each assessment is saved with its own
   /// referral result — another programme's referral on the same visit must
   /// not mark it referred (the server would open a referral ticket for it).
-  /// [neverReferredAssessmentTypes] (PW, FP, PO) are never referred.
-  /// A pregnancy outcome still sends Spice's fixed reason
+  /// [neverReferredAssessmentTypes] (PW, FP, PO, eye care) are never
+  /// referred. A pregnancy outcome still sends Spice's fixed reason
   /// ([pregnancyOutcomeReason]) with patientStatus "Recovered".
   static ({bool isReferred, List<String>? reasons}) referralForAssessment({
     required String assessmentType,
@@ -340,7 +340,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
     if (_isPregnancyOutcome(assessmentType)) {
       return (isReferred: false, reasons: const [pregnancyOutcomeReason]);
     }
-    if (neverReferredAssessmentTypes.contains(assessmentType)) {
+    if (VisitSummaryDetails.isNeverReferred(assessmentType)) {
       return (isReferred: false, reasons: null);
     }
     final reasons = referral.reasonsByType[assessmentType];
@@ -2677,11 +2677,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
         );
       }
 
-      // Spice BDEyeCareAssessmentSummaryFragment stamps the reporting
-      // organisation onto every eye care assessment, referred or not.
-      final eyeCareOtherDetails = _defaultReferralSiteId?.isNotEmpty == true
-          ? {'referredSite': _defaultReferralSiteId}
-          : null;
+      final eyeCareOtherDetails =
+          VisitSummaryDetails.eyeCareSummary(_defaultReferralSiteId);
 
       // Childhood visit: Spice stamps summary.nextVisitDate from birth + age
       // band (AssessmentViewModel, ChildHood_Visit menu).
@@ -2923,7 +2920,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
         if (referredBy.contains(payload.assessmentType)) {
           referralOwner ??= saved;
         }
-        if (!neverReferredAssessmentTypes.contains(payload.assessmentType)) {
+        if (!VisitSummaryDetails.isNeverReferred(payload.assessmentType)) {
           firstReferable ??= saved;
         }
       }
