@@ -294,7 +294,8 @@ abstract final class UnifiedPayloadMapper {
             spiceBmi(height?.toDouble(), weight?.toDouble())
         : null;
     final temperature = asNum(d.getValue('temperature'));
-    final pulse = d.getValue('pulse');
+    // Spice's pulse is a decimal field (inputType 8192): 80.0, not 80.
+    final pulse = asNum(d.getValue('pulse'));
     final fundalHeight = asNum(d.getValue('fundalHeight'));
 
     // Android sends systolic/diastolic as integer strings ("139", "88").
@@ -322,7 +323,9 @@ abstract final class UnifiedPayloadMapper {
       if (pulse != null) 'pulse': pulse,
       if (pulse != null) 'pulseUnit': 'bpm',
       if (fundalHeight != null) 'fundalHeight': fundalHeight,
-      if (fundalHeight != null) 'fundalHeightUnit': 'cm',
+      // Spice FormGenerator writes a field's unit when it builds the field,
+      // so UHIS sends fundalHeightUnit before fundal height is asked.
+      'fundalHeightUnit': 'cm',
       'hemoglobin': d.getValue('hemoglobin'),
       'fetalHeartRate': d.getValue('fetalHeartRate'),
       'fetalMovement': d.getValue('fetalMovement'),
@@ -371,18 +374,20 @@ abstract final class UnifiedPayloadMapper {
       if (!hasRbs && glucoseValue == null) 'bloodSugarRandom': d.getValue('bloodSugarRandom'),
     });
 
-    // dangerSigns: always include collected trimester lists.
+    // Danger signs: only the age group the form shows, as Spice (it never
+    // sends a hidden group; the backend skips a missing or empty list).
     final dangerSigns = <String, dynamic>{};
-    final ds12 = d.getValue('dangerSignsExperienced12');
-    if (ds12 != null) dangerSigns['dangerSignsExperienced12'] = ds12;
-    final ds13 = d.getValue('dangerSignsExperienced13To27');
-    if (ds13 != null) dangerSigns['dangerSignsExperienced13To27'] = ds13;
-    final ds28 = d.getValue('dangerSignsExperienced28To40');
-    if (ds28 != null) dangerSigns['dangerSignsExperienced28To40'] = ds28;
+    for (final k in const [
+      'dangerSignsExperienced12',
+      'dangerSignsExperienced13To27',
+      'dangerSignsExperienced28To40',
+    ]) {
+      final v = d.getValue(k);
+      if (v == null || (v is List && v.isEmpty) || !shown(k)) continue;
+      dangerSigns[k] = v;
+    }
     final eclampsia = d.getValue('eclampsia');
     if (eclampsia != null) dangerSigns['eclampsia'] = eclampsia;
-    // Always send at least the first-trimester key so backend danger-sign check has a target.
-    dangerSigns.putIfAbsent('dangerSignsExperienced12', () => <String>[]);
 
     // Fan-out: whichever IFA/Calcium field survived the semantic dedup feeds
     // every relevant programme payload via union reads.
@@ -402,16 +407,20 @@ abstract final class UnifiedPayloadMapper {
     final showFolic = shown('folicAcidProvided');
     final showIfa = shown('ifaProvided');
     final showCalcium = shown('calciumProvided');
+    // Tablet counts are phone-type fields in Spice (inputType 3), which keep
+    // the typed text: "30", not 30.
+    final count = _asWholeNumberText;
     final vaccination = _compact({
       'ttTdCompleted': d.getValue('ttTdCompleted'),
       if (showFolic)
-        'folicAcidTotalConsumed': d.getValue('folicAcidTotalConsumed') ??
-            d.getValue('folicAcidTablets'),
-      if (showFolic) 'folicAcidProvided': d.getValue('folicAcidProvided'),
-      if (showIfa) 'ifaTotalConsumed': ifaConsumed,
-      if (showIfa) 'ifaProvided': ifaProvided,
-      if (showCalcium) 'calciumTotalConsumed': calciumConsumed,
-      if (showCalcium) 'calciumProvided': calciumProvided,
+        'folicAcidTotalConsumed': count(d.getValue('folicAcidTotalConsumed') ??
+            d.getValue('folicAcidTablets')),
+      if (showFolic)
+        'folicAcidProvided': count(d.getValue('folicAcidProvided')),
+      if (showIfa) 'ifaTotalConsumed': count(ifaConsumed),
+      if (showIfa) 'ifaProvided': count(ifaProvided),
+      if (showCalcium) 'calciumTotalConsumed': count(calciumConsumed),
+      if (showCalcium) 'calciumProvided': count(calciumProvided),
     });
 
     final birthPrep = _compact({
@@ -537,7 +546,8 @@ abstract final class UnifiedPayloadMapper {
     return {
       if (visitNo != null) 'visitNo': visitNo,
       // Spice AssessmentRMNCHFragment.evaluateAndAddAncSummaryData stamps this.
-      'ancVisitDate': DateTime.now().toUtc().toIso8601String(),
+      // Spice: the visit's local date with a fixed midnight-UTC suffix.
+      'ancVisitDate': _asDateWire(DateTime.now().toIso8601String()),
       if (bmiCategory != null) 'bmiCategory': bmiCategory,
       if (medHx.isNotEmpty) 'medicalHistoryPhysicalExamination': medHx,
       if (pointOfCare.isNotEmpty) 'pointOfCareInvestigations': pointOfCare,

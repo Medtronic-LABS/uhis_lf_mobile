@@ -55,12 +55,14 @@ class _OfflineSyncScreenState extends State<OfflineSyncScreen> {
 
     final result = await push.pushAll(syncMode: 'ManualSync');
 
-    // When nothing was pending, still warm-pull like Spice (download path).
-    if (!result.hadWork) {
+    // Pull after a push the server accepted, and when nothing was pending,
+    // as Spice does (GetSyncStatusWorker → fetchSyncedData). The pull is
+    // what gives a just-pushed member her server patientId.
+    if (!result.hadWork || result.success) {
       try {
         await syncSvc.warmSync();
       } catch (e) {
-        debugPrint('[OfflineSyncScreen] warmSync after empty push: $e');
+        debugPrint('[OfflineSyncScreen] warmSync after push: $e');
       }
     }
 

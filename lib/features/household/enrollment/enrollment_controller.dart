@@ -46,7 +46,9 @@ class EnrollmentController extends ChangeNotifier {
     MemberDao? memberDao,
     PatientDao? patientDao,
     EnrollmentOptionIds? optionIds,
+    Future<void> Function()? onPushed,
   })  : _auth = auth,
+        _onPushed = onPushed,
         _repo = (auth != null && apiClient != null)
             ? EnrollmentRepository(apiClient)
             : null,
@@ -69,6 +71,12 @@ class EnrollmentController extends ChangeNotifier {
   final HouseholdDao? _householdDao;
   final MemberDao? _memberDao;
   final PatientDao? _patientDao;
+
+  /// Runs after a registration push the server accepted. Spice fetches
+  /// straight after every push (GetSyncStatusWorker → fetchSyncedData); that
+  /// is how a member gets the patientId the server generated for it, which
+  /// her later assessments then carry.
+  final Future<void> Function()? _onPushed;
 
   Household? _household;
   HouseholdHeadInfo? _householdHead;
@@ -502,6 +510,7 @@ class EnrollmentController extends ChangeNotifier {
     // these rows either — they stay InProgress (excluded from getUnsynced)
     // until status stamps Success or [_requeueForSync] reopens them.
     SyncActivity.householdMemberPushInFlight = true;
+    var pushed = false;
     try {
       await repo.postEnrollment(body);
       await repo.pollAndApplyFhirIds(
@@ -513,6 +522,7 @@ class EnrollmentController extends ChangeNotifier {
         householdIds: [hhLocalId],
         memberIds: memberLocalIds,
       );
+      pushed = true;
       debugPrint('[EnrollmentController] background push done');
     } on DioException catch (e) {
       final network = _isNetworkError(e);
@@ -545,6 +555,14 @@ class EnrollmentController extends ChangeNotifier {
       // concurrent pushAll (it will clear both locks in its own finally).
       if (!OfflinePushService.isPushInFlight) {
         SyncActivity.householdMemberPushInFlight = false;
+      }
+    }
+    // After the push lock is released, so the pull is not held back by it.
+    if (pushed && _onPushed != null) {
+      try {
+        await _onPushed();
+      } catch (e) {
+        debugPrint('[EnrollmentController] fetch after push failed: $e');
       }
     }
   }
