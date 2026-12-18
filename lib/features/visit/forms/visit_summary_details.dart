@@ -373,7 +373,9 @@ abstract final class VisitSummaryDetails {
       _ => nextVisitDate != null,
     };
 
-    if (stampNextVisit && nextVisitDate != null) {
+    // Spice's eye care summary has no nextVisitDate, in any spelling (the
+    // switch above only names EYE_CARE).
+    if (stampNextVisit && nextVisitDate != null && !isEyeCareWireType(type)) {
       patch['nextVisitDate'] = formatNextVisitDate(nextVisitDate);
     }
 

@@ -145,6 +145,48 @@ void main() {
       expect(request['summary'], {'referralFacilityType': '-1'});
     });
 
+    // PR #817 review: a combined-visit row saved before the fix may carry
+    // a Step 3 facility. Eye care is never referred, so it is dropped.
+    test('a Step 3 facility on an old row is replaced by "-1"', () {
+      final request = entity(
+        otherDetails: jsonEncode({
+          'referredSite': '981',
+          'referralFacilityType': 'upazila',
+          'referredSiteId': '55',
+          'nextVisitDate': '2026-12-20T00:00:00+00:00',
+        }),
+      ).toApiRequest(provenance: null);
+      expect(request['summary'], {
+        'referredSite': '981',
+        'referralFacilityType': '-1',
+      });
+    });
+
+    test('Step 3 stamps no next visit date for any eye care spelling', () {
+      for (final t in ['EYE_CARE', 'EYECARE', 'eye care', 'EYE']) {
+        expect(
+          VisitSummaryDetails.patchFor(
+            assessmentType: t,
+            nextVisitDate: DateTime(2026, 12, 20),
+            isReferred: false,
+          ),
+          isEmpty,
+          reason: t,
+        );
+      }
+    });
+
+    test('every eye care spelling goes out as EYE_CARE under eye_care', () {
+      for (final t in ['EYE_CARE', 'eye_care', 'EYECARE', 'EyeCare', 'EYE',
+          'eye care']) {
+        final request = entity(type: t).toApiRequest(provenance: null);
+        expect(request['assessmentType'], 'EYE_CARE', reason: t);
+        final details = request['assessmentDetails'] as Map;
+        expect(details.keys, ['eye_care'], reason: t);
+        expect(request['summary'], {'referralFacilityType': '-1'}, reason: t);
+      }
+    });
+
     test('other types are not given a summary', () {
       final request = LocalAssessmentEntity(
         id: 'n1',
