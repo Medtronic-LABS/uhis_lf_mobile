@@ -1,8 +1,7 @@
 import '../../../core/clinical/anc_spice_labels.dart';
-import '../../../core/clinical/assessment_thresholds.dart';
+import '../../../core/clinical/pnc_spice_rules.dart';
 import '../../../core/clinical/referral_evaluator.dart';
 import '../../../core/debug/console_log.dart';
-import '../../../core/risk/pnc_status.dart';
 import '../models/anc_assessment.dart';
 import 'canonical_visit_data.dart';
 import 'unified_section_rules.dart';
@@ -54,6 +53,14 @@ abstract final class UnifiedPayloadMapper {
     double? gestationalAgeWeeks,
     /// ANC visits saved before this one, for the "fewer than 3 ANCs" gap.
     int? previousAncVisits,
+    /// The mother's ANC visits in this pregnancy (Spice
+    /// `pregnancyDetail.ancVisitNo`), for PNC's pregnancy-history card.
+    int? pncMotherAncVisits,
+    /// The ANC count could not be read: leave the pre-filled history
+    /// (parity, living children) out rather than read unknown as none,
+    /// keeping only [pncHistoryEnteredKeys], the ones the SK typed.
+    bool pncHistoryUnknown = false,
+    Set<String> pncHistoryEnteredKeys = const {},
   }) {
     final payloads = <ProgrammePayload>[];
 
@@ -98,7 +105,13 @@ abstract final class UnifiedPayloadMapper {
         // visitNo is assigned in UnifiedFormNotifier from
         // patient_pregnancy_snapshot.pnc_visit_no (+1). Fallback 1 only when
         // that path missed (e.g. unit tests without a snapshot dao write).
-        details: _toPncMother(data, defaultVisitNo: isDeliveryVisit ? 1 : null),
+        details: _toPncMother(
+          data,
+          defaultVisitNo: isDeliveryVisit ? 1 : null,
+          ancVisits: pncMotherAncVisits,
+          historyUnknown: pncHistoryUnknown,
+          historyEnteredKeys: pncHistoryEnteredKeys,
+        ),
       ));
     }
 
@@ -822,9 +835,24 @@ abstract final class UnifiedPayloadMapper {
     return days < 0 ? 0 : days;
   }
 
+  /// The `pncMother` details [decompose] sends, for callers that must
+  /// agree with them (the visit referral reads `motherRisks` / `pncGaps`).
+  /// [d] must already hold wire option codes.
+  static Map<String, dynamic> pncMotherDetails(
+    CanonicalVisitData d, {
+    int? defaultVisitNo,
+    int? ancVisits,
+  }) =>
+      _toPncMother(d, defaultVisitNo: defaultVisitNo, ancVisits: ancVisits);
+
+  /// [ancVisits]: the mother's ANC visits this pregnancy; null reads as
+  /// none, as Spice does (`ancVisitNo ?: 0`).
   static Map<String, dynamic> _toPncMother(
     CanonicalVisitData d, {
     int? defaultVisitNo,
+    int? ancVisits,
+    bool historyUnknown = false,
+    Set<String> historyEnteredKeys = const {},
   }) {
     double? asNum(dynamic v) {
       if (v is num) return v.toDouble();
@@ -870,30 +898,34 @@ abstract final class UnifiedPayloadMapper {
     final ifaTabletsConsumed = d.getValue('ifaTabletsConsumed') ??
         d.getValue('ifaTotalConsumed') ??
         d.getValue('ifaTablets');
-    final ifaTabletsProvided =
-        d.getValue('ifaTabletsProvided') ?? d.getValue('ifaProvided');
     final calciumTabletsConsumed = d.getValue('calciumTabletsConsumed') ??
         d.getValue('calciumTotalConsumed') ??
         d.getValue('calciumTablets');
-    final calciumTabletsProvided =
-        d.getValue('calciumTabletsProvided') ?? d.getValue('calciumProvided');
 
+    // Spice FormGenerator writes `<id>Unit` for every unit field when the
+    // form is built, answered or not, so all eight units always go out.
+    // Spice's PNC form has no IFA / calcium "provided" fields.
     final maternal = _compact({
       if (rawSys != null) 'systolic': bpStr(rawSys),
-      if (rawSys != null) 'systolicUnit': 'mmHg',
+      'systolicUnit': 'mmHg',
       if (rawDia != null) 'diastolic': bpStr(rawDia),
-      if (rawDia != null) 'diastolicUnit': 'mmHg',
+      'diastolicUnit': 'mmHg',
       if (rawPulse != null) 'pulse': bpStr(rawPulse),
-      if (rawPulse != null) 'pulseUnit': 'per minute',
+      'pulseUnit': 'per minute',
       if (weight != null) 'weight': weight,
-      if (weight != null) 'weightUnit': 'kg',
+      'weightUnit': 'kg',
       if (temperature != null) 'temperature': temperature,
-      if (temperature != null) 'temperatureUnit': '°F',
+      'temperatureUnit': '°F',
       'hemoglobin': d.getValue('hemoglobin'),
-      if (d.getValue('hemoglobin') != null) 'hemoglobinUnit': 'g/dL',
-      'urinaryAlbumin': d.getValue('urinaryAlbumin'),
-      'urinaryBilirubin': d.getValue('urinaryBilirubin'),
-      'edema': d.getValue('oedema') ?? d.getValue('edema'),
+      'hemoglobinUnit': 'g/dL',
+      // Spice PNC option codes: albumin `present`/`absent`/`NA`, bilirubin
+      // `present`/`absent`/`na` (rows saved as `Present` still read right).
+      'urinaryAlbumin': _pncLabCode(d.getValue('urinaryAlbumin')),
+      'urinaryBilirubin': _pncLabCode(
+        d.getValue('urinaryBilirubin'),
+        notTested: 'na',
+      ),
+      'edema': _pncLabCode(d.getValue('oedema') ?? d.getValue('edema')),
       'postpartumDangerSigns': d.getValue('postpartumDangerSigns'),
       'htnPatient': d.getValue('htnPatient'),
       'dmPatient': d.getValue('dmPatient'),
@@ -902,33 +934,52 @@ abstract final class UnifiedPayloadMapper {
       'onTreatmentHtnEclampsia': d.getValue('onTreatmentHtnEclampsia'),
       'onTreatmentDmGdm': d.getValue('onTreatmentDmGdm'),
       'vitaminAConsumed': d.getValue('vitaminAConsumed'),
-      'ifaTabletsProvided': ifaTabletsProvided,
       'ifaTabletsConsumed': ifaTabletsConsumed,
-      'calciumTabletsProvided': calciumTabletsProvided,
       'calciumTabletsConsumed': calciumTabletsConsumed,
       if (glucoseType != null && glucoseValue != null)
         'bloodSugar': isFastingType ? 'fasting' : 'random',
       if (hasFbs) 'fastingBloodSugar': glucoseValue,
-      if (hasFbs) 'fastingBloodSugarUnit': 'mmol/L',
+      'fastingBloodSugarUnit': 'mmol/L',
       if (hasRbs) 'randomBloodSugar': glucoseValue,
-      if (hasRbs) 'randomBloodSugarUnit': 'mmol/L',
+      'randomBloodSugarUnit': 'mmol/L',
     });
     if (hasFbs || hasRbs) {
       maternal['bgTakenOn'] = DateTime.now().toUtc().toIso8601String();
     }
-    for (final sign in const [
-      'heavyBleeding', 'foulSmellDischarge', 'severeAbdominalPain',
-      'difficultyBreathing', 'convulsions', 'unconsciousness',
-    ]) {
-      final v = d.getValue(sign);
-      if (v != null) maternal[sign] = v;
-    }
+    // Danger signs go out only as the coded `postpartumDangerSigns` list,
+    // which is what Spice sends and what PncSpiceRules evaluates. No PNC
+    // field writes separate keys such as `heavyBleeding`, so none are
+    // copied (`convulsions` is an ICCM field and must not leak in here).
 
-    final pregnancy = _compact({
-      'parity': d.getValue('parity'),
-      'gravida': d.getValue('gravida'),
-      'livingChildren': d.getValue('livingChildren'),
-    });
+    // Spice's PNC pregnancy-history card has parity and living children
+    // only (no gravida). They are pre-filled from the pregnancy record, so
+    // send them only when the form shows the card (Spice resets the card's
+    // fields when it hides it) — the form's own rule, so they can't drift.
+    final visitNo = d.getValue('pncVisitNumber') ??
+        d.getValue('visitNo') ??
+        defaultVisitNo;
+    final showHistory = !historyUnknown &&
+        FieldVisibilityRules.isPncPregnancyHistoryShown(
+          pncVisitNumber: asInt(visitNo),
+          ancVisitNumber: (ancVisits ?? 0) + 1,
+        );
+    final pregnancy = showHistory
+        ? _compact({
+            'parity': d.getValue('parity'),
+            'livingChildren': d.getValue('livingChildren'),
+          })
+        // Unknown count: only what the SK typed, never a guess, and only
+        // on a visit that shows the card (visit 1; the ANC part of the
+        // rule is what could not be read).
+        : historyUnknown &&
+                FieldVisibilityRules.isPncPregnancyHistoryShown(
+                  pncVisitNumber: asInt(visitNo),
+                )
+            ? _compact({
+                for (final k in const ['parity', 'livingChildren'])
+                  if (historyEnteredKeys.contains(k)) k: d.getValue(k),
+              })
+            : const <String, dynamic>{};
 
     final contraception = _compact({
       'familyPlanningMethods': d.getValue('familyPlanningMethods'),
@@ -937,116 +988,45 @@ abstract final class UnifiedPayloadMapper {
     final daysSinceDelivery = asInt(d.getValue('daysSinceDelivery')) ??
         computeDaysSinceDelivery(d);
 
-    // Spice AssessmentRMNCHFragment.evaluateAndAddPncSummaryData
-    final tempC =
-        temperature == null ? null : fahrenheitToCelsius(temperature);
-    final pulseBpm = asInt(rawPulse);
-    final hb = asNum(d.getValue('hemoglobin'));
-    final htnYes = _isYesNo(d.getValue('htnPatient'));
-    final eclampsiaYes = _isYesNo(d.getValue('eclampsia'));
-    final dmYes = _isYesNo(d.getValue('dmPatient'));
-    final gdmYes = _isYesNo(d.getValue('gdmPatient'));
-    final onHtnTx = _isYesNo(d.getValue('onTreatmentHtnEclampsia'));
-    final onDmTx = _isYesNo(d.getValue('onTreatmentDmGdm'));
-    final vitaminAYes = _isYesNo(d.getValue('vitaminAConsumed'));
-
-    final referral = PncReferralEvaluator.evaluate(
-      hasDangerSigns: _hasPostpartumDangerSigns(d),
-      systolic: asNum(rawSys),
-      diastolic: asNum(rawDia),
-      temperatureCelsius: tempC,
-      pulseBpm: pulseBpm,
-      hemoglobinGdL: hb,
-      fastingGlucoseMmol: hasFbs ? glucoseValue : null,
-      randomGlucoseMmol: hasRbs ? glucoseValue : null,
-      urinaryBilirubin: d.getValue('urinaryBilirubin')?.toString(),
-      urinaryAlbumin: d.getValue('urinaryAlbumin')?.toString(),
-      edema: (d.getValue('oedema') ?? d.getValue('edema'))?.toString(),
-      hasKnownHtnEclampsia: htnYes == true || eclampsiaYes == true,
-      onHtnTreatment: onHtnTx,
-      hasKnownDmGdm: dmYes == true || gdmYes == true,
-      onDmTreatment: onDmTx,
-    );
-
-    final gapsResult = PncReferralEvaluator.evaluateGaps(
-      vitaminAConsumed: vitaminAYes,
+    // Spice AssessmentRMNCHFragment.evaluateAndAddPncSummaryData: the
+    // rules run on the map as sent, so risks match the answers beside them.
+    final spice = PncSpiceRules.evaluate(
+      maternal,
       daysSinceDelivery: daysSinceDelivery,
-      ifaTabletsConsumed: asInt(ifaTabletsConsumed),
-      calciumTabletsConsumed: asInt(calciumTabletsConsumed),
-      familyPlanningMethod:
-          d.getValue('familyPlanningMethods')?.toString(),
+      familyPlanningMethod: d.getValue('familyPlanningMethods'),
     );
-
-    final motherRisks = <String, dynamic>{};
-    if (referral.urgentConditions.isNotEmpty) {
-      motherRisks['URGENT'] = referral.urgentConditions;
-    }
-    if (referral.nonUrgentConditions.isNotEmpty) {
-      motherRisks['NON_URGENT'] = referral.nonUrgentConditions;
-    }
-
-    final gv = glucoseValue;
-    final highSugar = gv != null &&
-        ((hasFbs && gv >= pncFbsHighMmol) || (hasRbs && gv >= pncRbsHighMmol));
+    final motherRisks = spice.motherRisks;
 
     final pncIllness = <String, dynamic>{
       'dmPatient': d.getValue('dmPatient'),
       'gdmPatient': d.getValue('gdmPatient'),
       'htnPatient': d.getValue('htnPatient'),
       'eclampsia': d.getValue('eclampsia'),
-      'anemia': PncStatus.anemiaLevel(hb),
-      'bloodSugar': highSugar,
+      'anemia': spice.anemiaLevel,
+      'bloodSugar': spice.highBloodSugar,
     };
 
     return _compact({
       if (maternal.isNotEmpty) 'maternalHealthAssessment': maternal,
       if (pregnancy.isNotEmpty) 'pregnancyHistory': pregnancy,
       if (contraception.isNotEmpty) 'postpartumContraception': contraception,
-      'visitNo': d.getValue('pncVisitNumber') ??
-          d.getValue('visitNo') ??
-          defaultVisitNo,
+      'visitNo': visitNo,
       if (daysSinceDelivery != null) 'daysSinceDelivery': daysSinceDelivery,
       if (motherRisks.isNotEmpty) 'motherRisks': motherRisks,
-      if (gapsResult.hasGaps) 'pncGaps': gapsResult.gaps,
+      if (spice.hasGaps) 'pncGaps': spice.gaps,
       'pncIllness': pncIllness,
     });
   }
 
-  static bool? _isYesNo(Object? value) {
-    if (value == null) return null;
-    if (value is bool) return value;
-    final s = value.toString().trim().toLowerCase();
-    if (s == 'yes' || s == 'true' || s == '1') return true;
-    if (s == 'no' || s == 'false' || s == '0') return false;
-    return null;
-  }
-
-  /// True when postpartum danger signs include anything other than `none`.
-  static bool _hasPostpartumDangerSigns(CanonicalVisitData d) {
-    final raw = d.getValue('postpartumDangerSigns');
-    if (raw is List) {
-      for (final e in raw) {
-        final token = e is Map
-            ? (e['value'] ?? e['id'] ?? e['name'])?.toString()
-            : e?.toString();
-        if (token == null) continue;
-        final s = token.trim().toLowerCase();
-        if (s.isEmpty || s == 'none' || s == '7') continue;
-        return true;
-      }
-    }
-    for (final sign in const [
-      'heavyBleeding',
-      'foulSmellingDischarge',
-      'foulSmellDischarge',
-      'severeAbdominalPain',
-      'severeHeadacheVisionConvulsions',
-      'perinealWoundDischarge',
-      'breastPainSwellingFever',
-    ]) {
-      if (_isYesNo(d.getValue(sign)) == true) return true;
-    }
-    return false;
+  /// Spice PNC lab / edema option code: lower-case `present` / `absent`,
+  /// and the not-tested option as [notTested] (`NA` for albumin, `na` for
+  /// bilirubin). Other values pass through unchanged.
+  static Object? _pncLabCode(Object? value, {String notTested = 'NA'}) {
+    if (value is! String) return value;
+    final s = value.trim().toLowerCase();
+    if (s == 'present' || s == 'absent') return s;
+    if (s == 'na' || s == 'n/a') return notTested;
+    return value;
   }
 
   static DateTime? _parseCalendarDate(Object? value) {

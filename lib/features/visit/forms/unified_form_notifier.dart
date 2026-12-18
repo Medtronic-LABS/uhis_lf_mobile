@@ -2683,6 +2683,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
         }
       }
 
+      // PNC pregnancy-history card: read the ANC count at submit rather
+      // than rely on the screen's async load having finished.
+      final pncHistory = willEmitPnc ? await readPncHistoryForSubmit() : null;
       final payloads = UnifiedPayloadMapper.decompose(
         _withWireOptionValues(_data),
         formTypes.toSet(),
@@ -2690,6 +2693,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
         memberDateOfBirth: memberDob,
         gestationalAgeWeeks: ancGestationalAgeWeeks,
         previousAncVisits: _previousAncVisits,
+        pncMotherAncVisits: pncHistory?.ancVisits,
+        pncHistoryUnknown: pncHistory?.unknown ?? false,
+        pncHistoryEnteredKeys: pncHistory?.enteredKeys ?? const {},
       );
       if (payloads.isEmpty) {
         debugPrint(
@@ -3945,6 +3951,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
     'dangerSignsExperienced12',
     'dangerSignsExperienced13To27',
     'dangerSignsExperienced28To40',
+    'postpartumDangerSigns',
   };
 
   CanonicalVisitData _withWireOptionValues(CanonicalVisitData data) {
@@ -4045,6 +4052,65 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Pregnancy snapshot under the local PK, with memberId as a secondary key.
   Future<PregnancySnapshotRow?> pregnancySnapshot() =>
       _pregnancySnapshotForPatient();
+
+  /// The PNC pregnancy-history inputs at submit, read now rather than
+  /// relying on the screen's async load having finished.
+  ///
+  /// - Read succeeds: `ancVisits` is the mother's ANC count, null when she
+  ///   has no record (read as none, as Spice's `ancVisitNo ?: 0`).
+  /// - Read throws: `unknown` — not "no ANC visits". The mapper then drops
+  ///   values pre-filled from her record but keeps the [enteredKeys] the
+  ///   SK typed or changed on the card. The failure is reported, so a
+  ///   persistent one is visible in release builds too.
+  @visibleForTesting
+  Future<({int? ancVisits, bool unknown, Set<String> enteredKeys})>
+      readPncHistoryForSubmit() async {
+    try {
+      final snap = await _pregnancySnapshotForPatient();
+      return (
+        ancVisits: snap?.ancVisitNo,
+        unknown: false,
+        enteredKeys: const <String>{},
+      );
+    } catch (e, st) {
+      ConsoleLog.warn(
+        '[PncHistory] snapshot read failed (${e.runtimeType})',
+      );
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: e,
+          stack: st,
+          library: 'unified_form_notifier',
+          context: ErrorDescription('reading the PNC pregnancy history'),
+          silent: !kDebugMode,
+        ),
+      );
+      return (
+        ancVisits: null,
+        unknown: true,
+        enteredKeys: {
+          for (final k in const ['parity', 'livingChildren'])
+            if (_data.getValue(k) != null &&
+                _capturedThisVisit.contains(_fieldSources[k]))
+              k,
+        },
+      );
+    }
+  }
+
+  /// Sources of a value captured during this visit (typed, spoken or
+  /// scanned). Anything else — pre-filled from her record, derived, AI
+  /// rejected, or with no source (e.g. a draft saved before sources were
+  /// recorded) — is not counted as entered.
+  static const _capturedThisVisit = {
+    FieldSource.manual,
+    FieldSource.aiAccepted,
+    FieldSource.aiModified,
+    FieldSource.aiPending,
+    FieldSource.scanAccepted,
+    FieldSource.scanModified,
+    FieldSource.scanPending,
+  };
 
   /// Pregnancy snapshot under the local PK, with memberId as a secondary key.
   Future<PregnancySnapshotRow?> _pregnancySnapshotForPatient() async {
@@ -4656,74 +4722,18 @@ class UnifiedFormNotifier extends ChangeNotifier {
           !formTypes.contains('pregnancyOutcome') ||
           _data.getValue('deliveryOutcomeType')?.toString() == 'liveBirth';
       if (willEmitPnc) {
-        bool? isYes(Object? v) {
-          if (v == null) return null;
-          if (v is bool) return v;
-          final s = v.toString().trim().toLowerCase();
-          if (s == 'yes' || s == 'true' || s == '1') return true;
-          if (s == 'no' || s == 'false' || s == '0') return false;
-          return null;
-        }
-
-        bool hasDangerSigns() {
-          final raw = _data.getValue('postpartumDangerSigns');
-          if (raw is List) {
-            for (final e in raw) {
-              final token = e is Map
-                  ? (e['value'] ?? e['id'] ?? e['name'])?.toString()
-                  : e?.toString();
-              if (token == null) continue;
-              final s = token.trim().toLowerCase();
-              if (s.isEmpty || s == 'none' || s == '7') continue;
-              return true;
-            }
-          }
-          return false;
-        }
-
-        final htnYes = isYes(_data.getValue('htnPatient'));
-        final eclampsiaYes = isYes(_data.getValue('eclampsia'));
-        final dmYes = isYes(_data.getValue('dmPatient'));
-        final gdmYes = isYes(_data.getValue('gdmPatient'));
-        final result = PncReferralEvaluator.evaluate(
-          hasDangerSigns: hasDangerSigns(),
-          systolic: sys,
-          diastolic: dia,
-          temperatureCelsius: temperatureCelsius(),
-          pulseBpm: asDouble('pulse')?.toInt(),
-          hemoglobinGdL: asDouble('hemoglobin'),
-          fastingGlucoseMmol: isFbs ? glVal : null,
-          randomGlucoseMmol: !isFbs ? glVal : null,
-          urinaryBilirubin: _data.getValue('urinaryBilirubin') as String?,
-          urinaryAlbumin: _data.getValue('urinaryAlbumin') as String?,
-          edema:
-              (_data.getValue('oedema') ?? _data.getValue('edema')) as String?,
-          hasKnownHtnEclampsia: htnYes == true || eclampsiaYes == true,
-          onHtnTreatment: isYes(_data.getValue('onTreatmentHtnEclampsia')),
-          hasKnownDmGdm: dmYes == true || gdmYes == true,
-          onDmTreatment: isYes(_data.getValue('onTreatmentDmGdm')),
+        // Spice refers on the motherRisks / pncGaps it sends, so read them
+        // from the payload itself: referral and payload always agree.
+        final pnc = UnifiedPayloadMapper.pncMotherDetails(
+          _withWireOptionValues(_data),
+          // Same default as decompose: a delivery visit is PNC visit 1.
+          defaultVisitNo: formTypes.contains('pregnancyOutcome') ? 1 : null,
         );
-        final gaps = PncReferralEvaluator.evaluateGaps(
-          vitaminAConsumed: isYes(_data.getValue('vitaminAConsumed')),
-          daysSinceDelivery: _asInt(_data.getValue('daysSinceDelivery')),
-          ifaTabletsConsumed: _asInt(
-            _data.getValue('ifaTabletsConsumed') ??
-                _data.getValue('ifaTotalConsumed'),
-          ),
-          calciumTabletsConsumed: _asInt(
-            _data.getValue('calciumTabletsConsumed') ??
-                _data.getValue('calciumTotalConsumed'),
-          ),
-          familyPlanningMethod: _data
-              .getValue('familyPlanningMethods')
-              ?.toString(),
-        );
-        final hasHighRisk = result.isReferralRequired;
-        final hasGaps = gaps.hasGaps;
+        final hasHighRisk = pnc.containsKey('motherRisks');
+        final hasGaps = pnc.containsKey('pncGaps');
         debugPrint(
           '[Referral][PNC] highRisk=$hasHighRisk gaps=$hasGaps '
-          'urgent=${result.urgentConditions} '
-          'nonUrgent=${result.nonUrgentConditions} gapsList=${gaps.gaps}',
+          'risks=${pnc['motherRisks']} gapsList=${pnc['pncGaps']}',
         );
         if (hasHighRisk || hasGaps) {
           referred = true;
@@ -4735,8 +4745,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
           PncStatus.referredReasons(
             hasHighRisk: hasHighRisk,
             hasGaps: hasGaps,
-            visitNo:
-                _data.getValue('pncVisitNumber') ?? _data.getValue('visitNo'),
+            visitNo: pnc['visitNo'],
           ),
         );
       }
