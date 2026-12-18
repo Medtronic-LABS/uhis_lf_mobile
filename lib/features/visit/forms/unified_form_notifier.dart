@@ -9,6 +9,7 @@ import '../../../core/analytics/analytics_events.dart';
 import '../../../core/analytics/visit_analytics.dart';
 import '../../../core/clinical/anc_spice_labels.dart';
 import '../../../core/clinical/assessment_thresholds.dart';
+import '../../../core/clinical/cvd_risk_calculator.dart';
 import '../../../core/clinical/pnc_mandatory_rules.dart';
 import '../../../core/clinical/referral_evaluator.dart';
 import '../../../core/db/local_assessment_dao.dart';
@@ -25,6 +26,7 @@ import 'pregnancy_outcome_snapshot_mapper.dart';
 import '../../../core/debug/asr_diagnostics.dart';
 import '../../../core/debug/console_log.dart';
 import '../../../core/mission/mission_pregnancy_facts.dart';
+import '../../../core/models/patient.dart';
 import '../../../core/models/json_read.dart';
 import '../../../core/models/referral.dart';
 import '../../../core/risk/anc_status.dart';
@@ -1749,8 +1751,18 @@ class UnifiedFormNotifier extends ChangeNotifier {
     final h = _toDouble(_data.getValue('height'));
     final w = _toDouble(_data.getValue('weight'));
     if (h != null && h > 0 && w != null && w > 0) {
-      final bmi = w / ((h / 100) * (h / 100));
-      _setDerived('bmi', double.parse(bmi.toStringAsFixed(1)));
+      // Spice CommonUtils.calculateBMI / getBMIForNcd: 2 decimals.
+      final bmi = UnifiedPayloadMapper.spiceBmi(h, w);
+      if (bmi != null) {
+        _setDerived('bmi', bmi);
+        return;
+      }
+    }
+    // Height or weight cleared or invalid: drop the old BMI so it is not
+    // sent, or scored for CVD risk, against measurements no longer here.
+    if (_data.getValue('bmi') != null) {
+      _data = _data.removeFields(const ['bmi']);
+      _fieldSources.remove('bmi');
     }
   }
 
@@ -2583,12 +2595,17 @@ class UnifiedFormNotifier extends ChangeNotifier {
             )
           : false;
 
-      // Her date of birth, once: ANC's high-risk age rule (Spice
-      // isHighRiskPregnancy) and PW's risk factors.
-      final memberDob =
-          formTypes.contains('anc') || formTypes.contains('pwProfile')
-          ? await _patientDateOfBirth()
+      // The member's date of birth, once: ANC's high-risk age rule (Spice
+      // isHighRiskPregnancy), PW's risk factors and NCD's CVD risk.
+      final hasNcd = formTypes.contains('ncd');
+      // One read of the patient record for both date of birth and sex.
+      final member =
+          formTypes.contains('anc') ||
+              formTypes.contains('pwProfile') ||
+              hasNcd
+          ? await _patientDobAndGender()
           : null;
+      final memberDob = member?.dob;
       if (memberDob == null &&
           (formTypes.contains('anc') || formTypes.contains('pwProfile'))) {
         // Spice's age rule (<18 / >35) needs it; without it the high-risk
@@ -2616,6 +2633,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       _lastNabaReferralAssessments = _buildNabaReferralAssessments(
         formTypes: formTypes,
         isNcdFollowUp: isNcdFollowUp,
+        ncdReferred: ncdReferred,
       );
 
       Map<String, dynamic>? ncdOtherDetails;
@@ -2683,6 +2701,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
         }
       }
 
+      // Spice NCDAssessmentFragment scores CVD risk before save.
+      final cvdRiskTable = hasNcd ? await _cvdRiskTable() : null;
       // PNC pregnancy-history card: read the ANC count at submit rather
       // than rely on the screen's async load having finished.
       final pncHistory = willEmitPnc ? await readPncHistoryForSubmit() : null;
@@ -2693,6 +2713,8 @@ class UnifiedFormNotifier extends ChangeNotifier {
         memberDateOfBirth: memberDob,
         gestationalAgeWeeks: ancGestationalAgeWeeks,
         previousAncVisits: _previousAncVisits,
+        cvdRiskTable: cvdRiskTable,
+        memberGender: hasNcd ? member?.gender : null,
         pncMotherAncVisits: pncHistory?.ancVisits,
         pncHistoryUnknown: pncHistory?.unknown ?? false,
         pncHistoryEnteredKeys: pncHistory?.enteredKeys ?? const {},
@@ -4124,25 +4146,47 @@ class UnifiedFormNotifier extends ChangeNotifier {
   /// Member DOB for the PW age-risk rules. Falls back to the stored age when
   /// no birth date was synced; returns null when neither is known, which makes
   /// [PwRiskFactors] skip the age rules rather than guess.
-  Future<DateTime?> _patientDateOfBirth() async {
-    if (_patientId.isEmpty) return null;
+  Future<DateTime?> _patientDateOfBirth() async =>
+      (await _patientDobAndGender()).dob;
+
+  /// The member's date of birth (see [_patientDateOfBirth]) and stored
+  /// gender, from one read of the patient record. A failed read gives
+  /// neither, so NCD's CVD risk is left out rather than scored on the male
+  /// chart by default.
+  Future<({DateTime? dob, String? gender})> _patientDobAndGender() async {
+    if (_patientId.isEmpty) return (dob: null, gender: null);
     try {
       final patient = await _patientDao.byAnyId(_patientId);
-      if (patient == null) return null;
-      final dob = patient.dob;
-      if (dob != null && dob.isNotEmpty) {
-        final parsed = DateTime.tryParse(dob);
-        if (parsed != null) return parsed;
-      }
-      final age = patient.age;
-      if (age != null && age > 0) {
-        final now = DateTime.now();
-        return DateTime(now.year - age, now.month, now.day);
-      }
+      if (patient == null) return (dob: null, gender: null);
+      return (dob: _dobOf(patient), gender: patient.gender);
     } catch (e) {
-      debugPrint('[UnifiedForm] DOB lookup failed: $e');
+      debugPrint('[UnifiedForm] patient lookup failed: $e');
+      return (dob: null, gender: null);
+    }
+  }
+
+  static DateTime? _dobOf(Patient patient) {
+    final dob = patient.dob;
+    if (dob != null && dob.isNotEmpty) {
+      final parsed = DateTime.tryParse(dob);
+      if (parsed != null) return parsed;
+    }
+    final age = patient.age;
+    if (age != null && age > 0) {
+      final now = DateTime.now();
+      return DateTime(now.year - age, now.month, now.day);
     }
     return null;
+  }
+
+  /// Spice's bundled CVD chart; null (no score) if it fails to load.
+  static Future<List<CvdRiskModel>?> _cvdRiskTable() async {
+    try {
+      return await CvdRiskCalculator.loadTable();
+    } catch (e) {
+      debugPrint('[UnifiedForm] CVD risk chart not loaded: $e');
+      return null;
+    }
   }
 
   /// Creates a local [Referral] for CCE when this visit was referred.
@@ -4207,6 +4251,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
   List<NabaReferralAssessment> _buildNabaReferralAssessments({
     required List<String> formTypes,
     required bool isNcdFollowUp,
+    bool ncdReferred = false,
   }) {
     final out = <NabaReferralAssessment>[];
     double? asDouble(String k) => _asDoubleField(k);
@@ -4268,6 +4313,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       out.add(
         NabaReferralAssessment(
           assessmentType: 'NCD',
+          referred: ncdReferred,
           referralInputs: compact({
             'isFollowUpVisit': isNcdFollowUp,
             'systolic': sys,
