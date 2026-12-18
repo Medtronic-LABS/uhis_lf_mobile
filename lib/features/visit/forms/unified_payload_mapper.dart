@@ -946,13 +946,10 @@ abstract final class UnifiedPayloadMapper {
     if (hasFbs || hasRbs) {
       maternal['bgTakenOn'] = DateTime.now().toUtc().toIso8601String();
     }
-    for (final sign in const [
-      'heavyBleeding', 'foulSmellDischarge', 'severeAbdominalPain',
-      'difficultyBreathing', 'convulsions', 'unconsciousness',
-    ]) {
-      final v = d.getValue(sign);
-      if (v != null) maternal[sign] = v;
-    }
+    // Danger signs go out only as the coded `postpartumDangerSigns` list,
+    // which is what Spice sends and what PncSpiceRules evaluates. No PNC
+    // field writes separate keys such as `heavyBleeding`, so none are
+    // copied (`convulsions` is an ICCM field and must not leak in here).
 
     // Spice's PNC pregnancy-history card has parity and living children
     // only (no gravida). They are pre-filled from the pregnancy record, so

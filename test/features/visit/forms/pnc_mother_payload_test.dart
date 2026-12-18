@@ -229,6 +229,25 @@ void main() {
       expect(pnc({'edema': 'present'})['motherRisks'], isNull);
       expect(pnc({'urinaryAlbumin': 'present'})['motherRisks'], isNull);
     });
+    test('danger signs go out only as the coded list', () {
+      // Separate legacy keys are neither sent nor evaluated; Spice sends
+      // only postpartumDangerSigns. `convulsions` is an ICCM field.
+      const legacy = {
+        'heavyBleeding': 'yes',
+        'foulSmellDischarge': 'yes',
+        'severeAbdominalPain': 'yes',
+        'difficultyBreathing': 'yes',
+        'convulsions': 'yes',
+        'unconsciousness': 'yes',
+      };
+      final p = pnc(legacy);
+      final m = p['maternalHealthAssessment'] as Map<String, dynamic>;
+      for (final key in legacy.keys) {
+        expect(m.containsKey(key), isFalse, reason: key);
+      }
+      expect(m['postpartumDangerSigns'], ['none']);
+      expect(p.containsKey('motherRisks'), isFalse);
+    });
   });
 
   group('gaps', () {
