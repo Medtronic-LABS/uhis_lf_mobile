@@ -4,6 +4,8 @@ import 'package:uhis_next/core/db/app_database.dart';
 import 'package:uhis_next/core/db/pregnancy_episode_dao.dart';
 import 'package:uhis_next/core/db/pregnancy_snapshot_dao.dart';
 import 'package:uhis_next/core/mission/mission_pregnancy_facts.dart';
+import 'package:uhis_next/features/visit/forms/canonical_visit_data.dart';
+import 'package:uhis_next/features/visit/forms/pregnancy_outcome_snapshot_mapper.dart';
 
 void main() {
   setUpAll(() {
@@ -253,5 +255,205 @@ void main() {
       final projected = await snapshotDao.byPatient(patientId);
       expect(projected?.deliveryDateMillis, 12345);
     });
+  });
+
+  // Spice resolveContinuingEpisodeId / resolvePregnancyOutcomeEpisodeId.
+  group('pregnancy outcome then PNC', () {
+    PregnancySnapshotRow row(String id, {int? pncVisitNo}) =>
+        PregnancySnapshotRow(
+          patientId: id,
+          facts: PregnancyFacts.empty,
+          pncVisitNo: pncVisitNo,
+        );
+
+    test('PNC after the outcome continues the delivery episode', () async {
+      final (_, snapshotDao, episodeDao) = await openTestDb();
+      const patientId = 'po-then-pnc';
+      final pw = await episodeDao.startNewEpisode(
+        patientId: patientId,
+        obstetric: row(patientId),
+      );
+      await episodeDao.closeEpisode(
+        patientId: patientId,
+        deliveryDateMillis: 7000,
+      );
+
+      final pnc = await episodeDao.updateLatestEpisode(
+        patientId: patientId,
+        patch: row(patientId, pncVisitNo: 1),
+      );
+
+      expect(pnc.id, pw.id);
+      expect(pnc.isOpen, isFalse);
+      expect(pnc.obstetric.deliveryDateMillis, 7000);
+      final projected = await snapshotDao.byPatient(patientId);
+      expect(projected?.deliveryDateMillis, 7000);
+      expect(projected?.pncVisitNo, 1);
+    });
+
+    // PR #815 review: a mother first seen at PNC has already delivered,
+    // so her episode must not read as an open pregnancy.
+    test('PNC with no episode at all starts a closed one', () async {
+      final (_, snapshotDao, episodeDao) = await openTestDb();
+      const patientId = 'pnc-no-episode';
+      final pnc = await episodeDao.updateLatestEpisode(
+        patientId: patientId,
+        patch: row(patientId, pncVisitNo: 1),
+        deliveryDateMillis: 5000,
+      );
+      expect(pnc.isOpen, isFalse);
+      expect(pnc.obstetric.deliveryDateMillis, 5000);
+      expect(await episodeDao.openEpisodeFor(patientId), isNull);
+      expect((await episodeDao.mostRecentFor(patientId))?.id, pnc.id);
+      final projected = await snapshotDao.byPatient(patientId);
+      expect(projected?.deliveryDateMillis, 5000);
+      expect(projected?.pncVisitNo, 1);
+    });
+
+    test('PNC with no episode and no delivery date still starts closed',
+        () async {
+      final (_, _, episodeDao) = await openTestDb();
+      const patientId = 'pnc-no-episode-no-date';
+      final pnc = await episodeDao.updateLatestEpisode(
+        patientId: patientId,
+        patch: row(patientId, pncVisitNo: 1),
+      );
+      expect(pnc.isOpen, isFalse);
+      expect(pnc.obstetric.deliveryDateMillis, isNull);
+    });
+
+    test('a later ANC after a PNC-only episode starts a fresh one', () async {
+      final (_, _, episodeDao) = await openTestDb();
+      const patientId = 'pnc-only-then-anc';
+      final pnc = await episodeDao.updateLatestEpisode(
+        patientId: patientId,
+        patch: row(patientId, pncVisitNo: 1),
+        deliveryDateMillis: 5000,
+      );
+
+      final anc = await episodeDao.updateOpenEpisode(
+        patientId: patientId,
+        patch: const PregnancySnapshotRow(
+          patientId: patientId,
+          facts: PregnancyFacts.empty,
+          ancVisitNo: 1,
+        ),
+      );
+
+      expect(anc.id, isNot(pnc.id));
+      expect(anc.isOpen, isTrue);
+      expect(anc.obstetric.deliveryDateMillis, isNull);
+      expect(anc.obstetric.pncVisitNo, isNull);
+      final kept = await episodeDao.byId(pnc.id);
+      expect(kept?.isOpen, isFalse);
+      expect(kept?.obstetric.ancVisitNo, isNull);
+    });
+
+    test('a later PNC continues the PNC-only episode', () async {
+      final (_, _, episodeDao) = await openTestDb();
+      const patientId = 'pnc-only-then-pnc';
+      final first = await episodeDao.updateLatestEpisode(
+        patientId: patientId,
+        patch: row(patientId, pncVisitNo: 1),
+        deliveryDateMillis: 5000,
+      );
+      final second = await episodeDao.updateLatestEpisode(
+        patientId: patientId,
+        patch: row(patientId, pncVisitNo: 2),
+        deliveryDateMillis: 9999,
+      );
+      expect(second.id, first.id);
+      expect(second.obstetric.pncVisitNo, 2);
+      expect(second.obstetric.deliveryDateMillis, 5000);
+    });
+
+    test('a second outcome gets a new episode, the first is kept', () async {
+      final (_, _, episodeDao) = await openTestDb();
+      const patientId = 'second-outcome';
+      final first = await episodeDao.closeEpisode(
+        patientId: patientId,
+        deliveryDateMillis: 1000,
+      );
+
+      final second = await episodeDao.closeEpisode(
+        patientId: patientId,
+        deliveryDateMillis: 9000,
+        newEpisode: true,
+      );
+
+      expect(second.id, isNot(first.id));
+      expect(second.obstetric.deliveryDateMillis, 9000);
+      final mostRecent = await episodeDao.mostRecentFor(patientId);
+      expect(mostRecent?.id, second.id);
+    });
+  });
+
+  // LEAP-290 review: a direct delivery after an earlier pregnancy.
+  test('a new outcome episode keeps nothing from the previous one', () async {
+    final (_, snapshotDao, episodeDao) = await openTestDb();
+    const patientId = 'direct-delivery-after-pregnancy';
+    await episodeDao.startNewEpisode(
+      patientId: patientId,
+      obstetric: PregnancySnapshotRow(
+        patientId: patientId,
+        facts: const PregnancyFacts(highRiskPregnantWoman: true),
+        lmpDate: 1000,
+        eddDate: 2000,
+        ancVisitNo: 4,
+        pncVisitNo: 4,
+      ),
+    );
+    await episodeDao.closeEpisode(
+      patientId: patientId,
+      deliveryDateMillis: 2000,
+    );
+
+    final b = await episodeDao.closeEpisode(
+      patientId: patientId,
+      deliveryDateMillis: DateTime(2026, 12, 10).millisecondsSinceEpoch,
+      obstetricPatch: PregnancyOutcomeSnapshotMapper.fromPoData(
+        patientId: patientId,
+        data: CanonicalVisitData({'dateOfDelivery': '2026-12-10'}),
+      ),
+      newEpisode: true,
+    );
+    final pnc = await episodeDao.updateLatestEpisode(
+      patientId: patientId,
+      patch: PregnancySnapshotRow(
+        patientId: patientId,
+        facts: b.obstetric.facts,
+        pncVisitNo: 1,
+      ),
+    );
+
+    expect(pnc.id, b.id);
+    final o = pnc.obstetric;
+    expect(o.lmpDate, isNull);
+    expect(o.eddDate, isNull);
+    expect(o.ancVisitNo, isNull);
+    expect(o.pncVisitNo, 1);
+    expect(o.facts.highRiskPregnantWoman, isFalse);
+    final projected = await snapshotDao.byPatient(patientId);
+    expect(projected?.lmpDate, isNull);
+    expect(projected?.pncVisitNo, 1);
+  });
+
+  test('mostRecentFor: on a started_at tie the later-inserted row wins',
+      () async {
+    final (app, _, episodeDao) = await openTestDb();
+    const patientId = 'started-at-tie';
+    PregnancyEpisodeRow row(String id) => PregnancyEpisodeRow(
+          id: id,
+          patientId: patientId,
+          startedAt: 5000,
+          obstetric: const PregnancySnapshotRow(
+            patientId: patientId,
+            facts: PregnancyFacts.empty,
+          ),
+        );
+    // Inserted in the order that would lose on an id sort.
+    await app.db.insert(AppDatabase.tablePregnancyEpisodes, row('b').toDb());
+    await app.db.insert(AppDatabase.tablePregnancyEpisodes, row('a').toDb());
+    expect((await episodeDao.mostRecentFor(patientId))!.id, 'a');
   });
 }
