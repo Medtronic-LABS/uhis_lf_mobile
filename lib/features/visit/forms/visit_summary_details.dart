@@ -19,10 +19,14 @@ abstract final class VisitSummaryDetails {
   /// would open a FAMILY_PLANNING referral ticket (createReferralTicket).
   /// Spice has no referral for these: PW and FP summaries have no referral
   /// field, and eye care saves with a null referral result
-  /// (EyeCareAssessmentFragment.onFormSubmit).
+  /// (EyeCareAssessmentFragment.onFormSubmit). Pregnancy outcome too:
+  /// Spice `calculatePregnancyOutcomeStatus` only records "Recovered", so
+  /// the row is never referred and has no summary.
   static const neverReferredAssessmentTypes = {
     'PWPROFILE',
     'FAMILY_PLANNING',
+    'PREGNANCY_OUTCOME',
+    'PREGNANCYOUTCOME',
     'EYE_CARE',
   };
 
@@ -155,6 +159,36 @@ abstract final class VisitSummaryDetails {
     return n == 'PNCMOTHER' || n == 'PNC';
   }
 
+  static bool isNcdWireType(String? tag) {
+    if (tag == null || tag.isEmpty) return false;
+    return tag.toUpperCase().replaceAll('_', '').replaceAll(' ', '') == 'NCD';
+  }
+
+  /// Spice BD NCD summary (NCDAssessmentSummaryFragment.initView and
+  /// AssessmentViewModel.calculateOtherDetails): a referred NCD visit is
+  /// dated today + 5 days, with no date picker.
+  static DateTime ncdReferredNextVisitDate([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    // Calendar days, not 120 hours: correct across a daylight-saving change.
+    return DateTime(n.year, n.month, n.day + 5);
+  }
+
+  /// Assessment types whose Spice summary never dates the next visit, plus
+  /// NCD itself and cataract (which carries NCD answers).
+  static const _undatedOrNcdTypes = {
+    'NCD',
+    'CATARACT',
+    'PWPROFILE',
+    'FAMILYPLANNING',
+    'FP',
+    'EYECARE',
+    'PREGNANCYOUTCOME',
+  };
+
+  static bool _hasOtherDatedProgramme(Iterable<String>? assessmentTypes) =>
+      normalizedAssessmentTypes(assessmentTypes)
+          .any((t) => !_undatedOrNcdTypes.contains(t));
+
   static bool isAncWireType(String? tag) {
     if (tag == null || tag.isEmpty) return false;
     return tag.toUpperCase().replaceAll('_', '').replaceAll(' ', '') == 'ANC';
@@ -238,6 +272,7 @@ abstract final class VisitSummaryDetails {
     DateTime? firstTimelineDate,
     DateTime? programmeDefault,
     Iterable<String>? assessmentTypes,
+    bool ncdReferred = false,
   }) {
     if (!shouldScheduleStep3FollowUp(
       programmes: programmes,
@@ -247,10 +282,22 @@ abstract final class VisitSummaryDetails {
     )) {
       return null;
     }
-    if (includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
-      return skSelected ?? firstTimelineDate ?? pncMotherNextVisitDate();
+    if (skSelected != null) return skSelected;
+    // The visit sends one date for every row, soonest first.
+    var date = firstTimelineDate;
+    // PNC mother: Spice's +3 when no row is dated.
+    if (date == null &&
+        includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
+      date = pncMotherNextVisitDate();
     }
-    return skSelected ?? firstTimelineDate ?? programmeDefault;
+    // Referred NCD: Spice's +5 is always a candidate. A sooner date from
+    // another programme is kept, but a later one (or an NCD row NABA left
+    // out) never pushes the referred NCD past +5.
+    if (ncdReferred) {
+      final ncd = ncdReferredNextVisitDate();
+      if (date == null || ncd.isBefore(date)) date = ncd;
+    }
+    return date ?? programmeDefault;
   }
 
   /// Types whose Spice summary never dates the next visit, plus PNC
@@ -304,6 +351,7 @@ abstract final class VisitSummaryDetails {
     Programme primaryProgramme = Programme.unknown,
     bool isReferred = false,
     Iterable<String>? assessmentTypes,
+    bool ncdReferred = false,
   }) {
     if (!shouldScheduleStep3FollowUp(
       programmes: programmes,
@@ -343,6 +391,27 @@ abstract final class VisitSummaryDetails {
                     resolvedDate: pncDate,
                   )
                 : i,
+      ];
+    }
+    // NCD itself referred (not just another programme on the visit): NCD
+    // rows show Spice's +5 days instead of NABA's "2 weeks" / "7 days", so
+    // the date the SK sees is the one sent. Untagged rows too, but only when
+    // no other dated programme is on the visit: there they may be that
+    // programme's advice (e.g. IMCI "2 days"), which must keep its date.
+    if (ncdReferred) {
+      final ncdDate = ncdReferredNextVisitDate();
+      final ncdOnly = !_hasOtherDatedProgramme(assessmentTypes);
+      filtered = [
+        for (final i in filtered)
+          isNcdWireType(i.programme) ||
+                  (ncdOnly && (i.programme ?? '').trim().isEmpty)
+              ? NabaFollowUpItem(
+                  activity: i.activity,
+                  timeline: i.timeline,
+                  programme: i.programme,
+                  resolvedDate: ncdDate,
+                )
+              : i,
       ];
     }
     return filtered;
@@ -427,6 +496,14 @@ abstract final class VisitSummaryDetails {
     // switch above only names EYE_CARE).
     if (stampNextVisit && nextVisitDate != null && !isEyeCareWireType(type)) {
       patch['nextVisitDate'] = formatNextVisitDate(nextVisitDate);
+    }
+
+    // Childhood: Spice's summary screen hides the PHU picker for a child
+    // (AssessmentRMNCHSummaryFragment.bindChildHoodSummary), so no Step 3
+    // facility is added: the referred default-facility id stamped at submit
+    // (ChildhoodVisit.summary) is all Spice sends.
+    if (type == 'CHILDHOOD_VISIT' || type == 'CHILD_MENU') {
+      return patch;
     }
 
     // Spice AssessmentViewModel.updateOtherAssessmentDetails (RMNCH PNC

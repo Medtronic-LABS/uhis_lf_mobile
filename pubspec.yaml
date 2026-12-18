@@ -85,6 +85,7 @@ flutter:
     - assets/images/
     - assets/fonts/
     - assets/forms/
+    - assets/clinical/
     - assets/translations/
     - assets/tessdata/
     - assets/tessdata_config.json

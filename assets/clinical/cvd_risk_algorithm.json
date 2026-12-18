@@ -1,0 +1,4400 @@
+{
+ "non_lab": [
+  {
+   "age": "70-74",
+   "gender": "Male",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "24"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "28"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "30"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "32"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "23"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "25"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "27"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    }
+   ]
+  },
+  {
+   "age": "70-74",
+   "gender": "Male",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "31"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "33"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "35"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "37"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "40"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "28"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "High risk",
+     "risk_score": "30"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "High risk",
+     "risk_score": "32"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "High risk",
+     "risk_score": "34"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "23"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "25"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "27"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "28"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium high risk",
+     "risk_score": "24"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    }
+   ]
+  },
+  {
+   "age": "70-74",
+   "gender": "Female",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "23"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "24"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    }
+   ]
+  },
+  {
+   "age": "70-74",
+   "gender": "Female",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "29"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "30"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "31"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "32"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "33"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "25"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "27"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "28"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "23"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "24"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    }
+   ]
+  },
+  {
+   "age": "65-69",
+   "gender": "Male",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "24"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    }
+   ]
+  },
+  {
+   "age": "65-69",
+   "gender": "Male",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "28"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "30"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "33"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "36"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "23"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "25"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "27"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "High risk",
+     "risk_score": "30"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "25"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    }
+   ]
+  },
+  {
+   "age": "65-69",
+   "gender": "Female",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    }
+   ]
+  },
+  {
+   "age": "65-69",
+   "gender": "Female",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "25"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "27"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "28"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "29"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "23"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "24"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    }
+   ]
+  },
+  {
+   "age": "60-64",
+   "gender": "Male",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    }
+   ]
+  },
+  {
+   "age": "60-64",
+   "gender": "Male",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "24"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "29"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "High risk",
+     "risk_score": "32"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "24"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    }
+   ]
+  },
+  {
+   "age": "60-64",
+   "gender": "Female",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    }
+   ]
+  },
+  {
+   "age": "60-64",
+   "gender": "Female",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "23"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "24"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    }
+   ]
+  },
+  {
+   "age": "55-59",
+   "gender": "Male",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    }
+   ]
+  },
+  {
+   "age": "55-59",
+   "gender": "Male",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "23"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "29"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "23"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    }
+   ]
+  },
+  {
+   "age": "55-59",
+   "gender": "Female",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    }
+   ]
+  },
+  {
+   "age": "55-59",
+   "gender": "Female",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "21"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    }
+   ]
+  },
+  {
+   "age": "50-54",
+   "gender": "Male",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    }
+   ]
+  },
+  {
+   "age": "50-54",
+   "gender": "Male",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "22"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "26"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    }
+   ]
+  },
+  {
+   "age": "50-54",
+   "gender": "Female",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    }
+   ]
+  },
+  {
+   "age": "50-54",
+   "gender": "Female",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "18"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "19"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    }
+   ]
+  },
+  {
+   "age": "45-49",
+   "gender": "Male",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    }
+   ]
+  },
+  {
+   "age": "45-49",
+   "gender": "Male",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "23"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    }
+   ]
+  },
+  {
+   "age": "45-49",
+   "gender": "Female",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    }
+   ]
+  },
+  {
+   "age": "45-49",
+   "gender": "Female",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "16"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    }
+   ]
+  },
+  {
+   "age": "40-44",
+   "gender": "Male",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    }
+   ]
+  },
+  {
+   "age": "40-44",
+   "gender": "Male",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "17"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium high risk",
+     "risk_score": "20"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    }
+   ]
+  },
+  {
+   "age": "40-44",
+   "gender": "Female",
+   "is_smoker": false,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "1"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "1"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "1"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "2"
+    }
+   ]
+  },
+  {
+   "age": "40-44",
+   "gender": "Female",
+   "is_smoker": true,
+   "risk_factors": [
+    {
+     "bmi": "<20",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "12"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "13"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "14"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": ">=180",
+     "risk_level": "Medium risk",
+     "risk_score": "15"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "160-179",
+     "risk_level": "Low risk",
+     "risk_score": "9"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "10"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "160-179",
+     "risk_level": "Medium risk",
+     "risk_score": "11"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "7"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "140-159",
+     "risk_level": "Low risk",
+     "risk_score": "8"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "5"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "120-139",
+     "risk_level": "Low risk",
+     "risk_score": "6"
+    },
+    {
+     "bmi": "<20",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "20-24.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "3"
+    },
+    {
+     "bmi": "25-29.99",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": "30-35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    },
+    {
+     "bmi": ">=35",
+     "sbp": "<120",
+     "risk_level": "Low risk",
+     "risk_score": "4"
+    }
+   ]
+  }
+ ]
+}

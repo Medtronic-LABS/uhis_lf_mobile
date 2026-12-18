@@ -163,6 +163,36 @@ void main() {
       expect(label, isNot(contains('High risk pregnant woman')));
     });
 
+    test('localizes Spice childhood visit reasons', () {
+      AppLocale.current = AppLanguage.bangla;
+      expect(
+        localizeReferralReasonPhrase(
+          'Childhood Visit Signs - Childhood Visit  2',
+        ),
+        '${VisitFlowStrings.reasonChildhoodVisitSigns} - '
+        '${VisitFlowStrings.childhoodVisitLabel(2)}',
+      );
+      expect(
+        localizeReferralReasonPhrase('Childhood Visit Signs - x'),
+        startsWith('শৈশব সাক্ষাৎ লক্ষণ'),
+      );
+      expect(
+        localizeReferralReasonPhrase('Childhood Visit  1'),
+        VisitFlowStrings.childhoodVisitLabel(1),
+      );
+      expect(
+        localizeReferralReasonPhrase('Childhood Visit  1'),
+        startsWith('শিশু ফলোআপ'),
+      );
+      AppLocale.current = AppLanguage.english;
+      expect(
+        localizeReferralReasonPhrase(
+          'Childhood Visit Signs - Childhood Visit  2',
+        ),
+        'Childhood Visit Signs - Childhood Visit 2',
+      );
+    });
+
     test('localizes suspected pre-eclampsia and diabetes phrases', () {
       AppLocale.current = AppLanguage.bangla;
       expect(

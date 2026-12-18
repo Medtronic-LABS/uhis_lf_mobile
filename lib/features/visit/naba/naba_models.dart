@@ -123,7 +123,12 @@ class NabaReferralAssessment {
   const NabaReferralAssessment({
     required this.assessmentType,
     required this.referralInputs,
+    this.referred = false,
   });
+
+  /// This assessment's own referral (NCD: Spice dates a referred NCD
+  /// visit +5 days). Local only: not sent to NABA.
+  final bool referred;
 
   /// Wire assessment type: `ANC`, `NCD`, `PNC_MOTHER`, `CHILDHOOD_VISIT`,
   /// `PREGNANCYOUTCOME`, `CHILD_IMMUNIZATION`, `PWPROFILE`,
