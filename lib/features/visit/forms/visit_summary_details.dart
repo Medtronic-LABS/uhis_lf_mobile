@@ -17,7 +17,14 @@ abstract final class VisitSummaryDetails {
   /// Recovered) — so another programme's referral on the same visit must not
   /// mark them referred, at submit or at Step 3 Accept: for FP the server
   /// would open a FAMILY_PLANNING referral ticket (createReferralTicket).
-  static const neverReferredAssessmentTypes = {'PWPROFILE', 'FAMILY_PLANNING'};
+  /// Spice has no referral for these: PW and FP summaries have no referral
+  /// field, and eye care saves with a null referral result
+  /// (EyeCareAssessmentFragment.onFormSubmit).
+  static const neverReferredAssessmentTypes = {
+    'PWPROFILE',
+    'FAMILY_PLANNING',
+    'EYE_CARE',
+  };
 
   /// Whether Step 3 stamps referral keys on a row. A row's own referral
   /// wins (NCD + ANC visit where only ANC refers: NCD gets no facility).
@@ -350,9 +357,9 @@ abstract final class VisitSummaryDetails {
     }
 
     // Referral facility keys — Spice RMNCH / NCD / TB / Eye summary spinners.
-    // Eye's `referredSite` (org FHIR) stays from form submit; site id / type
-    // from Step 3 still merge when referred. PW and FP are never referred
-    // (their Spice summaries have no referral field), even when another
+    // Eye's `referredSite` and "-1" facility type stay from form submit.
+    // PW, FP and eye care are never referred (Spice has no referral for
+    // them), even when another
     // programme on the visit refers.
     if (isReferred && !neverReferredAssessmentTypes.contains(type)) {
       if (referralFacilityType != null && referralFacilityType.isNotEmpty) {

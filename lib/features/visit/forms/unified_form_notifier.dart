@@ -294,11 +294,22 @@ class UnifiedFormNotifier extends ChangeNotifier {
   static const neverReferredAssessmentTypes =
       VisitSummaryDetails.neverReferredAssessmentTypes;
 
+  /// Eye care `summary`. Spice EyeCareAssessmentSummaryFragment stamps the
+  /// reporting organisation on every eye care assessment, and
+  /// updateOtherAssessmentDetails defaults referralFacilityType to "-1" when
+  /// no PHU was picked (eye care is never referred, so none ever is).
+  static Map<String, dynamic> eyeCareSummary(String? organizationFhirId) => {
+    if (organizationFhirId != null && organizationFhirId.isNotEmpty)
+      'referredSite': organizationFhirId,
+    'referralFacilityType': '-1',
+  };
+
   /// The referral one saved assessment carries: only what its own programme
   /// raised, as on Android, where each assessment is saved with its own
   /// referral result — another programme's referral on the same visit must
   /// not mark it referred (the server would open a referral ticket for it).
-  /// [neverReferredAssessmentTypes] (PW, FP) are never referred.
+  /// [neverReferredAssessmentTypes] (PW, FP, eye care) are never
+  /// referred.
   static ({bool isReferred, List<String>? reasons}) referralForAssessment({
     required String assessmentType,
     required VisitReferral referral,
@@ -2580,11 +2591,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
         );
       }
 
-      // Spice BDEyeCareAssessmentSummaryFragment stamps the reporting
-      // organisation onto every eye care assessment, referred or not.
-      final eyeCareOtherDetails = _defaultReferralSiteId?.isNotEmpty == true
-          ? {'referredSite': _defaultReferralSiteId}
-          : null;
+      final eyeCareOtherDetails = eyeCareSummary(_defaultReferralSiteId);
 
       // Childhood visit: Spice stamps summary.nextVisitDate from birth + age
       // band (AssessmentViewModel, ChildHood_Visit menu).

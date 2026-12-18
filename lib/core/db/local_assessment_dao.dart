@@ -406,7 +406,7 @@ class LocalAssessmentEntity {
   ///   Flutter "PNC_CHILD" → Android "PNC_NEONATE"
   ///   Flutter "CHILDHOOD_VISIT" → Android "ChildHood_Visit"
   ///   Flutter "ICCM" / "IMCI" → Android "iccm"
-  ///   Flutter "EYE_CARE" → Android "eye_care"
+  ///   Flutter "EYE_CARE" → Android "EYE_CARE" (menu id uppercased)
   ///   Flutter "FP" → Android "FAMILY_PLANNING"
   static String _wireType(String assessmentType) {
     return switch (assessmentType.toUpperCase()) {
@@ -420,7 +420,12 @@ class LocalAssessmentEntity {
       // "PREGNANCYOUTCOME".
       'PREGNANCY_OUTCOME' || 'PREGNANCYOUTCOME' => 'PREGNANCYOUTCOME',
       'ICCM' || 'IMCI' => 'iccm',
-      'EYE_CARE' => 'eye_care',
+      // Android stores the menu id "eye_care" uppercased
+      // (AssessmentRepository.saveAssessment), so the wire type is
+      // "EYE_CARE": the backend only matches Constants.EYE_CARE, and with
+      // "eye_care" it saved no eye care observation, summary or ticket.
+      // The details key stays "eye_care" (_wrapDetailsForType).
+      'EYE_CARE' => 'EYE_CARE',
       // Android stores the FP menu id uppercased and sends the stored value, so
       // the wire type is "FAMILY_PLANNING" (not the lowercase menu id).
       'FAMILY_PLANNING' || 'FP' => 'FAMILY_PLANNING',
@@ -609,7 +614,7 @@ class LocalAssessmentEntity {
       'EYE_CARE' => 'eye_care',
       // All others — TB, EPI — are flat pass-through
       'CHILD_IMMUNIZATION' => 'childImmunization',
-      // All others — TB, EPI, EYE_CARE, CATARACT — are flat pass-through
+      // All others — TB, EPI, CATARACT — are flat pass-through
       // (Android OfflineSyncRepository default branch).
       _ => null,
     };

@@ -1207,7 +1207,8 @@ abstract final class UnifiedPayloadMapper {
   }
 
   // ── Eye Care ───────────────────────────────────────────────────────────────
-  // Android wire type: "eye_care". FormResultComposer groups the answers by
+  // Android wire type: "EYE_CARE" (menu id uppercased); details key
+  // "eye_care". FormResultComposer groups the answers by
   // their card family and addToMenuGroup wraps the result under the menu id, so
   // the details are { eyeCare: {...}, generalInformation: {...} } — the outer
   // "eye_care" key is added by LocalAssessmentEntity._wrapDetailsForType.
