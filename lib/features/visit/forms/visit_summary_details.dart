@@ -250,17 +250,53 @@ abstract final class VisitSummaryDetails {
     )) {
       return null;
     }
-    // Referred NCD: Spice's +5 is always a candidate. The visit sends one
-    // date for every row, so a sooner date from another programme is
-    // kept, but a later one (or an NCD row NABA left out) never pushes
-    // the referred NCD past +5.
-    if (ncdReferred) {
-      if (skSelected != null) return skSelected;
-      final ncd = ncdReferredNextVisitDate();
-      final first = firstTimelineDate;
-      return first != null && first.isBefore(ncd) ? first : ncd;
+    if (skSelected != null) return skSelected;
+    // The visit sends one date for every row, soonest first.
+    var date = firstTimelineDate;
+    // PNC mother: Spice's +3 when no row is dated.
+    if (date == null &&
+        includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
+      date = pncMotherNextVisitDate();
     }
-    return skSelected ?? firstTimelineDate ?? programmeDefault;
+    // Referred NCD: Spice's +5 is always a candidate. A sooner date from
+    // another programme is kept, but a later one (or an NCD row NABA left
+    // out) never pushes the referred NCD past +5.
+    if (ncdReferred) {
+      final ncd = ncdReferredNextVisitDate();
+      if (date == null || ncd.isBefore(date)) date = ncd;
+    }
+    return date ?? programmeDefault;
+  }
+
+  /// Types whose Spice summary never dates the next visit, plus PNC
+  /// itself, the pregnancy outcome riding with it, and ANC (its rows are
+  /// dropped on a PNC visit). Normalised: no underscores.
+  static const _undatedOrPncTypes = {
+    'PNC',
+    'PNCMOTHER',
+    'PREGNANCYOUTCOME',
+    'PWPROFILE',
+    'FAMILYPLANNING',
+    'FP',
+    'EYECARE',
+    'ANC',
+  };
+
+  static bool _hasOtherDatedThanPnc(Iterable<String>? assessmentTypes) =>
+      normalizedAssessmentTypes(assessmentTypes)
+          .any((t) => !_undatedOrPncTypes.contains(t));
+
+  /// Spice AssessmentRMNCHSummaryFragment.bindPNCSummary: today + 3 days.
+  ///
+  /// Spice means to band by days since delivery (3 / 7 / 14 / 42 days),
+  /// but reads `daysSinceDelivery` from `maternalHealthAssessment`, where it
+  /// never is (it lives on `pncMother`). The day count is therefore always
+  /// 0, and every PNC mother visit is dated today + 3. Matched here so both
+  /// apps send the same date; the SK can still pick another date.
+  static DateTime pncMotherNextVisitDate([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    // Calendar days, not 72 hours: correct across a daylight-saving change.
+    return DateTime(n.year, n.month, n.day + 3);
   }
 
   static Set<Programme> _effectiveProgrammes({
@@ -304,10 +340,26 @@ abstract final class VisitSummaryDetails {
         .toList();
     // PO+PNC: PNC summary dates the next visit — drop ANC rows while the
     // patient may still be ANC-enrolled until postpartum projection lands.
+    // PNC rows show Spice's PNC date, so the date the SK sees is the one
+    // sent. Untagged rows too, but only when no other dated programme is on
+    // the visit: there they may be that programme's advice (e.g. a child
+    // visit's), which must keep its own date.
     if (includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
-      filtered = filtered
-          .where((i) => !isAncWireType(i.programme))
-          .toList(growable: false);
+      final pncDate = pncMotherNextVisitDate();
+      final pncOnly = !_hasOtherDatedThanPnc(assessmentTypes);
+      filtered = [
+        for (final i in filtered)
+          if (!isAncWireType(i.programme))
+            (pncOnly && (i.programme ?? '').trim().isEmpty) ||
+                    isPncMotherWireType(i.programme)
+                ? NabaFollowUpItem(
+                    activity: i.activity,
+                    timeline: i.timeline,
+                    programme: i.programme,
+                    resolvedDate: pncDate,
+                  )
+                : i,
+      ];
     }
     // NCD itself referred (not just another programme on the visit): NCD
     // rows show Spice's +5 days instead of NABA's "2 weeks" / "7 days", so
@@ -417,6 +469,16 @@ abstract final class VisitSummaryDetails {
     // from Step 3 still merge when referred. PW and FP are never referred
     // (their Spice summaries have no referral field), even when another
     // programme on the visit refers.
+    // Spice AssessmentViewModel.updateOtherAssessmentDetails (RMNCH PNC
+    // summary): the picked facility goes out as `referralFacilityType`,
+    // `"-1"` when none was picked, and `referredSiteId` is removed.
+    if (type == 'PNC_MOTHER' || type == 'PNC') {
+      final picked = isReferred ? referralFacilityType?.trim() : null;
+      patch['referralFacilityType'] =
+          picked == null || picked.isEmpty ? '-1' : picked;
+      return patch;
+    }
+
     if (isReferred && !neverReferredAssessmentTypes.contains(type)) {
       if (referralFacilityType != null && referralFacilityType.isNotEmpty) {
         patch['referralFacilityType'] = referralFacilityType;

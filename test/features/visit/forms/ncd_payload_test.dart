@@ -372,6 +372,33 @@ void main() {
       expect(resolve(sk: DateTime(2027, 1, 2)), DateTime(2027, 1, 2));
     });
 
+    // After #814 merged: PNC's +3 default and the referred NCD's +5 on one
+    // visit. One date is sent for the visit, so the sooner one wins.
+    test('PNC mother + referred NCD: soonest of +3, +5 and the timeline', () {
+      final today = DateTime.now();
+      DateTime? resolve({DateTime? first, DateTime? sk}) =>
+          VisitSummaryDetails.resolveStep3FollowUpDate(
+            programmes: const {},
+            isReferred: true,
+            skSelected: sk,
+            firstTimelineDate: first,
+            programmeDefault: DateTime(2030),
+            assessmentTypes: const ['PNC_MOTHER', 'NCD'],
+            ncdReferred: true,
+          );
+      // No row dated: PNC's +3 beats NCD's +5.
+      expect(resolve(), VisitSummaryDetails.pncMotherNextVisitDate());
+      // A later row does not push the referred NCD past +5.
+      expect(
+        resolve(first: DateTime(today.year, today.month, today.day + 28)),
+        in5,
+      );
+      // A sooner row is kept; the SK pick still wins.
+      final soon = DateTime(today.year, today.month, today.day + 1);
+      expect(resolve(first: soon), soon);
+      expect(resolve(sk: DateTime(2027, 2, 2)), DateTime(2027, 2, 2));
+    });
+
     test('+5 is always a candidate: a later ANC row does not push it', () {
       final today = DateTime.now();
       DateTime? resolve(DateTime first) =>
