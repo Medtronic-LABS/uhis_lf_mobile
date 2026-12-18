@@ -2533,6 +2533,20 @@ class UnifiedFormNotifier extends ChangeNotifier {
           'high-risk age rule skipped',
         );
       }
+      // Before the referral: Spice's childhood reason carries the visit
+      // number ("Childhood Visit  N"), as ANC / PNC reasons do.
+      if (formTypes.contains('pncChild') &&
+          _data.getValue('childVisitNumber') == null) {
+        // Spice pregnancyDetail.childVisitNo + 1 → pncChild.visitNo.
+        final prior = await _assessmentRepo.priorChildhoodVisitCount(
+          _patientId,
+        );
+        _data = _data.setValue('childVisitNumber', prior + 1);
+        debugPrint(
+          '[ChildVisitNo] assigned visitNo=${prior + 1} '
+          'patient=$_patientId',
+        );
+      }
       final referral = _computeReferral(
         formTypes: formTypes,
         isNcdFollowUp: isNcdFollowUp,
@@ -2590,17 +2604,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
       // band (AssessmentViewModel, ChildHood_Visit menu).
       Map<String, dynamic>? childhoodOtherDetails;
       if (formTypes.contains('pncChild')) {
-        if (_data.getValue('childVisitNumber') == null) {
-          // Spice pregnancyDetail.childVisitNo + 1 → pncChild.visitNo.
-          final prior = await _assessmentRepo.priorChildhoodVisitCount(
-            _patientId,
-          );
-          _data = _data.setValue('childVisitNumber', prior + 1);
-          debugPrint(
-            '[ChildVisitNo] assigned visitNo=${prior + 1} '
-            'patient=$_patientId',
-          );
-        }
+        String? childNextVisit;
         final dob = await _patientDateOfBirth();
         if (dob != null) {
           final months = ChildhoodVisit.ageInMonths(dob);
@@ -2610,12 +2614,15 @@ class UnifiedFormNotifier extends ChangeNotifier {
               birthDate: dob,
             );
             if (next != null) {
-              childhoodOtherDetails = {
-                'nextVisitDate': ChildhoodVisit.formatNextVisitDate(next),
-              };
+              childNextVisit = ChildhoodVisit.formatNextVisitDate(next);
             }
           }
         }
+        childhoodOtherDetails = ChildhoodVisit.summary(
+          referred: referredBy.contains('CHILDHOOD_VISIT'),
+          defaultSiteId: _defaultReferralSiteId,
+          nextVisitDate: childNextVisit,
+        );
       }
 
       final payloads = UnifiedPayloadMapper.decompose(
@@ -4573,11 +4580,18 @@ class UnifiedFormNotifier extends ChangeNotifier {
           .getValue('childReferral')
           ?.toString()
           .toLowerCase();
-      if (childRef == 'yes') {
+      final childReferred = childRef == 'yes';
+      if (childReferred) {
         referred = true;
         referredBy.add('CHILDHOOD_VISIT');
-        addReasons('CHILDHOOD_VISIT', const ['Child illness referral']);
       }
+      addReasons(
+        'CHILDHOOD_VISIT',
+        ChildhoodVisit.referredReasons(
+          referred: childReferred,
+          visitNo: _data.getValue('childVisitNumber'),
+        ),
+      );
     }
 
     debugPrint('[Referral] RESULT: isReferred=$referred  reasons=$reasons');

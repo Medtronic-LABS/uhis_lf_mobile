@@ -1,10 +1,54 @@
-/// Spice childhood visit (`ChildHood_Visit` / `rmnch_childhood_visit.json`)
+/// Spice childhood visit (`CHILDHOOD_VISIT` / `rmnch_childhood_visit.json`)
 /// helpers — age bands, weight ranges, illness option filter, next visit date.
 abstract final class ChildhoodVisit {
   ChildhoodVisit._();
 
   /// Spice `RMNCH.childHoodVisitMaxMonth` — next-visit stamp only through 15 mo.
   static const int maxVisitMonth = 15;
+
+  /// Spice `RMNCH.childhoodVisitSignsLabel`
+  /// (ReferralReasons.childhoodVisitSigns).
+  static const String reasonChildhoodVisitSigns = 'Childhood Visit Signs';
+
+  /// Spice `RMNCH.CHILDHOOD_VISIT_NO` — its trailing space plus the one
+  /// `updateVisitCount` adds give `"Childhood Visit  2"` (two spaces).
+  static const String visitLabelPrefix = 'Childhood Visit ';
+
+  /// Childhood `summary` as Spice sends it: what
+  /// AssessmentViewModel.calculateOtherDetails builds at save. The RMNCH
+  /// summary screen hides both the PHU picker and the date for a child
+  /// (bindChildHoodSummary), so updateOtherAssessmentDetails never runs and
+  /// nothing is added there: no "-1" default, no picked facility.
+  /// - referred → `referralFacilityType` = the default facility's FHIR id
+  ///   (SecuredPreference DEFAULT_SITE_ID), "-1" only when it is unknown
+  /// - `nextVisitDate` from the age band, when there is one
+  static Map<String, dynamic>? summary({
+    required bool referred,
+    String? defaultSiteId,
+    String? nextVisitDate,
+  }) {
+    final out = <String, dynamic>{
+      'nextVisitDate': ?nextVisitDate,
+      if (referred) 'referralFacilityType': defaultSiteId ?? '-1',
+    };
+    return out.isEmpty ? null : out;
+  }
+
+  /// Spice referredReasons for a childhood visit
+  /// (ReferralResultGenerator.calculateRMNCHReferralResult): referred
+  /// (`childReferral` yes) → `"Childhood Visit Signs - Childhood Visit  N"`,
+  /// else just `"Childhood Visit  N"` (still sent, as for ANC / PNC).
+  static List<String> referredReasons({
+    required bool referred,
+    Object? visitNo,
+  }) {
+    final visitInfo = visitNo == null || visitNo.toString().trim().isEmpty
+        ? visitLabelPrefix.trim()
+        : '$visitLabelPrefix $visitNo';
+    return [
+      referred ? '$reasonChildhoodVisitSigns - $visitInfo' : visitInfo,
+    ];
+  }
 
   /// Whole months since [birthDate] (Spice `DateUtils.calculateAgeInMonths`).
   static int ageInMonths(DateTime birthDate, [DateTime? now]) {

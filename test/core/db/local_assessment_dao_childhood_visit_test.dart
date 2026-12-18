@@ -21,7 +21,7 @@ void main() {
     final request = entity.toApiRequest(provenance: null);
 
     // toApiRequest sends Android's wire type, not the Flutter-side constant.
-    expect(request['assessmentType'], 'ChildHood_Visit');
+    expect(request['assessmentType'], 'CHILDHOOD_VISIT');
     expect(request['assessmentDetails'], {
       'pncChild': {
         'weight': 6.5,

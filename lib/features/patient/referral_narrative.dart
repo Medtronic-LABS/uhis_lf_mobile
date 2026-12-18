@@ -54,6 +54,7 @@ Map<String, String> _knownReferralReasonPhrases() => {
       'High risk mother': VisitFlowStrings.reasonHighRiskMother,
       'Gaps in PNC': VisitFlowStrings.reasonGapsInPnc,
       'Child illness referral': VisitFlowStrings.reasonChildIllnessReferral,
+      'Childhood Visit Signs': VisitFlowStrings.reasonChildhoodVisitSigns,
       'High BP': VisitFlowStrings.reasonHighBloodPressure,
       'High BG': VisitFlowStrings.reasonHighBloodGlucose,
       'Symptoms': VisitFlowStrings.reasonReportedSymptoms,
@@ -67,6 +68,12 @@ String? _displayVisitLabelFromRaw(String raw) {
   final pnc =
       RegExp(r'^PNC Visit(?:\s+(.+))?$', caseSensitive: false).firstMatch(trimmed);
   if (pnc != null) return VisitFlowStrings.pncVisitLabel(pnc.group(1));
+  // Number only: "Childhood Visit Signs" is a reason, not a visit label.
+  final child = RegExp(r'^Childhood Visit(?:\s+(\d+))?$', caseSensitive: false)
+      .firstMatch(trimmed);
+  if (child != null) {
+    return VisitFlowStrings.childhoodVisitLabel(child.group(1));
+  }
   return null;
 }
 

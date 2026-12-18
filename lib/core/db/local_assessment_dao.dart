@@ -404,14 +404,18 @@ class LocalAssessmentEntity {
   ///
   /// Android uses different strings than Flutter's internal constants:
   ///   Flutter "PNC_CHILD" → Android "PNC_NEONATE"
-  ///   Flutter "CHILDHOOD_VISIT" → Android "ChildHood_Visit"
-  ///   Flutter "ICCM" / "IMCI" → Android "iccm"
+  ///   Flutter "CHILDHOOD_VISIT" → Android "CHILDHOOD_VISIT"
+  ///   Flutter "ICCM" / "IMCI" → Android "ICCM"
   ///   Flutter "EYE_CARE" → Android "eye_care"
   ///   Flutter "FP" → Android "FAMILY_PLANNING"
   static String _wireType(String assessmentType) {
     return switch (assessmentType.toUpperCase()) {
       'PNC_CHILD' || 'PNC_NEONATE' || 'PNC_NEONATAL' => 'PNC_NEONATE',
-      'CHILDHOOD_VISIT' || 'CHILD_MENU' => 'ChildHood_Visit',
+      // Android sends the menu id uppercased: RMNCH.getMenuName returns
+      // CHILD_MENU ("ChildHood_Visit").uppercase(). The backend's exact
+      // match is Constants.CHILDHOOD_VISIT; "ChildHood_Visit" saved no
+      // child visit, ticket or newborn closure. Details key stays pncChild.
+      'CHILDHOOD_VISIT' || 'CHILD_MENU' => 'CHILDHOOD_VISIT',
       // Android stores the menu id uppercased (AssessmentRepository.saveAssessment)
       // and syncs that stored value, so "pwProfile" goes out as "PWPROFILE".
       'PWPROFILE' || 'PW_PROFILE' => 'PWPROFILE',
@@ -419,7 +423,9 @@ class LocalAssessmentEntity {
       // and syncs that stored value, so "pregnancyOutcome" goes out as
       // "PREGNANCYOUTCOME".
       'PREGNANCY_OUTCOME' || 'PREGNANCYOUTCOME' => 'PREGNANCYOUTCOME',
-      'ICCM' || 'IMCI' => 'iccm',
+      // Uppercased like every Android type; the backend matches
+      // Constants.ICCM ("ICCM"). The details key stays "iccm".
+      'ICCM' || 'IMCI' => 'ICCM',
       'EYE_CARE' => 'eye_care',
       // Android stores the FP menu id uppercased and sends the stored value, so
       // the wire type is "FAMILY_PLANNING" (not the lowercase menu id).

@@ -4058,6 +4058,10 @@ abstract final class VisitFlowStrings {
   static String get reasonHighRiskMother => getTranslatedString('VisitFlow.reasonHighRiskMother', 'High-risk mother');
   static String get reasonGapsInPnc => getTranslatedString('VisitFlow.reasonGapsInPnc', 'Gaps in postnatal care');
   static String get reasonChildIllnessReferral => getTranslatedString('VisitFlow.reasonChildIllnessReferral', 'Child illness referral');
+  static String get reasonChildhoodVisitSigns => getTranslatedString(
+        'VisitFlow.reasonChildhoodVisitSigns',
+        'Childhood Visit Signs',
+      );
   static String get reasonHighBloodPressure => getTranslatedString('VisitFlow.reasonHighBloodPressure', 'High blood pressure');
   static String get reasonHighBloodGlucose => getTranslatedString('VisitFlow.reasonHighBloodGlucose', 'High blood glucose');
   static String get reasonReportedSymptoms => getTranslatedString('VisitFlow.reasonReportedSymptoms', 'Reported symptoms');
@@ -4089,6 +4093,21 @@ abstract final class VisitFlowStrings {
     return getTranslatedString(
       'VisitFlow.pncVisitWithNo',
       'PNC Visit $n',
+      params: {'n': n},
+    );
+  }
+
+  static String childhoodVisitLabel([Object? visitNo]) {
+    final n = visitNo?.toString().trim();
+    if (n == null || n.isEmpty) {
+      return getTranslatedString(
+        'VisitFlow.childhoodVisitLabel',
+        'Childhood Visit',
+      );
+    }
+    return getTranslatedString(
+      'VisitFlow.childhoodVisitWithNo',
+      'Childhood Visit $n',
       params: {'n': n},
     );
   }

@@ -7,6 +7,7 @@ import 'package:uhis_next/features/visit/forms/canonical_visit_data.dart';
 import 'package:uhis_next/features/visit/forms/childhood_visit.dart';
 import 'package:uhis_next/features/visit/forms/form_config.dart';
 import 'package:uhis_next/features/visit/forms/unified_payload_mapper.dart';
+import 'package:uhis_next/features/visit/forms/visit_summary_details.dart';
 
 void main() {
   group('ChildhoodVisit', () {
@@ -121,7 +122,7 @@ void main() {
         assessmentDetails: jsonEncode(details),
       ).toApiRequest(provenance: null);
 
-      expect(request['assessmentType'], 'ChildHood_Visit');
+      expect(request['assessmentType'], 'CHILDHOOD_VISIT');
       expect(request['assessmentDetails']['pncChild']['visitNo'], 3);
       expect(request['encounter']['visitNumber'], 3);
     });
@@ -158,6 +159,74 @@ void main() {
       expect(
         config.fields['childIllnessType']!.label,
         'If any complication, specify',
+      );
+    });
+  });
+
+  group('Spice childhood referral and summary (LEAP-294)', () {
+    test('referred: "Childhood Visit Signs - Childhood Visit  N"', () {
+      // Spice ReferralResultGenerator + updateVisitCount: two spaces.
+      expect(
+        ChildhoodVisit.referredReasons(referred: true, visitNo: 3),
+        ['Childhood Visit Signs - Childhood Visit  3'],
+      );
+    });
+
+    test('not referred: visit label alone, still sent', () {
+      expect(
+        ChildhoodVisit.referredReasons(referred: false, visitNo: 1),
+        ['Childhood Visit  1'],
+      );
+      expect(
+        ChildhoodVisit.referredReasons(referred: false),
+        ['Childhood Visit'],
+      );
+    });
+
+    test('summary: referred → default facility id, else none', () {
+      // Spice calculateOtherDetails at save; the child summary screen adds
+      // nothing (picker and date hidden).
+      expect(
+        ChildhoodVisit.summary(
+          referred: true,
+          defaultSiteId: '981',
+          nextVisitDate: '2027-03-01T00:00:00+00:00',
+        ),
+        {
+          'nextVisitDate': '2027-03-01T00:00:00+00:00',
+          'referralFacilityType': '981',
+        },
+      );
+      expect(
+        ChildhoodVisit.summary(referred: true),
+        {'referralFacilityType': '-1'},
+      );
+      expect(
+        ChildhoodVisit.summary(
+          referred: false,
+          defaultSiteId: '981',
+          nextVisitDate: '2027-03-01T00:00:00+00:00',
+        ),
+        {'nextVisitDate': '2027-03-01T00:00:00+00:00'},
+      );
+      expect(ChildhoodVisit.summary(referred: false), isNull);
+    });
+
+    test('Step 3 adds no facility to a child row', () {
+      final patch = VisitSummaryDetails.patchFor(
+        assessmentType: 'CHILDHOOD_VISIT',
+        isReferred: true,
+        referralFacilityType: 'uhfwc',
+        referredSiteId: '55',
+      );
+      expect(patch.containsKey('referralFacilityType'), isFalse);
+      expect(patch.containsKey('referredSiteId'), isFalse);
+      expect(
+        VisitSummaryDetails.patchFor(
+          assessmentType: 'CHILDHOOD_VISIT',
+          isReferred: false,
+        ),
+        isEmpty,
       );
     });
   });

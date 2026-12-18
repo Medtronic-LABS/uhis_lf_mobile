@@ -354,6 +354,14 @@ abstract final class VisitSummaryDetails {
     // from Step 3 still merge when referred. PW and FP are never referred
     // (their Spice summaries have no referral field), even when another
     // programme on the visit refers.
+    // Childhood: Spice's summary screen hides the PHU picker for a child
+    // (AssessmentRMNCHSummaryFragment.bindChildHoodSummary), so no Step 3
+    // facility is added: the referred default-facility id stamped at submit
+    // (ChildhoodVisit.summary) is all Spice sends.
+    if (type == 'CHILDHOOD_VISIT' || type == 'CHILD_MENU') {
+      return patch;
+    }
+
     if (isReferred && !neverReferredAssessmentTypes.contains(type)) {
       if (referralFacilityType != null && referralFacilityType.isNotEmpty) {
         patch['referralFacilityType'] = referralFacilityType;

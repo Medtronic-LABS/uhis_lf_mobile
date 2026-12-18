@@ -4175,6 +4175,10 @@
     "bn": "শিশু অসুস্থতার রেফারেল",
     "en": "Child illness referral"
   },
+  "VisitFlow.reasonChildhoodVisitSigns": {
+    "bn": "শৈশব সাক্ষাৎ লক্ষণ",
+    "en": "Childhood Visit Signs"
+  },
   "VisitFlow.ancVisitLabel": {
     "bn": "এএনসি ভিজিট",
     "en": "ANC Visit"
@@ -4190,6 +4194,14 @@
   "VisitFlow.pncVisitWithNo": {
     "bn": "পিএনসি ভিজিট {n}",
     "en": "PNC Visit {n}"
+  },
+  "VisitFlow.childhoodVisitLabel": {
+    "bn": "শিশু ফলোআপ",
+    "en": "Childhood Visit"
+  },
+  "VisitFlow.childhoodVisitWithNo": {
+    "bn": "শিশু ফলোআপ {n}",
+    "en": "Childhood Visit {n}"
   },
   "VisitFlow.reasonLowHaemoglobin": {
     "bn": "নিম্ন হিমোগ্লোবিন",

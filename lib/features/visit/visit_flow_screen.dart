@@ -2845,7 +2845,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
   /// - ANC: `High risk pregnant woman` / `Gaps in ANC` (+ ` - ANC Visit N`)
   /// - PNC: `High risk mother` / `Gaps in PNC` (+ ` - PNC Visit N`)
   /// - NCD: `Symptoms`, `High BP`, `High BG` (any subset)
-  /// - Childhood: `Child illness referral`
+  /// - Childhood: `Childhood Visit Signs` (+ ` - Childhood Visit N`)
   /// - EPI manual refer: facility label; overdue: [EpiVisitRecoStrings.referralReason]
   /// - PW / TB / Eye / FP / Pregnancy outcome: no Step 2 referral card
   String _offlineReferralReasonText({EpiVisitSummary? epi}) {
@@ -3418,6 +3418,7 @@ class _ReferralAlertCard extends StatelessWidget {
     'High risk mother':       VisitFlowStrings.reasonHighRiskMother,
     'Gaps in PNC':            VisitFlowStrings.reasonGapsInPnc,
     'Child illness referral': VisitFlowStrings.reasonChildIllnessReferral,
+    'Childhood Visit Signs':  VisitFlowStrings.reasonChildhoodVisitSigns,
     'High BP':                VisitFlowStrings.reasonHighBloodPressure,
     'High BG':                VisitFlowStrings.reasonHighBloodGlucose,
     kAncRisingBpTrendCondition: ReferralStrings.shortReasonRisingBpTrend,
