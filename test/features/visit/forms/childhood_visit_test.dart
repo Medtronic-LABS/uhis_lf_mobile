@@ -280,6 +280,19 @@ void main() {
       );
     });
 
+    // After #814 merged: its PNC mother facility rule and the child's
+    // no-facility rule share patchFor.
+    test('PNC mother + child: only the PNC row gets the facility', () {
+      Map<String, dynamic> patch(String type) => VisitSummaryDetails.patchFor(
+            assessmentType: type,
+            isReferred: true,
+            referralFacilityType: 'uhfwc',
+            referredSiteId: '55',
+          );
+      expect(patch('PNC_MOTHER'), {'referralFacilityType': 'uhfwc'});
+      expect(patch('CHILDHOOD_VISIT'), isEmpty);
+    });
+
     test('Step 3 adds no facility to a child row', () {
       final patch = VisitSummaryDetails.patchFor(
         assessmentType: 'CHILDHOOD_VISIT',

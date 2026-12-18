@@ -145,6 +145,8 @@ UnifiedFormNotifier buildTestNotifier({
   required FakeAssessmentDraftDao draftDao,
   List<String> activeFormTypes = const ['ncd'],
   TelemetryService? telemetryService,
+  PregnancySnapshotDao? pregnancySnapshotDao,
+  bool rejectImplausibleScannedLmp = false,
 }) =>
     UnifiedFormNotifier(
       encounterId: 'enc-test',
@@ -153,9 +155,10 @@ UnifiedFormNotifier buildTestNotifier({
       draftDao: draftDao,
       assessmentRepo: _FakeAssessmentRepository(),
       patientDao: _FakePatientDao(),
-      pregnancySnapshotDao: _FakePregnancySnapshotDao(),
+      pregnancySnapshotDao: pregnancySnapshotDao ?? _FakePregnancySnapshotDao(),
       pregnancyEpisodeDao: _FakePregnancyEpisodeDao(),
       telemetryService: telemetryService,
+      rejectImplausibleScannedLmp: rejectImplausibleScannedLmp,
     );
 
 /// Lets fire-and-forget `_saveDraft()` futures settle inside a test body.

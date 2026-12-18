@@ -12,8 +12,9 @@ abstract final class PncStatus {
   static const String reasonHighRisk = 'High risk mother';
   static const String reasonGaps = 'Gaps in PNC';
 
-  /// Visit-label prefix used by Spice `RMNCH.PNC_VISIT_NO`.
-  static const String visitLabelPrefix = 'PNC Visit';
+  /// Spice `RMNCH.PNC_VISIT_NO` — its trailing space plus the one
+  /// `updateVisitCount` adds give `"PNC Visit  1"` (two spaces) on the wire.
+  static const String visitLabelPrefix = 'PNC Visit ';
 
   /// Builds PNC customStatus from the mapper's (unwrapped) details map.
   ///
