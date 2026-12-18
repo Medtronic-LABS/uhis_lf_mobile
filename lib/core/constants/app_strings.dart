@@ -7528,6 +7528,42 @@ abstract final class CardPackStrings {
         '{id} · v{version} · {fields} fields',
         params: {'id': id, 'version': '$version', 'fields': '$fields'},
       );
+
+  // Pack details and delete
+  static String get detailTitle => getTranslatedString('CardPacks.detailTitle', 'Card pack');
+  static String get detailId => getTranslatedString('CardPacks.detailId', 'Pack id');
+  static String get detailVersion => getTranslatedString('CardPacks.detailVersion', 'Version');
+  static String get detailCreated => getTranslatedString('CardPacks.detailCreated', 'Created');
+  static String get detailAccuracy => getTranslatedString('CardPacks.detailAccuracy', 'Held-out accuracy');
+  static String get detailUntested => getTranslatedString('CardPacks.detailUntested', 'No test results');
+  static String detailAccuracyValue(int percent, int cells) => getTranslatedString(
+        'CardPacks.detailAccuracyValue',
+        '{percent}% exact on {cells} test cells',
+        params: {'percent': '$percent', 'cells': '$cells'},
+      );
+  static String get detailReaders => getTranslatedString('CardPacks.detailReaders', 'Reader');
+  static String get detailNote => getTranslatedString('CardPacks.detailNote', 'Note');
+  static String detailFields(int n) => getTranslatedString('CardPacks.detailFields', 'Fields ({n})', params: {'n': '$n'});
+  static String get deletePack => getTranslatedString('CardPacks.deletePack', 'Delete pack');
+  static String deleteConfirmTitle(String name, int version) => getTranslatedString(
+        'CardPacks.deleteConfirmTitle',
+        'Delete {name} v{version}?',
+        params: {'name': name, 'version': '$version'},
+      );
+  static String get deleteConfirmBody => getTranslatedString(
+        'CardPacks.deleteConfirmBody',
+        'The pack is removed from this phone. Cards of this type are read with an older version if one is installed, otherwise they are entered by hand.',
+      );
+  static String get cancel => getTranslatedString('CardPacks.cancel', 'Cancel');
+  static String get delete => getTranslatedString('CardPacks.delete', 'Delete');
+  static String deleted(String name, int version) =>
+      getTranslatedString('CardPacks.deleted', 'Deleted {name} v{version}', params: {'name': name, 'version': '$version'});
+  static String deletedNowUsing(String name, int version, int using) => getTranslatedString(
+        'CardPacks.deletedNowUsing',
+        'Deleted {name} v{version}. Now using v{using}.',
+        params: {'name': name, 'version': '$version', 'using': '$using'},
+      );
+  static String get deleteFailed => getTranslatedString('CardPacks.deleteFailed', 'Could not delete the pack.');
 }
 
 abstract final class NcdScanStrings {
