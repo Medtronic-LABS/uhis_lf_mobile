@@ -4585,13 +4585,18 @@ class UnifiedFormNotifier extends ChangeNotifier {
         referred = true;
         referredBy.add('CHILDHOOD_VISIT');
       }
-      addReasons(
-        'CHILDHOOD_VISIT',
-        ChildhoodVisit.referredReasons(
-          referred: childReferred,
-          visitNo: _data.getValue('childVisitNumber'),
-        ),
+      final childReasons = ChildhoodVisit.referredReasons(
+        referred: childReferred,
+        visitNo: _data.getValue('childVisitNumber'),
       );
+      if (childReferred) {
+        addReasons('CHILDHOOD_VISIT', childReasons);
+      } else {
+        // Not referred: Spice still stamps "Childhood Visit  N" on the row's
+        // referredReasons, but it is not a referral reason for the visit, so
+        // it stays out of the Step 3 card and the local referral record.
+        (reasonsByType['CHILDHOOD_VISIT'] ??= <String>[]).addAll(childReasons);
+      }
     }
 
     debugPrint('[Referral] RESULT: isReferred=$referred  reasons=$reasons');

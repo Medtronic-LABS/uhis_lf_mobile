@@ -29,7 +29,12 @@ abstract final class ChildhoodVisit {
   }) {
     final out = <String, dynamic>{
       'nextVisitDate': ?nextVisitDate,
-      if (referred) 'referralFacilityType': defaultSiteId ?? '-1',
+      // Spice `DEFAULT_SITE_ID ?: "-1"`; an empty id is treated as missing.
+      if (referred)
+        'referralFacilityType':
+            defaultSiteId != null && defaultSiteId.isNotEmpty
+                ? defaultSiteId
+                : '-1',
     };
     return out.isEmpty ? null : out;
   }

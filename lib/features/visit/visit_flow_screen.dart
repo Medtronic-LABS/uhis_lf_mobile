@@ -75,6 +75,7 @@ import 'naba/widgets/guideline_visual_strip.dart';
 import 'pathway/pathway_engine.dart';
 import '../dashboard/mission_dashboard_repository.dart';
 import '../patient/followup_call_service.dart';
+import '../patient/referral_narrative.dart';
 import '../scribe/scribe_controller.dart';
 import '../teleconsult/teleconsult_consent_screen.dart' show TeleconsultConsentDecision;
 import '../scribe/scribe_permission_service.dart';
@@ -3560,15 +3561,16 @@ class _ReferralAlertCard extends StatelessWidget {
     return raw;
   }
 
-  /// `ANC Visit` / `ANC Visit 2` / `PNC Visit 1` → localised visit label.
-  static String? _displayVisitLabel(String raw) {
-    final anc = RegExp(r'^ANC Visit(?:\s+(.+))?$').firstMatch(raw);
-    if (anc != null) return VisitFlowStrings.ancVisitLabel(anc.group(1));
-    final pnc = RegExp(r'^PNC Visit(?:\s+(.+))?$').firstMatch(raw);
-    if (pnc != null) return VisitFlowStrings.pncVisitLabel(pnc.group(1));
-    return null;
-  }
+  /// `ANC Visit 2` / `PNC Visit 1` / `Childhood Visit  3` → localised visit
+  /// label (the timeline's rule, so the two cannot drift).
+  static String? _displayVisitLabel(String raw) =>
+      displayVisitLabelFromRaw(raw);
 }
+
+/// The Step 3 referral card's label for one reason, for tests.
+@visibleForTesting
+String step3ReferralReasonLabel(String raw) =>
+    _ReferralAlertCard._displayReason(raw);
 
 class _AiCounsellingCard extends StatefulWidget {
   const _AiCounsellingCard({

@@ -60,7 +60,9 @@ Map<String, String> _knownReferralReasonPhrases() => {
       'Symptoms': VisitFlowStrings.reasonReportedSymptoms,
     };
 
-String? _displayVisitLabelFromRaw(String raw) {
+/// `ANC Visit 2`, `PNC Visit 1`, `Childhood Visit  3` → the localised visit
+/// label; null for anything else. Shared by the timeline and Step 3.
+String? displayVisitLabelFromRaw(String raw) {
   final trimmed = raw.trim();
   final anc =
       RegExp(r'^ANC Visit(?:\s+(.+))?$', caseSensitive: false).firstMatch(trimmed);
@@ -108,7 +110,7 @@ String localizeReferralReasonPhrase(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return '';
 
-  final visitOnly = _displayVisitLabelFromRaw(trimmed);
+  final visitOnly = displayVisitLabelFromRaw(trimmed);
   if (visitOnly != null) return visitOnly;
 
   final exact = _exactReferralReasonPhrase(trimmed);
@@ -118,7 +120,7 @@ String localizeReferralReasonPhrase(String raw) {
     final prefix = '${entry.key} - ';
     if (trimmed.startsWith(prefix)) {
       final suffix = trimmed.substring(prefix.length);
-      final visit = _displayVisitLabelFromRaw(suffix);
+      final visit = displayVisitLabelFromRaw(suffix);
       if (visit != null) return '${entry.value} - $visit';
       return '${entry.value} - $suffix';
     }

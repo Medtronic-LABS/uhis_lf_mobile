@@ -3,11 +3,15 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uhis_next/core/db/local_assessment_dao.dart';
+import 'package:uhis_next/core/models/programme.dart';
 import 'package:uhis_next/features/visit/forms/canonical_visit_data.dart';
 import 'package:uhis_next/features/visit/forms/childhood_visit.dart';
 import 'package:uhis_next/features/visit/forms/form_config.dart';
+import 'package:uhis_next/features/visit/forms/rmnch_referral_facility.dart';
 import 'package:uhis_next/features/visit/forms/unified_payload_mapper.dart';
 import 'package:uhis_next/features/visit/forms/visit_summary_details.dart';
+
+import '../../../helpers/fake_form_deps.dart';
 
 void main() {
   group('ChildhoodVisit', () {
@@ -210,6 +214,43 @@ void main() {
         {'nextVisitDate': '2027-03-01T00:00:00+00:00'},
       );
       expect(ChildhoodVisit.summary(referred: false), isNull);
+      // An empty default site id is missing, as null.
+      expect(
+        ChildhoodVisit.summary(referred: true, defaultSiteId: ''),
+        {'referralFacilityType': '-1'},
+      );
+    });
+
+    test('unreferred child label stays off the visit-level reasons', () {
+      // PNC mother referred (high BP), child not referred, on one visit.
+      final n = buildTestNotifier(
+        draftDao: FakeAssessmentDraftDao(),
+        activeFormTypes: const ['pncMother', 'pncChild'],
+      )
+        ..updateField('systolic', 170)
+        ..updateField('diastolic', 115)
+        ..updateField('childReferral', 'no')
+        ..updateField('childVisitNumber', 2);
+      final r = n.computeReferralForTesting();
+      expect(r.referred, isTrue, reason: '${r.reasons}');
+      expect(r.referredBy, isNot(contains('CHILDHOOD_VISIT')));
+      // Not a referral reason for the visit (Step 3 card, local referral)…
+      expect(r.reasons.any((x) => x.startsWith('Childhood Visit')), isFalse);
+      // …but still the child row's own referredReasons, as Spice stamps it.
+      expect(r.reasonsByType['CHILDHOOD_VISIT'], ['Childhood Visit  2']);
+    });
+
+    test('a child-only visit shows no Step 3 facility picker', () {
+      // Spice hides the PHU picker on the child summary; Leapwell's RMNCH
+      // picker is ANC / PNC only and the NCD one NCD only.
+      expect(
+        RmnchReferralFacility.showOnStep3(
+          programme: Programme.imci,
+          isReferred: true,
+          visitProgrammes: const {Programme.imci},
+        ),
+        isFalse,
+      );
     });
 
     test('Step 3 adds no facility to a child row', () {
