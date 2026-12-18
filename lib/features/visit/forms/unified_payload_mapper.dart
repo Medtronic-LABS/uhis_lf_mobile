@@ -846,8 +846,12 @@ abstract final class UnifiedPayloadMapper {
     };
   }
 
-  /// Spice `CommonUtils.getBMIInformation` category for [bmi] (English
-  /// labels, as in the UHIS payloads). Null outside every band.
+  /// Spice `CommonUtils.getBMIInformation` category for [bmi]. Null
+  /// outside every band.
+  ///
+  /// Always English, on purpose: Spice sends the device-language string
+  /// (`ওজন কম` etc. on a Bangla phone), which mixes languages in the
+  /// backend data. English is the stable value to report on.
   static String? spiceBmiCategory(double bmi) {
     if (bmi <= 18.49) return 'Under Weight';
     if (bmi >= 18.50 && bmi <= 24.99) return 'Normal Weight';

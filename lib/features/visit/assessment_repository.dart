@@ -487,10 +487,8 @@ class AssessmentRepository extends ChangeNotifier {
           profile.firstName?.trim() ?? '',
           profile.lastName?.trim() ?? '',
         ].where((s) => s.isNotEmpty).join(' ');
-        final followUpProvenance =
-            Map<String, dynamic>.from(provenance.toJson())..remove('spiceRole');
         final result = await _followUpCalls.serializePendingForPush(
-          provenance: followUpProvenance,
+          provenance: provenance.toJson(),
           calledByUserId: '${userId ?? ''}',
           calledByUserFullName: callerFullName.isNotEmpty
               ? callerFullName

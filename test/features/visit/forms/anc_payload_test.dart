@@ -760,7 +760,7 @@ void main() {
   group('report gaps: BMI, supplements, visits with other providers', () {
     Map<String, dynamic> anc(
       Map<String, dynamic> values, {
-      required double ga,
+      required double? ga,
       int visit = 1,
     }) =>
         UnifiedPayloadMapper.decompose(
@@ -834,6 +834,16 @@ void main() {
         'calciumProvided',
         'calciumTotalConsumed',
       });
+      // Exactly 12 weeks: folic acid (<= 12) shows, IFA / calcium (> 12)
+      // do not.
+      final atTwelve =
+          section(anc(counts, ga: 12.0), 'vaccinationAndSupplements');
+      expect(atTwelve?.keys.toSet(),
+          {'folicAcidProvided', 'folicAcidTotalConsumed'});
+      // Unknown GA: the form shows all three, so all three go out.
+      final unknown =
+          section(anc(counts, ga: null), 'vaccinationAndSupplements');
+      expect(unknown?.keys.toSet(), counts.keys.toSet());
     });
 
     test('ancVisitsOtherProviders goes out as the typed text', () {
