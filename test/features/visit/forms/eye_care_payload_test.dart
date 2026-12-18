@@ -127,6 +127,20 @@ void main() {
     expect(VisitSummaryDetails.isNeverReferred('FP'), isTrue);
   });
 
+  // After #814 merged: its PNC mother facility rule and eye care's
+  // never-referred rule share patchFor.
+  test('PNC mother + eye care: only the PNC row gets the facility', () {
+    Map<String, dynamic> patch(String type) => VisitSummaryDetails.patchFor(
+          assessmentType: type,
+          isReferred: true,
+          referralFacilityType: 'upazila',
+          referredSiteId: '55',
+        );
+    expect(patch('PNC_MOTHER'), {'referralFacilityType': 'upazila'});
+    expect(patch('EYE_CARE'), isEmpty);
+    expect(patch('eye care'), isEmpty);
+  });
+
   group('rows saved before this fix', () {
     test('lowercase eye_care goes out as EYE_CARE with "-1"', () {
       final request = entity(

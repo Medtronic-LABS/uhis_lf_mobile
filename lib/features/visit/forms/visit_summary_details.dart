@@ -247,7 +247,41 @@ abstract final class VisitSummaryDetails {
     )) {
       return null;
     }
+    if (includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
+      return skSelected ?? firstTimelineDate ?? pncMotherNextVisitDate();
+    }
     return skSelected ?? firstTimelineDate ?? programmeDefault;
+  }
+
+  /// Types whose Spice summary never dates the next visit, plus PNC
+  /// itself, the pregnancy outcome riding with it, and ANC (its rows are
+  /// dropped on a PNC visit). Normalised: no underscores.
+  static const _undatedOrPncTypes = {
+    'PNC',
+    'PNCMOTHER',
+    'PREGNANCYOUTCOME',
+    'PWPROFILE',
+    'FAMILYPLANNING',
+    'FP',
+    'EYECARE',
+    'ANC',
+  };
+
+  static bool _hasOtherDatedThanPnc(Iterable<String>? assessmentTypes) =>
+      normalizedAssessmentTypes(assessmentTypes)
+          .any((t) => !_undatedOrPncTypes.contains(t));
+
+  /// Spice AssessmentRMNCHSummaryFragment.bindPNCSummary: today + 3 days.
+  ///
+  /// Spice means to band by days since delivery (3 / 7 / 14 / 42 days),
+  /// but reads `daysSinceDelivery` from `maternalHealthAssessment`, where it
+  /// never is (it lives on `pncMother`). The day count is therefore always
+  /// 0, and every PNC mother visit is dated today + 3. Matched here so both
+  /// apps send the same date; the SK can still pick another date.
+  static DateTime pncMotherNextVisitDate([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    // Calendar days, not 72 hours: correct across a daylight-saving change.
+    return DateTime(n.year, n.month, n.day + 3);
   }
 
   static Set<Programme> _effectiveProgrammes({
@@ -290,10 +324,26 @@ abstract final class VisitSummaryDetails {
         .toList();
     // PO+PNC: PNC summary dates the next visit — drop ANC rows while the
     // patient may still be ANC-enrolled until postpartum projection lands.
+    // PNC rows show Spice's PNC date, so the date the SK sees is the one
+    // sent. Untagged rows too, but only when no other dated programme is on
+    // the visit: there they may be that programme's advice (e.g. a child
+    // visit's), which must keep its own date.
     if (includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
-      filtered = filtered
-          .where((i) => !isAncWireType(i.programme))
-          .toList(growable: false);
+      final pncDate = pncMotherNextVisitDate();
+      final pncOnly = !_hasOtherDatedThanPnc(assessmentTypes);
+      filtered = [
+        for (final i in filtered)
+          if (!isAncWireType(i.programme))
+            (pncOnly && (i.programme ?? '').trim().isEmpty) ||
+                    isPncMotherWireType(i.programme)
+                ? NabaFollowUpItem(
+                    activity: i.activity,
+                    timeline: i.timeline,
+                    programme: i.programme,
+                    resolvedDate: pncDate,
+                  )
+                : i,
+      ];
     }
     return filtered;
   }
@@ -379,11 +429,20 @@ abstract final class VisitSummaryDetails {
       patch['nextVisitDate'] = formatNextVisitDate(nextVisitDate);
     }
 
-    // Referral facility keys — Spice RMNCH / NCD / TB / Eye summary spinners.
+    // Spice AssessmentViewModel.updateOtherAssessmentDetails (RMNCH PNC
+    // summary): the picked facility goes out as `referralFacilityType`,
+    // `"-1"` when none was picked, and `referredSiteId` is removed.
+    if (type == 'PNC_MOTHER' || type == 'PNC') {
+      final picked = isReferred ? referralFacilityType?.trim() : null;
+      patch['referralFacilityType'] =
+          picked == null || picked.isEmpty ? '-1' : picked;
+      return patch;
+    }
+
+    // Referral facility keys — Spice RMNCH / NCD / TB summary spinners.
     // Eye's `referredSite` and "-1" facility type stay from form submit.
     // PW, FP and eye care are never referred (Spice has no referral for
-    // them), even when another
-    // programme on the visit refers.
+    // them), even when another programme on the visit refers.
     if (isReferred && !isNeverReferred(type)) {
       if (referralFacilityType != null && referralFacilityType.isNotEmpty) {
         patch['referralFacilityType'] = referralFacilityType;
