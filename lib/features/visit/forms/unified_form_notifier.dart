@@ -3804,6 +3804,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
           ? await _pregnancyEpisodeDao.updateLatestEpisode(
               patientId: localId,
               patch: withFacts,
+              deliveryDateMillis: _deliveryMillisFromDaysSince(),
             )
           : await _pregnancyEpisodeDao.updateOpenEpisode(
               patientId: localId,
@@ -3823,6 +3824,15 @@ class UnifiedFormNotifier extends ChangeNotifier {
       'highRisk=${episode.obstetric.facts.highRiskPregnantWoman}',
     );
     return episode.id;
+  }
+
+  /// The delivery date implied by the PNC form's `daysSinceDelivery`
+  /// (calendar days back from today), or null when it is not set.
+  int? _deliveryMillisFromDaysSince() {
+    final days = _asInt(_data.getValue('daysSinceDelivery'));
+    if (days == null || days < 0) return null;
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day - days).millisecondsSinceEpoch;
   }
 
   /// Whether this submit records a pregnancy outcome on a new episode

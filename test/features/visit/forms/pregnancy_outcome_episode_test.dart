@@ -154,4 +154,58 @@ void main() {
     expect(closed.isOpen, isFalse);
     await expectPreviousUnchanged();
   });
+
+  // PR #815 review: a mother first seen at PNC (delivered elsewhere).
+  group('PNC with no earlier episode', () {
+    setUp(() => episodes.deleteAllForPatient(patientId));
+
+    test('starts a closed episode dated from days since delivery', () async {
+      final n = buildTestNotifier(
+        draftDao: FakeAssessmentDraftDao(),
+        activeFormTypes: const ['pncMother'],
+        pregnancyEpisodeDao: episodes,
+      )..updateField('daysSinceDelivery', 5);
+      final id = await n.persistPregnancyEpisodeForTesting(
+        formTypes: const ['pncMother'],
+        payloads: [payload('PNC_MOTHER')],
+        assignedPncVisitNo: 1,
+      );
+
+      final episode = await episodes.byId(id!);
+      expect(episode!.isOpen, isFalse);
+      final t = DateTime.now();
+      expect(
+        episode.obstetric.deliveryDateMillis,
+        DateTime(t.year, t.month, t.day - 5).millisecondsSinceEpoch,
+      );
+      expect(await episodes.openEpisodeFor(patientId), isNull);
+    });
+
+    test('a later outcome starts a new episode, not the PNC one', () async {
+      final pnc = await buildTestNotifier(
+        draftDao: FakeAssessmentDraftDao(),
+        activeFormTypes: const ['pncMother'],
+        pregnancyEpisodeDao: episodes,
+      ).persistPregnancyEpisodeForTesting(
+        formTypes: const ['pncMother'],
+        payloads: [payload('PNC_MOTHER')],
+        assignedPncVisitNo: 1,
+      );
+
+      final outcome = await notifier(const ['pregnancyOutcome'])
+          .persistPregnancyEpisodeForTesting(
+        formTypes: const ['pregnancyOutcome'],
+        payloads: [payload('PREGNANCYOUTCOME')],
+      );
+
+      expect(outcome, isNot(pnc));
+      final recorded = await episodes.byId(outcome!);
+      expect(
+        recorded!.obstetric.deliveryDateMillis,
+        secondDelivery.millisecondsSinceEpoch,
+      );
+      final kept = await episodes.byId(pnc!);
+      expect(kept!.obstetric.deliveryDateMillis, isNull);
+    });
+  });
 }

@@ -291,15 +291,80 @@ void main() {
       expect(projected?.pncVisitNo, 1);
     });
 
-    test('PNC with no episode at all starts one', () async {
-      final (_, _, episodeDao) = await openTestDb();
+    // PR #815 review: a mother first seen at PNC has already delivered,
+    // so her episode must not read as an open pregnancy.
+    test('PNC with no episode at all starts a closed one', () async {
+      final (_, snapshotDao, episodeDao) = await openTestDb();
       const patientId = 'pnc-no-episode';
       final pnc = await episodeDao.updateLatestEpisode(
         patientId: patientId,
         patch: row(patientId, pncVisitNo: 1),
+        deliveryDateMillis: 5000,
       );
-      expect(pnc.id, isNotEmpty);
-      expect(await episodeDao.mostRecentFor(patientId), isNotNull);
+      expect(pnc.isOpen, isFalse);
+      expect(pnc.obstetric.deliveryDateMillis, 5000);
+      expect(await episodeDao.openEpisodeFor(patientId), isNull);
+      expect((await episodeDao.mostRecentFor(patientId))?.id, pnc.id);
+      final projected = await snapshotDao.byPatient(patientId);
+      expect(projected?.deliveryDateMillis, 5000);
+      expect(projected?.pncVisitNo, 1);
+    });
+
+    test('PNC with no episode and no delivery date still starts closed',
+        () async {
+      final (_, _, episodeDao) = await openTestDb();
+      const patientId = 'pnc-no-episode-no-date';
+      final pnc = await episodeDao.updateLatestEpisode(
+        patientId: patientId,
+        patch: row(patientId, pncVisitNo: 1),
+      );
+      expect(pnc.isOpen, isFalse);
+      expect(pnc.obstetric.deliveryDateMillis, isNull);
+    });
+
+    test('a later ANC after a PNC-only episode starts a fresh one', () async {
+      final (_, _, episodeDao) = await openTestDb();
+      const patientId = 'pnc-only-then-anc';
+      final pnc = await episodeDao.updateLatestEpisode(
+        patientId: patientId,
+        patch: row(patientId, pncVisitNo: 1),
+        deliveryDateMillis: 5000,
+      );
+
+      final anc = await episodeDao.updateOpenEpisode(
+        patientId: patientId,
+        patch: const PregnancySnapshotRow(
+          patientId: patientId,
+          facts: PregnancyFacts.empty,
+          ancVisitNo: 1,
+        ),
+      );
+
+      expect(anc.id, isNot(pnc.id));
+      expect(anc.isOpen, isTrue);
+      expect(anc.obstetric.deliveryDateMillis, isNull);
+      expect(anc.obstetric.pncVisitNo, isNull);
+      final kept = await episodeDao.byId(pnc.id);
+      expect(kept?.isOpen, isFalse);
+      expect(kept?.obstetric.ancVisitNo, isNull);
+    });
+
+    test('a later PNC continues the PNC-only episode', () async {
+      final (_, _, episodeDao) = await openTestDb();
+      const patientId = 'pnc-only-then-pnc';
+      final first = await episodeDao.updateLatestEpisode(
+        patientId: patientId,
+        patch: row(patientId, pncVisitNo: 1),
+        deliveryDateMillis: 5000,
+      );
+      final second = await episodeDao.updateLatestEpisode(
+        patientId: patientId,
+        patch: row(patientId, pncVisitNo: 2),
+        deliveryDateMillis: 9999,
+      );
+      expect(second.id, first.id);
+      expect(second.obstetric.pncVisitNo, 2);
+      expect(second.obstetric.deliveryDateMillis, 5000);
     });
 
     test('a second outcome gets a new episode, the first is kept', () async {

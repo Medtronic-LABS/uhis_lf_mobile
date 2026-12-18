@@ -289,17 +289,34 @@ class PregnancyEpisodeDao {
   /// Spice `resolveContinuingEpisodeId` for PNC_MOTHER reuses the episode of
   /// the mother's latest PW / ANC / PNC / pregnancy outcome, so a PNC after
   /// the outcome keeps the delivery's episode id (and its delivery date).
-  /// Starts a new episode only when the patient has none.
+  ///
+  /// When the patient has no episode (e.g. delivered elsewhere and first
+  /// seen at PNC) the new episode starts closed: the delivery already
+  /// happened, so an open one would read as a current pregnancy, lock PW
+  /// registration and absorb a later ANC or outcome. [deliveryDateMillis]
+  /// (from the form's days since delivery) keeps the postnatal window.
   Future<PregnancyEpisodeRow> updateLatestEpisode({
     required String patientId,
     required PregnancySnapshotRow patch,
+    int? deliveryDateMillis,
   }) async {
     final existing =
         await openEpisodeFor(patientId) ?? await mostRecentFor(patientId);
-    if (existing == null) {
-      return startNewEpisode(patientId: patientId, obstetric: patch);
-    }
-    return _mergeInto(existing, patch);
+    if (existing != null) return _mergeInto(existing, patch);
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final episode = PregnancyEpisodeRow(
+      id: const Uuid().v4(),
+      patientId: patientId,
+      startedAt: nowMs,
+      closedAt: nowMs,
+      obstetric: patch.copyWith(
+        patientId: patientId,
+        deliveryDateMillis: patch.deliveryDateMillis ?? deliveryDateMillis,
+      ),
+    );
+    await _db.db.insert(AppDatabase.tablePregnancyEpisodes, episode.toDb());
+    await _refreshProjection(episode);
+    return episode;
   }
 
   Future<PregnancyEpisodeRow> _mergeInto(
