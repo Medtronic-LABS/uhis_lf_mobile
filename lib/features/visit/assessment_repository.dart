@@ -14,6 +14,8 @@ import '../../core/db/assessment_dao.dart';
 import '../../core/db/local_assessment_dao.dart';
 import '../../core/db/member_assessment_history_writer.dart';
 import '../../core/db/member_dao.dart';
+import '../../core/auth/user_hierarchy_service.dart';
+import '../household/enrollment/household_wire_builder.dart';
 import '../../core/db/pregnancy_episode_dao.dart';
 import '../../core/models/assessment_history_item.dart';
 import '../../core/models/custom_status_parse.dart';
@@ -51,6 +53,9 @@ class AssessmentRepository extends ChangeNotifier {
     // ShukheeEncounterAttachService.attachForVisit.
     ShukheeEncounterAttachService? encounterAttach,
     MemberAssessmentHistoryWriter? assessmentHistoryWriter,
+    // Village / sub-village names for members riding this push (babies) —
+    // see HouseholdWireBuilder.names.
+    UserHierarchyService? hierarchy,
   })  : _dao = dao,
         _api = api,
         _auth = auth,
@@ -58,7 +63,8 @@ class AssessmentRepository extends ChangeNotifier {
         _followUpCalls = followUpCalls,
         _memberDao = memberDao,
         _encounterAttach = encounterAttach,
-        _assessmentHistoryWriter = assessmentHistoryWriter;
+        _assessmentHistoryWriter = assessmentHistoryWriter,
+        _hierarchy = hierarchy;
 
   final LocalAssessmentDao _dao;
   final ApiClient _api;
@@ -73,6 +79,15 @@ class AssessmentRepository extends ChangeNotifier {
   final MemberDao? _memberDao;
   final ShukheeEncounterAttachService? _encounterAttach;
   final MemberAssessmentHistoryWriter? _assessmentHistoryWriter;
+  final UserHierarchyService? _hierarchy;
+
+  /// Same builder Offline Sync uses, with the worker's village names. Made
+  /// once per push, so the names are a snapshot of that moment.
+  HouseholdWireBuilder _newMemberWire() => HouseholdWireBuilder.fromFormConfig(
+        names: _hierarchy == null
+            ? VillageNames.none
+            : VillageNames.fromHierarchy(_hierarchy),
+      );
 
   bool _isSyncing = false;
   bool get isSyncing => _isSyncing;
@@ -189,21 +204,31 @@ class AssessmentRepository extends ChangeNotifier {
   /// updated. Caller should then [syncPendingAssessments].
   ///
   /// Referral keys follow each row's own referral (Android stamps each
-  /// assessment's own summary), never the visit's: on an NCD + ANC visit
-  /// where only ANC refers, the NCD row gets no referral facility.
+  /// assessment's own summary): on an NCD + ANC visit where only ANC
+  /// refers, the NCD row gets no referral facility. When no row was saved
+  /// as referred, the referral came from Step 3 alone (EPI overdue
+  /// vaccines, IMCI), so [isReferred] — the visit's — applies to every row
+  /// and the facility the SK picked is not lost.
   Future<int> applyStep3Summary({
     required String encounterId,
     DateTime? nextVisitDate,
+    required bool isReferred,
     String? referralFacilityType,
     String? referredSiteId,
   }) async {
     final position = await LocationService.getCurrentPosition(source: 'visit');
+    final rows = await _dao.forEncounter(encounterId);
+    final anyRowReferred = rows.any((r) => r.isReferred);
     final updated = await _dao.mergeOtherDetailsForEncounter(
       encounterId: encounterId,
       patchFor: (row) => VisitSummaryDetails.patchFor(
         assessmentType: row.assessmentType,
         nextVisitDate: nextVisitDate,
-        isReferred: row.isReferred,
+        isReferred: VisitSummaryDetails.summaryReferred(
+          rowReferred: row.isReferred,
+          anyRowReferred: anyRowReferred,
+          visitReferred: isReferred,
+        ),
         referralFacilityType: referralFacilityType,
         referredSiteId: referredSiteId,
       ),
@@ -218,7 +243,8 @@ class AssessmentRepository extends ChangeNotifier {
     if (updated > 0 || geoUpdated > 0) {
       debugPrint(
         '[AssessmentRepo] Step 3 summary applied to $updated assessment(s) '
-        'encounter=$encounterId nextVisit=$nextVisitDate',
+        'encounter=$encounterId nextVisit=$nextVisitDate '
+        'referred=$isReferred anyRowReferred=$anyRowReferred',
       );
       await _refreshPendingCount();
     }
@@ -417,10 +443,13 @@ class AssessmentRepository extends ChangeNotifier {
     });
 
     final requestId = const Uuid().v4();
+    // peerSupervisorId comes from the SK profile: on disk after an offline
+    // cold start, re-downloaded once if saved before supervisorId was kept.
+    await _hierarchy?.loadForPush();
     final assessmentPayloads = assessments
         .map((e) => e.toApiRequest(
               provenance: provenance,
-              peerSupervisorId: userId,
+              peerSupervisorId: _hierarchy?.skProfile?.supervisorId,
             ))
         .toList();
 
@@ -495,11 +524,16 @@ class AssessmentRepository extends ChangeNotifier {
           includeFailed: includeFailedMembers,
         );
         if (pendingMembers.isNotEmpty) {
+          // Offline cold start: the village names are only on disk.
+          await _hierarchy?.loadCachedOnly();
+          final memberWire = _newMemberWire();
           householdMemberPayloads = pendingMembers
               .map(
                 (m) => PregnancyOutcomeSideEffects.toHouseholdMemberWire(
                   entity: m,
                   provenance: provenance.toJson(),
+                  builder: memberWire,
+                  skUserId: userId,
                 ),
               )
               .toList();

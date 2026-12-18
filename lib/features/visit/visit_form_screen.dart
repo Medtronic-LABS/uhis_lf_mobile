@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/scribe_api_service.dart';
+import '../../core/auth/auth_repository.dart';
 import '../../core/auth/user_hierarchy_service.dart';
 import '../../core/db/app_database.dart';
 import '../../core/db/audio_sample_dao.dart';
@@ -418,6 +419,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
     final assessmentRepo = ctx.read<AssessmentRepository>();
     final patientDao = ctx.read<PatientDao>();
     final memberDao = ctx.read<MemberDao>();
+    final authRepo = ctx.read<AuthRepository>();
     final worklistRepo = ctx.read<WorklistRepository>();
     final progDao = ctx.read<PatientProgrammesDao>();
     final pregnancyEpisodeDao = ctx.read<PregnancyEpisodeDao>();
@@ -523,6 +525,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                   widget.householdMemberLocalId?.toString(),
               motherPatientId: widget.patientId,
               householdId: widget.householdId,
+              skUserId: await authRepo.userId(),
             );
             debugPrint(
               '[VisitForm] pregnancy outcome side effects — '

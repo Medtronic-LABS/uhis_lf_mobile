@@ -19,6 +19,18 @@ abstract final class VisitSummaryDetails {
   /// would open a FAMILY_PLANNING referral ticket (createReferralTicket).
   static const neverReferredAssessmentTypes = {'PWPROFILE', 'FAMILY_PLANNING'};
 
+  /// Whether Step 3 stamps referral keys on a row. A row's own referral
+  /// wins (NCD + ANC visit where only ANC refers: NCD gets no facility).
+  /// When no row on the visit was saved as referred, the referral came
+  /// from Step 3 alone (EPI overdue vaccines, IMCI), so the visit's flag
+  /// applies and the facility the SK picked is kept.
+  static bool summaryReferred({
+    required bool rowReferred,
+    required bool anyRowReferred,
+    required bool visitReferred,
+  }) =>
+      anyRowReferred ? rowReferred : visitReferred;
+
   /// Spice `yyyy-MM-dd'T'HH:mm:ssZZZZZ` midnight UTC — same as
   /// [ChildhoodVisit.formatNextVisitDate] / [NcdStatus.referredSummary].
   static String formatNextVisitDate(DateTime date) =>

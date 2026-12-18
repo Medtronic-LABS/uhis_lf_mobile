@@ -57,5 +57,27 @@ void main() {
       expect(PatientLookupRepository.firstMatch('not-json'), isNull);
       expect(PatientLookupRepository.firstMatch(null), isNull);
     });
+
+    test('with an NID, only an exact national-id match counts', () {
+      // /patient/search is a contains match on national id and phone, so a
+      // 10-digit NID can bring back a longer NID or a phone number.
+      final longerNid = {...spiceHit, 'idCode': '6004589963123'};
+      final phoneHit = {
+        ...spiceHit,
+        'idCode': '1987654321000',
+        'phoneNumber': '01760045899',
+      };
+      expect(
+        PatientLookupRepository.firstMatch([longerNid, phoneHit],
+            nid: '6004589963'),
+        isNull,
+      );
+      expect(
+        PatientLookupRepository.firstMatch([longerNid, spiceHit],
+                nid: '6004589963')
+            ?.nationalId,
+        '6004589963',
+      );
+    });
   });
 }

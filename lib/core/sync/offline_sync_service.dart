@@ -45,6 +45,7 @@ import 'shukhee_encounter_attach_service.dart';
 import 'sync_activity.dart';
 import 'sync_progress.dart';
 import 'sync_report.dart';
+import '../clinical/assessment_thresholds.dart';
 
 /// Pulls worklist input data from the UHIS platform services into the local
 /// SQLite cache. Risk *scoring* is a separate concern handled by
@@ -1001,6 +1002,22 @@ class OfflineSyncService extends ChangeNotifier {
       );
     }
 
+    // A household whose count is below its members on this phone (e.g. the
+    // server never received the bump after a member was added) is corrected
+    // and queued, so the next push sends the fixed count. Spice runs the same
+    // sweep after every pull (OfflineSyncRepository.saveRequestInitialDownload
+    // → updateUndercountedHouseholds / …DisabilityHouseholds).
+    try {
+      final corrected =
+          await _households?.queueUndercountedHouseholds() ?? 0;
+      if (corrected > 0) {
+        debugPrint('[OfflineSyncService] Undercounted households queued: '
+            '$corrected count correction(s)');
+      }
+    } catch (e) {
+      debugPrint('[OfflineSyncService] undercount sweep skipped: $e');
+    }
+
     // Always bridge members → patients. Babies created at pregnancy outcome
     // (and any member absent from a non-empty `patients[]` bundle) must still
     // get a `patients` row — SymptomPicker / PatientContextBuilder look there
@@ -1512,6 +1529,12 @@ class OfflineSyncService extends ChangeNotifier {
   /// the keys [VitalsRepository.latestFromLocal] reads (`systolic`, `diastolic`,
   /// `weight`, `height`, `bmi`, `temperature`, `glucoseValue`, `spO2`,
   /// `respiratoryRate`). Returns null when no recognisable vital is found.
+  @visibleForTesting
+  static Map<String, dynamic>? vitalsFromAssessmentRawForTesting(
+    Map<String, dynamic> raw,
+  ) =>
+      _vitalsFromAssessmentRaw(raw);
+
   static Map<String, dynamic>? _vitalsFromAssessmentRaw(
       Map<String, dynamic> raw) {
     final src = <String, dynamic>{};
@@ -1563,7 +1586,8 @@ class OfflineSyncService extends ChangeNotifier {
     }
 
     // Haemoglobin — drives ANC anaemia bands in RiskScoringService.
-    final hb = num_('hemoglobin') ?? num_('hb');
+    // 0 means not tested (Spice `takeIf { it > 0 }`): no reading, not Band 1.
+    final hb = measuredHemoglobin(num_('hemoglobin') ?? num_('hb'));
     if (hb != null) vitals['hemoglobin'] = hb;
 
     // Glucose — `bg` is the observations field; also handle longer names.

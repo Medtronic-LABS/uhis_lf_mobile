@@ -62,6 +62,7 @@ import 'vitals_repository.dart';
 import '../../core/i18n/app_date_format.dart';
 import '../../core/analytics/analytics_events.dart';
 import '../../core/analytics/analytics.dart';
+import '../../core/clinical/assessment_thresholds.dart';
 
 /// Combined data type that can hold either a local patient or remote member.
 class PatientOrMemberData {
@@ -6175,7 +6176,8 @@ class _PatientProfileCardState extends State<_PatientProfileCard> {
         glucoseUnit = glucoseLog['glucoseUnit'] as String? ?? 'mmol/L';
       }
       if (poc != null) {
-        hb = (poc['hemoglobin'] as num?)?.toDouble();
+        // 0 means not tested: show no Hb rather than "0.0 g/dL" in red.
+        hb = measuredHemoglobin(poc['hemoglobin']);
         glucose ??= (poc['bloodSugarFasting'] as num?)?.toDouble();
         if (glucose != null) {
           glucoseType ??= 'fasting';

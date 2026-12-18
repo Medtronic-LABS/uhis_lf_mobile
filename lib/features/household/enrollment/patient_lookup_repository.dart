@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+
+import '../../../core/api/api_client.dart';
 import '../../../core/api/api_repository.dart';
 import '../../../core/api/endpoints.dart';
 import '../../../core/models/patient.dart';
@@ -29,31 +32,45 @@ class PatientLookupRepository extends ApiRepository {
     final body = <String, dynamic>{
       'searchText': trimmed,
       'skip': 0,
-      'limit': _maxResults,
-      'count': _maxResults,
+      'limit': _searchLimit,
+      'count': _searchLimit,
     };
 
     final data = await postOk(
       Endpoints.patientSearch,
       data: body,
       action: 'Patient NID lookup',
+      // Optional lookup: a 401 here (e.g. the role lacks /patient/search) must
+      // not sign the user out mid-registration. It surfaces as ApiException.
+      options: Options(extra: {kNoSessionExpiryKey: true}),
     );
-    return firstMatch(data);
+    return firstMatch(data, nid: trimmed);
   }
 
   /// Pull the first mappable [Patient] out of a `/patient/search` response body
   /// (a bare list, a `{ entityList: [...] }`, or a `{ data: [...] }` envelope).
   /// Pure and side-effect-free so the parsing is unit-testable without a live
   /// HTTP client.
-  static Patient? firstMatch(dynamic body) {
+  ///
+  /// With [nid], only a patient whose national id is exactly [nid] counts.
+  /// The server's search is a *contains* match on national id and phone
+  /// (`national-id-search:contains`, `phone-search:contains`), so a 10-digit
+  /// NID can otherwise return someone whose 17-digit NID or phone number
+  /// merely contains those digits.
+  static Patient? firstMatch(dynamic body, {String? nid}) {
     for (final entry in ApiRepository.extractListStatic(body)) {
       if (entry is Map) {
         final patient = Patient.fromApiJson(entry);
-        if (patient != null) return patient;
+        if (patient == null) continue;
+        if (nid != null && patient.nationalId?.trim() != nid) continue;
+        return patient;
       }
     }
     return null;
   }
 
-  static const int _maxResults = 5;
+  /// The server search is a *contains* match, so other patients whose NID or
+  /// phone merely contains these digits come back too, and the exact match
+  /// can sit past them. Fetch enough hits for [firstMatch] to find it.
+  static const int _searchLimit = 50;
 }

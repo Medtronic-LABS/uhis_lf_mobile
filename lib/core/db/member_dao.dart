@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'app_database.dart';
+import 'merge_values.dart';
 
 /// Entity representing a household member stored locally.
 /// Matches Android HouseholdMemberEntity from spice-2.0-android uhis-dev branch.
@@ -24,6 +25,10 @@ class HouseholdMemberEntity {
     this.subVillageId,
     this.subVillageName,
     this.shasthyaShebikaId,
+    this.createdBySpiceUserId,
+    this.txnId,
+    this.createdByRoleName,
+    this.shasthyaKormiId,
     this.isActive = true,
     this.deceasedReason,
     this.isHouseholdHead = false,
@@ -71,6 +76,13 @@ class HouseholdMemberEntity {
   final String? subVillageId;
   final String? subVillageName;
   final String? shasthyaShebikaId;
+  final String? createdBySpiceUserId;
+
+  /// Offline-sync idempotency key. Owned by SQLite triggers
+  /// (AppDatabase._createTxnIdTriggers): read here, never written by [toDb].
+  final String? txnId;
+  final String? createdByRoleName;
+  final String? shasthyaKormiId;
   final bool isActive;
   final String? deceasedReason;
   final bool isHouseholdHead;
@@ -115,6 +127,9 @@ class HouseholdMemberEntity {
       'sub_village_id': subVillageId,
       'sub_village_name': subVillageName,
       'shasthya_shebika_id': shasthyaShebikaId,
+      'created_by_spice_user_id': createdBySpiceUserId,
+      'created_by_role_name': createdByRoleName,
+      'shasthya_kormi_id': shasthyaKormiId,
       'is_active': isActive ? 1 : 0,
       'deceased_reason': deceasedReason,
       'is_household_head': isHouseholdHead ? 1 : 0,
@@ -164,6 +179,9 @@ class HouseholdMemberEntity {
     String? subVillageId,
     String? subVillageName,
     String? shasthyaShebikaId,
+    String? createdBySpiceUserId,
+    String? createdByRoleName,
+    String? shasthyaKormiId,
     bool? isActive,
     String? deceasedReason,
     bool? isHouseholdHead,
@@ -207,6 +225,10 @@ class HouseholdMemberEntity {
       subVillageId: subVillageId ?? this.subVillageId,
       subVillageName: subVillageName ?? this.subVillageName,
       shasthyaShebikaId: shasthyaShebikaId ?? this.shasthyaShebikaId,
+      createdBySpiceUserId: createdBySpiceUserId ?? this.createdBySpiceUserId,
+      txnId: txnId,
+      createdByRoleName: createdByRoleName ?? this.createdByRoleName,
+      shasthyaKormiId: shasthyaKormiId ?? this.shasthyaKormiId,
       isActive: isActive ?? this.isActive,
       deceasedReason: deceasedReason ?? this.deceasedReason,
       isHouseholdHead: isHouseholdHead ?? this.isHouseholdHead,
@@ -266,6 +288,10 @@ class HouseholdMemberEntity {
       subVillageId: row['sub_village_id'] as String?,
       subVillageName: row['sub_village_name'] as String?,
       shasthyaShebikaId: row['shasthya_shebika_id'] as String?,
+      createdBySpiceUserId: row['created_by_spice_user_id']?.toString(),
+      txnId: row['txn_id'] as String?,
+      createdByRoleName: row['created_by_role_name']?.toString(),
+      shasthyaKormiId: row['shasthya_kormi_id']?.toString(),
       isActive: (row['is_active'] as int?) == 1,
       deceasedReason: row['deceased_reason'] as String?,
       isHouseholdHead: (row['is_household_head'] as int?) == 1,
@@ -357,6 +383,9 @@ class HouseholdMemberEntity {
           str('subVillage') ?? str('subVillageName') ?? str('sub_village_name'),
       shasthyaShebikaId:
           str('shasthyaShebikaId') ?? str('shasthya_shebika_id'),
+      createdBySpiceUserId: str('createdBySpiceUserId'),
+      createdByRoleName: str('createdByRoleName'),
+      shasthyaKormiId: str('shasthyaKormiId'),
       isActive: json['isActive'] != false,
       deceasedReason: str('deceasedReason') ?? str('deceased_reason'),
       isHouseholdHead: isHead,
@@ -619,6 +648,7 @@ class MemberDao {
           index.unstampedByRef.remove(entity.referenceId);
         }
       }
+      await _fillServerPatientId(tx, existing, entity, index);
       return existing.id;
     }
 
@@ -631,6 +661,12 @@ class MemberDao {
         householdFhirId: entity.householdFhirId ?? existing.householdFhirId,
         referenceId: entity.referenceId ?? existing.referenceId,
         isHouseholdHead: entity.isHouseholdHead || existing.isHouseholdHead,
+        // The server's member carries no village name (FhirMapper sets only
+        // subVillage) — keep the names this phone already has.
+        villageName:
+            keepStoredIfMissing(entity.villageName, existing.villageName),
+        subVillageName:
+            keepStoredIfMissing(entity.subVillageName, existing.subVillageName),
       );
       await tx.update(
         AppDatabase.tableMembers,
@@ -654,6 +690,36 @@ class MemberDao {
       index.byFhir[fhir] = inserted;
     }
     return localId;
+  }
+
+  /// Saves the server's `patientId` on a member whose local edits the merge
+  /// keeps. The server assigns it (after the member's first programme visit)
+  /// and the phone never edits it, so this overwrites nothing the SK typed.
+  /// Without it a delta pull, which does not resend an unchanged member,
+  /// could leave every later assessment without `encounter.patientId`.
+  /// Only fills a blank: a stored id is never replaced or cleared. Not a
+  /// txnId column, so the member's pending upload keeps its txnId.
+  Future<void> _fillServerPatientId(
+    dynamic tx,
+    HouseholdMemberEntity existing,
+    HouseholdMemberEntity server,
+    _MemberMergeIndex index,
+  ) async {
+    final patientId = server.patientId?.trim();
+    if (patientId == null || patientId.isEmpty) return;
+    if ((existing.patientId ?? '').isNotEmpty) return;
+    await tx.rawUpdate(
+      'UPDATE ${AppDatabase.tableMembers} SET patient_id = ? '
+      "WHERE id = ? AND COALESCE(patient_id, '') = ''",
+      [patientId, int.tryParse(existing.id) ?? existing.id],
+    );
+    // Keyed by the server id, which an unstamped row only just received.
+    for (final fhir in {server.fhirId, existing.fhirId}) {
+      final cached = fhir == null ? null : index.byFhir[fhir];
+      if (cached != null) {
+        index.byFhir[fhir!] = cached.copyWith(patientId: patientId);
+      }
+    }
   }
 
   /// No-op under Spice identity — merge keeps the local row.

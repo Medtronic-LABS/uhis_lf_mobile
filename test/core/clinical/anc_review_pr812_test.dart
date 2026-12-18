@@ -6,6 +6,8 @@ import 'package:uhis_next/core/clinical/briefing_rules/anc_briefing_rules.dart';
 import 'package:uhis_next/core/clinical/briefing_rules/pnc_briefing_rules.dart';
 import 'package:uhis_next/core/clinical/referral_evaluator.dart';
 import 'package:uhis_next/core/i18n/app_locale.dart';
+import 'package:uhis_next/core/sync/offline_sync_service.dart';
+import 'package:uhis_next/features/visit/forms/visit_summary_details.dart';
 
 /// PR #812 review: Hb 0 ("not tested"), "Other" in the briefing, and
 /// danger signs with no Spice label.
@@ -125,6 +127,33 @@ void main() {
 
     test('Other / None alongside a mapped sign add nothing', () {
       expect(urgent(['fits', 'other', 'none']), [fits]);
+    });
+  });
+
+  group('second review', () {
+    test('synced Hb 0 is no reading, so no Band 1 anaemia', () {
+      Map<String, dynamic>? vitals(Object hb) =>
+          OfflineSyncService.vitalsFromAssessmentRawForTesting({
+            'observations': {'hemoglobin': hb, 'weight': 50},
+          });
+      expect(vitals(0)!.containsKey('hemoglobin'), isFalse);
+      expect(vitals('0')!.containsKey('hemoglobin'), isFalse);
+      expect(vitals(6.5)!['hemoglobin'], 6.5);
+    });
+
+    test('Step 3: a row\'s own referral wins, else the visit\'s', () {
+      bool stamp(bool row, bool any, bool visit) =>
+          VisitSummaryDetails.summaryReferred(
+            rowReferred: row,
+            anyRowReferred: any,
+            visitReferred: visit,
+          );
+      // NCD + ANC, only ANC refers: NCD gets no facility.
+      expect(stamp(false, true, true), isFalse);
+      expect(stamp(true, true, true), isTrue);
+      // EPI overdue vaccine: no row referred, Step 3 refers the visit.
+      expect(stamp(false, false, true), isTrue);
+      expect(stamp(false, false, false), isFalse);
     });
   });
 }

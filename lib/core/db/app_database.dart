@@ -24,7 +24,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 61;
+  static const int schemaVersion = 64;
   static const String _fileName = 'uhis_offline.db';
 
   static const String tableHouseholds = 'households';
@@ -171,6 +171,16 @@ class AppDatabase {
         is_owned_hand_washing_facility INTEGER DEFAULT 0,
         is_owned_a_treated_bed_net INTEGER DEFAULT 0,
         bed_net_count INTEGER,
+        household_type TEXT,
+        household_head_occupation TEXT,
+        other_occupation TEXT,
+        monthly_income REAL,
+        monthly_income_range TEXT,
+        disability_persons_count INTEGER,
+        shasthya_shebika_id TEXT,
+        created_by_spice_user_id TEXT,
+        registered_on_device INTEGER DEFAULT 0,
+        txn_id TEXT,
         version TEXT,
         last_updated TEXT,
         created_at INTEGER,
@@ -201,6 +211,10 @@ class AppDatabase {
         sub_village_id TEXT,
         sub_village_name TEXT,
         shasthya_shebika_id TEXT,
+        created_by_spice_user_id TEXT,
+        created_by_role_name TEXT,
+        shasthya_kormi_id TEXT,
+        txn_id TEXT,
         is_active INTEGER,
         is_household_head INTEGER,
         is_pregnant INTEGER,
@@ -374,6 +388,7 @@ class AppDatabase {
         'CREATE INDEX idx_members_hh ON $tableMembers(household_id)');
     await db.execute('CREATE INDEX idx_members_name ON $tableMembers(name)');
     await _createPatientIdIndexes(db);
+    await _createTxnIdTriggers(db);
     await db.execute('CREATE INDEX idx_patients_name ON $tablePatients(name)');
     await db.execute(
         'CREATE INDEX idx_households_name ON $tableHouseholds(name)');
@@ -458,8 +473,10 @@ class AppDatabase {
         sync_status TEXT DEFAULT 'pending',
         fhir_id TEXT,
         created_at INTEGER,
-        updated_at INTEGER
+        updated_at INTEGER,
+        txn_id TEXT
       )''');
+    await _createAssessmentTxnIdTrigger(db);
     await db.execute(
         'CREATE INDEX idx_local_assessments_patient ON $tableLocalAssessments(patient_id)');
     await db.execute(
@@ -2567,6 +2584,221 @@ class AppDatabase {
     if (from < 61) {
       // v61 — indexes on members/patients.patient_id (Members list opens).
       await _createPatientIdIndexes(db);
+    }
+    if (from < 62) {
+      // v62 — household registration fields on the row, so Offline Sync
+      // retries send the same household the first push did (single source of
+      // truth for HouseholdWireBuilder). Member rows from before v62 may
+      // still hold English labels ("Male", "yes"); they need no rewrite —
+      // HouseholdWireBuilder maps labels to option ids at push time
+      // (EnrollmentOptionIds → FieldOption.matchId).
+      await _addHouseholdRegistrationColumns(db);
+      await _addTxnIds(db);
+    }
+    if (from < 63) {
+      // v63 — mark households registered on this phone from now on. Every
+      // existing row stays 0: pulled rows and rows from older builds lack
+      // fields the server holds, and the server's household update blanks
+      // any field it is not sent, so they are never re-sent as updates.
+      try {
+        await db.execute('ALTER TABLE $tableHouseholds '
+            'ADD COLUMN registered_on_device INTEGER DEFAULT 0');
+      } catch (_) {
+        /* column already present — no-op */
+      }
+    }
+    if (from < 64) {
+      // v64 — assessment txnId (Spice Assessment.txnId), so the server can
+      // skip an assessment it already ingested when a lost reply makes us
+      // resend it. Rows still waiting to sync get theirs now.
+      final table = await db.rawQuery(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        [tableLocalAssessments],
+      );
+      if (table.isNotEmpty) await _addAssessmentTxnIds(db);
+    }
+  }
+
+  static Future<void> _addAssessmentTxnIds(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE $tableLocalAssessments ADD COLUMN txn_id TEXT',
+      );
+    } catch (_) {
+      /* column already present — no-op */
+    }
+    await _createAssessmentTxnIdTrigger(db);
+    await db.execute(
+      'UPDATE $tableLocalAssessments SET txn_id = ($_uuidV4Sql) '
+      "WHERE txn_id IS NULL AND COALESCE(sync_status, '') <> 'success'",
+    );
+  }
+
+  /// Gives every new assessment its txnId (Spice `ensureAssessmentTxnIdValue`:
+  /// one id per assessment, kept for every retry). Unlike households and
+  /// members there is no edit trigger: Spice never re-keys an assessment.
+  static Future<void> _createAssessmentTxnIdTrigger(Database db) async {
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS trg_${tableLocalAssessments}_txn_insert
+      AFTER INSERT ON $tableLocalAssessments WHEN NEW.txn_id IS NULL
+      BEGIN
+        UPDATE $tableLocalAssessments SET txn_id = ($_uuidV4Sql)
+        WHERE id = NEW.id;
+      END''');
+  }
+
+  static Future<void> _addHouseholdRegistrationColumns(Database db) async {
+    const columns = {
+      'household_type': 'TEXT',
+      'household_head_occupation': 'TEXT',
+      'other_occupation': 'TEXT',
+      'monthly_income': 'REAL',
+      'monthly_income_range': 'TEXT',
+      'disability_persons_count': 'INTEGER',
+      'shasthya_shebika_id': 'TEXT',
+      'created_by_spice_user_id': 'TEXT',
+    };
+    for (final entry in columns.entries) {
+      try {
+        await db.execute(
+          'ALTER TABLE $tableHouseholds ADD COLUMN ${entry.key} ${entry.value}',
+        );
+      } catch (_) {
+        /* column already present — no-op */
+      }
+    }
+    // Spice keeps the original registrar on the row (BaseEntity.created_by,
+    // HouseHoldMember.createdByRoleName / shasthyaKormiId) and re-sends it,
+    // so an edit by another SK never reassigns ownership on the server.
+    const memberColumns = [
+      'created_by_spice_user_id',
+      'created_by_role_name',
+      'shasthya_kormi_id',
+    ];
+    for (final col in memberColumns) {
+      try {
+        await db.execute('ALTER TABLE $tableMembers ADD COLUMN $col TEXT');
+      } catch (_) {
+        /* column already present — no-op */
+      }
+    }
+  }
+
+  /// SQLite expression for a random RFC-4122 v4 UUID — the same shape as
+  /// Spice's `TxnIds.new()` (`UUID.randomUUID()`).
+  static const _uuidV4Sql =
+      "lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || "
+      "substr(lower(hex(randomblob(2))), 2) || '-' || "
+      "substr('89ab', 1 + (abs(random()) % 4), 1) || "
+      "substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))";
+
+  /// Columns whose change is a real household edit the server must apply.
+  /// Sync bookkeeping (sync_status, fhir_id, reference_id, updated_at,
+  /// version, last_updated, raw_json, created_by_*) is deliberately absent:
+  /// a status flip or a server-id stamp is a retry, not a new edit.
+  static const _householdTxnColumns = [
+    'household_no',
+    'name',
+    'village',
+    'village_id',
+    'sub_village_id',
+    'sub_village_name',
+    'member_count',
+    'landmark',
+    'head_phone_number',
+    'head_phone_number_category',
+    'latitude',
+    'longitude',
+    'is_owned_an_improved_latrine',
+    'is_owned_hand_washing_facility',
+    'is_owned_a_treated_bed_net',
+    'bed_net_count',
+    'household_type',
+    'household_head_occupation',
+    'other_occupation',
+    'monthly_income',
+    'monthly_income_range',
+    'disability_persons_count',
+    'shasthya_shebika_id',
+  ];
+
+  /// Member fields the app sends and the user can change. Excludes sync
+  /// bookkeeping plus local-only fields that are not on the wire
+  /// (is_pregnant, signature, local_signature_file, mother_patient_id) and
+  /// server-derived links (household_fhir_id, guardian_fhir_id, patient_id).
+  static const _memberTxnColumns = [
+    'household_id',
+    'name',
+    'gender',
+    'dob',
+    'phone',
+    'phone_number_category',
+    'national_id',
+    'village_id',
+    'village_name',
+    'sub_village_id',
+    'sub_village_name',
+    'shasthya_shebika_id',
+    'is_active',
+    'is_household_head',
+    'relation',
+    'initial',
+    'mother_reference_id',
+    'marital_status',
+    'disability',
+    'guardian_id',
+    'latitude',
+    'longitude',
+    'id_type',
+    'deceased_reason',
+  ];
+
+  /// Offline-sync idempotency key (Spice UHIS-2034 `txnId`). The backend
+  /// skips any item whose txnId it has already ingested, so:
+  ///  * a retry must carry the SAME id (lost-reply resend → no duplicate);
+  ///  * every real edit must carry a NEW id (else the edit is dropped).
+  /// Triggers own the column so no write path — present or future — can
+  /// forget to rotate it, and the id is on disk before any HTTP call. Dart
+  /// never writes txn_id (see HouseholdEntity/HouseholdMemberEntity.toDb), so
+  /// a copied entity cannot reuse another row's id.
+  static Future<void> _createTxnIdTriggers(Database db) async {
+    for (final (table, columns) in [
+      (tableHouseholds, _householdTxnColumns),
+      (tableMembers, _memberTxnColumns),
+    ]) {
+      final changed = columns.map((c) => 'OLD.$c IS NOT NEW.$c').join(' OR ');
+      await db.execute('''
+        CREATE TRIGGER IF NOT EXISTS trg_${table}_txn_insert
+        AFTER INSERT ON $table WHEN NEW.txn_id IS NULL
+        BEGIN
+          UPDATE $table SET txn_id = ($_uuidV4Sql) WHERE id = NEW.id;
+        END''');
+      await db.execute('''
+        CREATE TRIGGER IF NOT EXISTS trg_${table}_txn_edit
+        AFTER UPDATE OF ${columns.join(', ')} ON $table
+        WHEN $changed
+        BEGIN
+          UPDATE $table SET txn_id = ($_uuidV4Sql) WHERE id = NEW.id;
+        END''');
+    }
+  }
+
+  /// v62 upgrade: add txn_id, install the triggers, and give every row that
+  /// is still waiting to sync its key. Synced rows get one on their next edit.
+  static Future<void> _addTxnIds(Database db) async {
+    for (final table in [tableHouseholds, tableMembers]) {
+      try {
+        await db.execute('ALTER TABLE $table ADD COLUMN txn_id TEXT');
+      } catch (_) {
+        /* column already present — no-op */
+      }
+    }
+    await _createTxnIdTriggers(db);
+    for (final table in [tableHouseholds, tableMembers]) {
+      await db.execute(
+        'UPDATE $table SET txn_id = ($_uuidV4Sql) '
+        "WHERE txn_id IS NULL AND COALESCE(sync_status, '') <> 'Success'",
+      );
     }
   }
 
