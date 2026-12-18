@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uhis_next/core/db/local_assessment_dao.dart';
 import 'package:uhis_next/core/db/pregnancy_snapshot_dao.dart';
 import 'package:uhis_next/features/visit/forms/unified_form_notifier.dart';
 
@@ -26,8 +29,12 @@ class _SnapshotDao implements PregnancySnapshotDao {
 }
 
 void main() {
-  UnifiedFormNotifier notifier({required bool fail}) => buildTestNotifier(
-        draftDao: FakeAssessmentDraftDao(),
+  UnifiedFormNotifier notifier({
+    required bool fail,
+    FakeAssessmentDraftDao? draftDao,
+  }) =>
+      buildTestNotifier(
+        draftDao: draftDao ?? FakeAssessmentDraftDao(),
         activeFormTypes: const ['pncMother'],
         pregnancySnapshotDao: _SnapshotDao(fail: fail),
       );
@@ -58,5 +65,32 @@ void main() {
     expect(read.enteredKeys, {'livingChildren'});
     expect(reported, hasLength(1));
     expect(reported.single.exception, isA<StateError>());
+  });
+
+  test('read throws: a restored value with no source is not counted',
+      () async {
+    final prev = FlutterError.onError;
+    FlutterError.onError = (_) {};
+    addTearDown(() => FlutterError.onError = prev);
+
+    // A draft saved with parity but no source for it (older draft), and
+    // living children heard by AI Scribe during this visit.
+    final draft = FakeAssessmentDraftDao()
+      ..seed(
+        AssessmentDraftRow(
+          encounterId: 'enc-test',
+          patientId: 'pat-test',
+          activatedProgrammes: '["PNC"]',
+          fieldValues: jsonEncode({'parity': 2, 'livingChildren': 3}),
+          sectionStatus: '{}',
+          fieldSources: jsonEncode({
+            'sources': {'livingChildren': 'aiPending'},
+          }),
+        ),
+      );
+    final n = notifier(fail: true, draftDao: draft);
+    await n.loadDraft();
+    final read = await n.readPncHistoryForSubmit();
+    expect(read.enteredKeys, {'livingChildren'});
   });
 }

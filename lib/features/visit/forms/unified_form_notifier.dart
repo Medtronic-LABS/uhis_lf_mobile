@@ -3959,12 +3959,26 @@ class UnifiedFormNotifier extends ChangeNotifier {
         enteredKeys: {
           for (final k in const ['parity', 'livingChildren'])
             if (_data.getValue(k) != null &&
-                _fieldSources[k] != FieldSource.prefilled)
+                _capturedThisVisit.contains(_fieldSources[k]))
               k,
         },
       );
     }
   }
+
+  /// Sources of a value captured during this visit (typed, spoken or
+  /// scanned). Anything else — pre-filled from her record, derived, AI
+  /// rejected, or with no source (e.g. a draft saved before sources were
+  /// recorded) — is not counted as entered.
+  static const _capturedThisVisit = {
+    FieldSource.manual,
+    FieldSource.aiAccepted,
+    FieldSource.aiModified,
+    FieldSource.aiPending,
+    FieldSource.scanAccepted,
+    FieldSource.scanModified,
+    FieldSource.scanPending,
+  };
 
   /// Pregnancy snapshot under the local PK, with memberId as a secondary key.
   Future<PregnancySnapshotRow?> _pregnancySnapshotForPatient() async {

@@ -971,8 +971,13 @@ abstract final class UnifiedPayloadMapper {
             'parity': d.getValue('parity'),
             'livingChildren': d.getValue('livingChildren'),
           })
-        : historyUnknown
-            // Unknown count: only what the SK typed, never a guess.
+        // Unknown count: only what the SK typed, never a guess, and only
+        // on a visit that shows the card (visit 1; the ANC part of the
+        // rule is what could not be read).
+        : historyUnknown &&
+                FieldVisibilityRules.isPncPregnancyHistoryShown(
+                  pncVisitNumber: asInt(visitNo),
+                )
             ? _compact({
                 for (final k in const ['parity', 'livingChildren'])
                   if (historyEnteredKeys.contains(k)) k: d.getValue(k),

@@ -455,6 +455,21 @@ void main() {
       );
     });
 
+    test('history unknown on visit 2: card hidden, nothing sent', () {
+      final details = UnifiedPayloadMapper.decompose(
+        CanonicalVisitData({
+          ...calm,
+          'pncVisitNumber': 2,
+          'parity': 2,
+          'livingChildren': 3,
+        }),
+        {'pncMother'},
+        pncHistoryUnknown: true,
+        pncHistoryEnteredKeys: const {'parity', 'livingChildren'},
+      ).single.details;
+      expect(details.containsKey('pregnancyHistory'), isFalse);
+    });
+
     test('PNC + child: the soonest row dates the visit', () {
       // One next-visit date per visit; Step 3 passes the soonest row.
       final today = DateTime.now();
