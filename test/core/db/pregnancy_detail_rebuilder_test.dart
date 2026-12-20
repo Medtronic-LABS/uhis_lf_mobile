@@ -78,4 +78,70 @@ void main() {
     expect(detail.gapsInAnc, '["lateBooking"]');
     expect(detail.dateOfDelivery, '2026-09-05');
   });
+
+  group('pncVisitNo (Spice foldMotherEpisode: pncRows.size)', () {
+    Map<String, dynamic> obs(String episode) => {'pregnancyEpisodeId': episode};
+
+    test('counts the PNC visits of the episode', () {
+      final details = PregnancyDetailRebuilder.rebuildMotherEpisodes(
+        householdMemberLocalId: 10,
+        householdMemberFhirId: 'fhir-10',
+        history: [
+          _history(
+            service: 'pregnancyOutcome',
+            visitDate: '2026-12-18T00:00:00+00:00',
+            id: 1,
+            observations: obs('e1'),
+          ),
+          _history(
+            service: 'PNC_MOTHER',
+            visitDate: '2026-12-20T00:00:00+00:00',
+            id: 2,
+            observations: obs('e1'),
+          ),
+          _history(
+            service: 'PNC_MOTHER',
+            visitDate: '2026-12-21T00:00:00+00:00',
+            id: 3,
+            observations: obs('e1'),
+          ),
+          // Another pregnancy's PNC visit is not counted here.
+          _history(
+            service: 'PNC_MOTHER',
+            visitDate: '2025-01-01T00:00:00+00:00',
+            id: 4,
+            observations: obs('e0'),
+          ),
+        ],
+      );
+      final byEpisode = {for (final d in details) d.pregnancyEpisodeId: d};
+      expect(byEpisode['e1']?.pncVisitNo, 2);
+      expect(byEpisode['e0']?.pncVisitNo, 1);
+    });
+
+    test('no PNC visit yet: null, so the next visit is 1', () {
+      final details = PregnancyDetailRebuilder.rebuildMotherEpisodes(
+        householdMemberLocalId: 10,
+        householdMemberFhirId: 'fhir-10',
+        history: [
+          _history(
+            service: 'anc',
+            visitDate: '2026-02-01T00:00:00+00:00',
+            id: 1,
+            observations: obs('e1'),
+          ),
+        ],
+      );
+      expect(details.single.pncVisitNo, isNull);
+    });
+
+    test('pnc_visit_no survives a database round trip', () {
+      const row = PregnancyDetailRow(
+        householdMemberLocalId: 10,
+        pregnancyEpisodeId: 'e1',
+        pncVisitNo: 2,
+      );
+      expect(PregnancyDetailRow.fromDb(row.toDb()).pncVisitNo, 2);
+    });
+  });
 }

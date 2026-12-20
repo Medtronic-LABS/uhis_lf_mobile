@@ -23,6 +23,7 @@ import '../../../core/analytics/analytics.dart';
 import '../../../core/analytics/analytics_events.dart';
 import '../../../core/analytics/enrollment_analytics.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/sync/offline_sync_service.dart';
 import 'enrollment_controller.dart';
 import 'enrollment_dob.dart';
 import 'enrollment_entry_sheet.dart';
@@ -129,7 +130,8 @@ class AddHouseholdMemberScreen extends StatefulWidget {
 /// which pops as soon as the local write lands. Every failure is swallowed and
 /// left as a pending sync status — the member is already on disk, so a network
 /// problem must never look like a failed save.
-Future<void> _pushMemberInBackground({
+@visibleForTesting
+Future<void> pushMemberInBackground({
   required EnrollmentRepository repo,
   required MemberDao memberDao,
   required String memberLocalId,
@@ -139,7 +141,9 @@ Future<void> _pushMemberInBackground({
   required String organizationId,
   required String deviceId,
   required UserHierarchyService hierarchy,
+  Future<void> Function()? onPushed,
 }) async {
+  var pushed = false;
   try {
     // Built from the saved row — same as an Offline Sync retry of it.
     final result = await repo.submitStandaloneMember(
@@ -167,6 +171,7 @@ Future<void> _pushMemberInBackground({
       memberDao: memberDao,
       memberIds: [memberLocalId],
     );
+    pushed = true;
     debugPrint('[AddMember] background push done localId=$memberLocalId');
   } on DioException catch (e) {
     final isNetwork = e.response == null ||
@@ -186,6 +191,17 @@ Future<void> _pushMemberInBackground({
   } catch (e) {
     await memberDao.updateSyncStatus([memberLocalId], 'NotSynced');
     debugPrint('[AddMember] background push error: $e');
+  }
+  // Spice fetches after every accepted push (GetSyncStatusWorker →
+  // fetchSyncedData). The status reply carries only the member's fhirId;
+  // the fetch brings the patientId the server generated, which her
+  // assessments then carry.
+  if (pushed && onPushed != null) {
+    try {
+      await onPushed();
+    } catch (e) {
+      debugPrint('[AddMember] fetch after push failed: $e');
+    }
   }
 }
 
@@ -944,6 +960,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       final patientDao = context.read<PatientDao>();
       final hhDao = context.read<HouseholdDao>();
       final hierarchy = context.read<UserHierarchyService>();
+      final sync = context.read<OfflineSyncService>();
 
       final userId = await auth.userId() ?? 0;
       final userFhirId = await auth.userFhirId() ?? '';
@@ -1128,7 +1145,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       // together.
       if (householdFhirId != null && householdFhirId.isNotEmpty) {
         unawaited(
-          _pushMemberInBackground(
+          pushMemberInBackground(
             repo: repo,
             memberDao: memberDao,
             memberLocalId: memberLocalId,
@@ -1138,6 +1155,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
             organizationId: orgId,
             deviceId: deviceId,
             hierarchy: hierarchy,
+            onPushed: () => sync.warmSync(trigger: AnalyticsValue.auto),
           ),
         );
       } else {

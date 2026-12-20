@@ -124,19 +124,22 @@ void main() {
 
     // PR #816 review: inputs Spice's mandatory, range-checked form never
     // lets through give no score rather than a valid-looking one.
-    test('unknown smoking status: no score', () {
-      expect(
-        CvdRiskCalculator.calculate(
-          table: table,
-          dateOfBirth: born(52),
-          gender: 'male',
-          bmi: 27.4,
-          avgSystolic: 145,
-          isSmoker: null,
-          now: now,
-        ),
-        isNull,
+    // LEAP-288: Spice hides smoking from the 2nd NCD visit on and scores
+    // the missing answer as a non-smoker (`isRegularSmoker ?: false`).
+    test('unknown smoking status: scored as a non-smoker', () {
+      final unknown = CvdRiskCalculator.calculate(
+        table: table,
+        dateOfBirth: born(52),
+        gender: 'male',
+        bmi: 27.4,
+        avgSystolic: 145,
+        isSmoker: null,
+        now: now,
       );
+      expect(unknown, isNotNull);
+      final nonSmoker = score(age: 52, bmi: 27.4, sbp: 145)!;
+      expect(unknown!.score, nonSmoker.score);
+      expect(unknown.level, nonSmoker.level);
     });
 
     test('BMI or systolic of zero or less: no score', () {
@@ -231,21 +234,24 @@ void main() {
       expect(UnifiedPayloadMapper.spiceBmi(0, 60), isNull);
     });
 
-    // PR #816 review.
-    test('smoking absent or not a yes/no answer: no CVD fields', () {
+    // LEAP-288: Spice scores a missing or non-yes smoking answer as a
+    // non-smoker (`getSmokerType`, `?: false`); follow-ups hide the
+    // question, so every one of them is scored this way.
+    test('smoking absent or not a yes/no answer: non-smoker score', () {
       final dob = DateTime(1974, 3, 1);
+      final nonSmoker =
+          ncd({...visit, 'isRegularSmoker': false}, dob: dob)['cvdRiskScore'];
+      expect(nonSmoker, isNotNull);
       final absent = Map<String, dynamic>.of(visit)
         ..remove('isRegularSmoker');
-      expect(ncd(absent, dob: dob).containsKey('cvdRiskScore'), isFalse);
+      expect(ncd(absent, dob: dob)['cvdRiskScore'], nonSmoker);
       expect(
-        ncd({...visit, 'isRegularSmoker': null}, dob: dob)
-            .containsKey('cvdRiskScore'),
-        isFalse,
+        ncd({...visit, 'isRegularSmoker': null}, dob: dob)['cvdRiskScore'],
+        nonSmoker,
       );
       expect(
-        ncd({...visit, 'isRegularSmoker': 'maybe'}, dob: dob)
-            .containsKey('cvdRiskScore'),
-        isFalse,
+        ncd({...visit, 'isRegularSmoker': 'maybe'}, dob: dob)['cvdRiskScore'],
+        nonSmoker,
       );
       // A smoker answer still scores.
       expect(

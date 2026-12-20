@@ -24,7 +24,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 64;
+  static const int schemaVersion = 65;
   static const String _fileName = 'uhis_offline.db';
 
   static const String tableHouseholds = 'households';
@@ -614,7 +614,8 @@ class AppDatabase {
         pregnant_woman_existing_illness TEXT,
         gaps_in_anc TEXT,
         high_risk_pregnant_woman TEXT,
-        type_of_abortion TEXT
+        type_of_abortion TEXT,
+        pnc_visit_no INTEGER
       )''');
     await db.execute(
       'CREATE INDEX idx_pregnancy_detail_member '
@@ -2616,6 +2617,17 @@ class AppDatabase {
         [tableLocalAssessments],
       );
       if (table.isNotEmpty) await _addAssessmentTxnIds(db);
+    }
+    if (from < 65) {
+      // v65 — Spice PregnancyDetail.pncVisitNo. The next pregnancy-detail
+      // rebuild fills it from the episode's PNC visits.
+      try {
+        await db.execute(
+          'ALTER TABLE $tablePregnancyDetail ADD COLUMN pnc_visit_no INTEGER',
+        );
+      } catch (_) {
+        /* column already present */
+      }
     }
   }
 

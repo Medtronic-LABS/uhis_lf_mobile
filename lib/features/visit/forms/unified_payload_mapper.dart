@@ -826,7 +826,8 @@ abstract final class UnifiedPayloadMapper {
             gender: memberGender,
             bmi: bmi ?? spiceBmi(height, weight),
             avgSystolic: bpLog['avgSystolic'] as int?,
-            // Unanswered smoking gives no score, not a non-smoker one.
+            // Absent on follow-ups (Spice hides it): scored as a
+            // non-smoker, as Spice does.
             isSmoker: bpLog['isRegularSmoker'] as bool?,
           );
 
@@ -1016,8 +1017,9 @@ abstract final class UnifiedPayloadMapper {
       'onTreatmentHtnEclampsia': d.getValue('onTreatmentHtnEclampsia'),
       'onTreatmentDmGdm': d.getValue('onTreatmentDmGdm'),
       'vitaminAConsumed': d.getValue('vitaminAConsumed'),
-      'ifaTabletsConsumed': ifaTabletsConsumed,
-      'calciumTabletsConsumed': calciumTabletsConsumed,
+      // Phone-type fields in Spice (inputType 3) keep the typed text: "2".
+      'ifaTabletsConsumed': _asWholeNumberText(ifaTabletsConsumed),
+      'calciumTabletsConsumed': _asWholeNumberText(calciumTabletsConsumed),
       if (glucoseType != null && glucoseValue != null)
         'bloodSugar': isFastingType ? 'fasting' : 'random',
       if (hasFbs) 'fastingBloodSugar': glucoseValue,
@@ -1025,9 +1027,7 @@ abstract final class UnifiedPayloadMapper {
       if (hasRbs) 'randomBloodSugar': glucoseValue,
       'randomBloodSugarUnit': 'mmol/L',
     });
-    if (hasFbs || hasRbs) {
-      maternal['bgTakenOn'] = DateTime.now().toUtc().toIso8601String();
-    }
+    // No bgTakenOn: Spice's PNC form has no such field (only NCD sends it).
     // Danger signs go out only as the coded `postpartumDangerSigns` list,
     // which is what Spice sends and what PncSpiceRules evaluates. No PNC
     // field writes separate keys such as `heavyBleeding`, so none are

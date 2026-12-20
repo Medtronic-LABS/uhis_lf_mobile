@@ -558,4 +558,31 @@ void main() {
       expect(pncOnly.every((r) => r.resolvedDate == plus3), isTrue);
     });
   });
+
+  group('PNC wire formats, as UHIS sends them', () {
+    test('tablets consumed go out as text, as Spice phone fields do', () {
+      for (final v in [2, 2.0, '2']) {
+        final m = maternal({
+          'ifaTabletsConsumed': v,
+          'calciumTabletsConsumed': v,
+        });
+        expect(m['ifaTabletsConsumed'], '2', reason: '$v');
+        expect(m['calciumTabletsConsumed'], '2', reason: '$v');
+      }
+    });
+
+    test('a tablet gap is still found from the text count', () {
+      final p = pnc({'ifaTabletsConsumed': 0, 'daysSinceDelivery': 2});
+      expect(
+        (p['pncGaps'] as List?)?.join(),
+        contains('IFA'),
+      );
+    });
+
+    test('no bgTakenOn: Spice sends it for NCD only', () {
+      final m = maternal({'bloodSugar': 'random', 'randomBloodSugar': 6.0});
+      expect(m['randomBloodSugar'], 6.0);
+      expect(m.containsKey('bgTakenOn'), isFalse);
+    });
+  });
 }

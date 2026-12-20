@@ -97,4 +97,64 @@ void main() {
       );
     });
   });
+
+  // LEAP-288: an NCD visit saved before the member had a patientId stays
+  // under her local PK, and synced history is filed under that PK too. The
+  // visit screen carries her patientId, so the follow-up check must look
+  // under every id she is known by (Spice: prior NCD visit → follow-up).
+  group('AssessmentRepository.hasPriorNcdAssessment', () {
+    test('is false for no ids', () async {
+      expect(await _repo().hasPriorNcdAssessment(''), isFalse);
+    });
+
+    test('finds a visit saved under the local PK before the patientId',
+        () async {
+      final repo = _repo(
+        local: {
+          '569': [_local('l1', 'NCD')],
+        },
+      );
+      expect(await repo.hasPriorNcdAssessment('07007104022256'), isFalse);
+      expect(
+        await repo.hasPriorNcdAssessment(
+          '07007104022256',
+          extraIds: ['569', '980353'],
+        ),
+        isTrue,
+      );
+    });
+
+    test('finds synced history filed under the local PK', () async {
+      final repo = _repo(
+        history: {
+          '569': [_history('h1', '569', 'NCD')],
+        },
+      );
+      expect(
+        await repo.hasPriorNcdAssessment(
+          '07007104022256',
+          extraIds: ['569'],
+        ),
+        isTrue,
+      );
+    });
+
+    test('ignores other programmes under any id', () async {
+      final repo = _repo(
+        local: {
+          '569': [_local('l1', 'ANC')],
+        },
+        history: {
+          '569': [_history('h1', '569', 'FAMILY_PLANNING')],
+        },
+      );
+      expect(
+        await repo.hasPriorNcdAssessment(
+          '07007104022256',
+          extraIds: ['569'],
+        ),
+        isFalse,
+      );
+    });
+  });
 }

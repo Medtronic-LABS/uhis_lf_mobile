@@ -156,6 +156,9 @@ class PregnancyMahProjection {
       eddDate: eddMs,
       deliveryDateMillis: deliveryMs,
       ancVisitNo: d.ancVisitNo,
+      // Without it this replace wiped the count the PNC save had just
+      // stored, so a woman's second PNC visit went out as visit 1 again.
+      pncVisitNo: d.pncVisitNo,
       gravida: d.gravida,
       parity: d.parity,
       existingIllness: d.pregnantWomanExistingIllness,
