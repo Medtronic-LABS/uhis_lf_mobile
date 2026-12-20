@@ -826,7 +826,8 @@ abstract final class UnifiedPayloadMapper {
             gender: memberGender,
             bmi: bmi ?? spiceBmi(height, weight),
             avgSystolic: bpLog['avgSystolic'] as int?,
-            // Unanswered smoking gives no score, not a non-smoker one.
+            // Absent on follow-ups (Spice hides it): scored as a
+            // non-smoker, as Spice does.
             isSmoker: bpLog['isRegularSmoker'] as bool?,
           );
 
