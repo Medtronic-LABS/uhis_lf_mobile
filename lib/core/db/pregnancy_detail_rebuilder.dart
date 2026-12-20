@@ -106,6 +106,9 @@ abstract final class PregnancyDetailRebuilder {
       startAt: sorted.first.visitDate,
       endAt: sorted.last.visitDate,
       ancVisitNo: ancRows.isEmpty ? null : ancRows.length,
+      // Spice foldMotherEpisode: `pncVisitNo = pncRows.size`, a count of the
+      // episode's PNC visits (local ones included), not a stamped number.
+      pncVisitNo: pncRows.isEmpty ? null : pncRows.length,
       gravida: _intObs(pwObs, const ['gravida']),
       parity: _intObs(pwObs, const ['parity']) ??
           _intObs(firstPncObs, const ['parity']),
@@ -177,6 +180,7 @@ class PregnancyDetailRow {
     this.startAt,
     this.endAt,
     this.ancVisitNo,
+    this.pncVisitNo,
     this.gravida,
     this.parity,
     this.pregnantWomanExistingIllness,
@@ -195,6 +199,7 @@ class PregnancyDetailRow {
   final String? startAt;
   final String? endAt;
   final int? ancVisitNo;
+  final int? pncVisitNo;
   final int? gravida;
   final int? parity;
   final String? pregnantWomanExistingIllness;
@@ -213,6 +218,7 @@ class PregnancyDetailRow {
         'start_at': startAt,
         'end_at': endAt,
         'anc_visit_no': ancVisitNo,
+        'pnc_visit_no': pncVisitNo,
         'gravida': gravida,
         'parity': parity,
         'pregnant_woman_existing_illness': pregnantWomanExistingIllness,
@@ -233,6 +239,7 @@ class PregnancyDetailRow {
       startAt: row['start_at'] as String?,
       endAt: row['end_at'] as String?,
       ancVisitNo: row['anc_visit_no'] as int?,
+      pncVisitNo: row['pnc_visit_no'] as int?,
       gravida: row['gravida'] as int?,
       parity: row['parity'] as int?,
       pregnantWomanExistingIllness:
