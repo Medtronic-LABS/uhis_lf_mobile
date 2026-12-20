@@ -529,9 +529,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
     }
     // Resolve SK follow-up early so ncdSymptomsMedication visibility matches
     // Android BDNCD (shown only when prior NCD history exists).
-    final priorNcd =
-        _patientId.isNotEmpty &&
-        await _assessmentRepo.hasPriorNcdAssessment(_patientId);
+    final priorNcd = await _assessmentRepo.hasPriorNcdAssessment(
+      _patientId,
+      extraIds: aliases,
+    );
     if (priorNcd != _isNcdFollowUp) {
       _isNcdFollowUp = priorNcd;
       changed = true;
@@ -2582,7 +2583,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
                           ?.toString()
                           .toLowerCase() ==
                       'yes'))
-          ? await _assessmentRepo.hasPriorNcdAssessment(_patientId)
+          ? await _assessmentRepo.hasPriorNcdAssessment(
+              _patientId,
+              extraIds: await _patientAliasIds(),
+            )
           : false;
 
       // ANC AI BP-trend: same analyzer as the Step 2 trend card. When

@@ -735,15 +735,22 @@ class AssessmentRepository extends ChangeNotifier {
 
   /// True when the patient already has a prior NCD assessment (local or
   /// synced history). Used for BD first-visit vs follow-up referral paths.
-  Future<bool> hasPriorNcdAssessment(String patientId) async {
-    if (patientId.isEmpty) return false;
-    final localRows = await _dao.getByPatientId(patientId);
+  ///
+  /// Pass every id she is known by in [extraIds] (local member PK, server
+  /// patientId, member id): a visit saved before she had a patientId stays
+  /// under her local PK, and synced history is filed under that PK too, so
+  /// looking under the patientId alone misses both.
+  Future<bool> hasPriorNcdAssessment(
+    String patientId, {
+    Iterable<String>? extraIds,
+  }) async {
+    final ids = _idsFor(patientId, null, extraIds: extraIds);
+    if (ids.isEmpty) return false;
+    final localRows = await _localRows(ids);
     if (localRows.any((r) => r.assessmentType.toUpperCase() == 'NCD')) {
       return true;
     }
-    if (_historyDao == null) return false;
-    final historyMap = await _historyDao.forMany([patientId]);
-    final rows = historyMap[patientId] ?? const [];
+    final rows = await _historyRows(ids);
     return rows.any((r) => _isNcdKind(r.kind?.toUpperCase() ?? ''));
   }
 
