@@ -6835,6 +6835,12 @@ abstract final class ConsentStrings {
   static String get declineWarning => getTranslatedString('declineWarning', 'Without consent, household registration cannot be completed.');
   static String get declineConfirm => getTranslatedString('declineConfirm', 'Cancel registration');
   static String get declineCancel => getTranslatedString('declineCancel', 'Go back');
+
+  /// LEAP-302: Spice `terms_and_condition` / `accept_terms_condition`.
+  static String get termsTitle =>
+      getTranslatedString('Consent.termsTitle', 'Terms and Conditions');
+  static String get acceptTerms =>
+      getTranslatedString('Consent.acceptTerms', 'Accept Terms & Conditions');
 }
 
 /// Strings for [TeleconsultConsentScreen] -- the patient-consent gate shown

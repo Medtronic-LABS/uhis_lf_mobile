@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -72,6 +73,24 @@ void showEnrollmentEntrySheet(BuildContext context, {String? source}) {
 
 enum _OverlayState { scanner, postScan }
 
+
+/// Route of the household Terms and Conditions page (LEAP-302).
+const householdConsentRoute = '/household/enrollment/consent';
+
+/// Shows the household Terms and Conditions, then opens [location] only if
+/// the SK accepts. Spice puts `ConsentFormActivity` in front of every Add
+/// Household path; leaving it any other way (back) opens nothing.
+@visibleForTesting
+Future<void> openAfterHouseholdConsent(
+  GoRouter router,
+  String location, {
+  Object? extra,
+}) async {
+  final accepted = await router.push<bool>(householdConsentRoute);
+  if (accepted != true) return;
+  unawaited(router.push(location, extra: extra));
+}
+
 class _EnrollmentOverlay extends StatefulWidget {
   const _EnrollmentOverlay({this.gaSource});
 
@@ -115,6 +134,15 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
       existingPatient: _ga.succeeded ? _ga.existing : null,
     );
     _ga.finish();
+  }
+
+  /// Closes this sheet, then opens [location] once the SK accepts the
+  /// household Terms and Conditions (LEAP-302).
+  void _openAfterConsent(String location, {Object? extra}) {
+    // Read before the pop: the sheet's context goes with it.
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    unawaited(openAfterHouseholdConsent(router, location, extra: extra));
   }
 
   @override
@@ -294,15 +322,13 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
                 onPickFromGallery: _pickFromGallery,
                 onCreateHousehold: () {
                   _gaPath(AnalyticsValue.manualCreate);
-                  Navigator.of(context).pop();
-                  context.push('/household/enrollment/create',
+                  _openAfterConsent('/household/enrollment/create',
                       extra: {'gaSource': widget.gaSource});
                 },
                 onCancel: () => Navigator.of(context).pop(),
                 onRegisterManually: () {
                   _gaPath(AnalyticsValue.manualRegister);
-                  Navigator.of(context).pop();
-                  context.push('/household/enrollment/select-household');
+                  _openAfterConsent('/household/enrollment/select-household');
                 },
               ),
               if (_overlayState == _OverlayState.postScan)
@@ -311,8 +337,7 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
                   existing: _existingPatient,
                   onLinkExisting: () {
                     _gaPath(AnalyticsValue.scanLink);
-                    Navigator.of(context).pop();
-                    context.push(
+                    _openAfterConsent(
                       '/household/enrollment/select-household',
                       extra: {
                         'fromNidScan': true,
@@ -326,8 +351,7 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
                   },
                   onCreateNew: () {
                     _gaPath(AnalyticsValue.scanCreate);
-                    Navigator.of(context).pop();
-                    context.push(
+                    _openAfterConsent(
                       '/household/enrollment/create',
                       extra: {
                         'gaSource': widget.gaSource,

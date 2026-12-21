@@ -1,69 +1,49 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_html/flutter_html.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
+import '../../core/auth/user_hierarchy_service.dart';
 import '../../core/constants/app_strings.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Informed consent screen shown before household registration.
+/// Household Terms and Conditions, shown before every Add Household path
+/// (LEAP-302; Spice `ConsentFormActivity` in household mode).
 ///
-/// Returns `true` via [GoRouter.pop] when the SK confirms consent,
-/// `false` (or null via back gesture) when declined.
+/// Shows the server's text (`static-data/user-data` → `consentForm`, kept
+/// by [UserHierarchyService]) and, when none has loaded, the built-in
+/// text. Spice's household mode has a single Accept button: it pops
+/// `true`. Back pops nothing, so callers treat anything but `true` as
+/// "not accepted".
 ///
-/// Usage:
 /// ```dart
-/// final consented = await context.push<bool>('/household/enrollment/consent');
-/// if (consented == true) { /* proceed */ }
+/// final ok = await router.push<bool>('/household/enrollment/consent');
+/// if (ok == true) { /* proceed */ }
 /// ```
-class ConsentScreen extends StatefulWidget {
+class ConsentScreen extends StatelessWidget {
   const ConsentScreen({super.key});
 
-  @override
-  State<ConsentScreen> createState() => _ConsentScreenState();
-}
-
-class _ConsentScreenState extends State<ConsentScreen> {
-  bool _agreed = false;
-
-  void _onConfirm() {
-    debugPrint('[_ConsentScreenState] _onConfirm');
+  void _onAccept(BuildContext context) {
+    debugPrint('[ConsentScreen] accepted');
     context.pop(true);
-  }
-
-  Future<void> _onDecline() async {
-    debugPrint('[_ConsentScreenState] _onDecline');
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(ConsentStrings.declineButton),
-        content: Text(ConsentStrings.declineWarning),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(ConsentStrings.declineCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.statusCritical),
-            child: Text(ConsentStrings.declineConfirm),
-          ),
-        ],
-      ),
-    );
-    if (confirm == true && mounted) {
-      context.pop(false);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final hierarchy = context.watch<UserHierarchyService>();
+    final html = hierarchy.householdConsent.htmlFor(
+      bangla: AppLocale.isBangla,
+      userName: hierarchy.skProfile?.name ?? '',
+    );
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: AppBar(
         backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
         title: Text(
-          ConsentStrings.title,
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ConsentStrings.termsTitle,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
         centerTitle: true,
       ),
@@ -73,50 +53,51 @@ class _ConsentScreenState extends State<ConsentScreen> {
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _ProgrammeHeader(),
-                    const SizedBox(height: 20),
-                    Text(
-                      ConsentStrings.introText,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.6,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    _ConsentSection(
-                      title: ConsentStrings.section1Title,
-                      body: ConsentStrings.section1Body,
-                    ),
-                    _ConsentSection(
-                      title: ConsentStrings.section2Title,
-                      body: ConsentStrings.section2Body,
-                    ),
-                    _ConsentSection(
-                      title: ConsentStrings.section3Title,
-                      body: ConsentStrings.section3Body,
-                    ),
-                    const SizedBox(height: 28),
-                    _AgreementCheckbox(
-                      value: _agreed,
-                      onChanged: (v) => setState(() => _agreed = v ?? false),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                ),
+                child: html != null ? Html(data: html) : const _BuiltInText(),
               ),
             ),
-            _ActionBar(
-              agreed: _agreed,
-              onConfirm: _onConfirm,
-              onDecline: _onDecline,
-            ),
+            _AcceptBar(onAccept: () => _onAccept(context)),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Shown until the server's consent has loaded (never synced, or none set
+/// up for the region), so the page is never blank.
+class _BuiltInText extends StatelessWidget {
+  const _BuiltInText();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ProgrammeHeader(),
+        const SizedBox(height: 20),
+        Text(
+          ConsentStrings.introText,
+          style: const TextStyle(
+            fontSize: 14,
+            height: 1.6,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 24),
+        _ConsentSection(
+          title: ConsentStrings.section1Title,
+          body: ConsentStrings.section1Body,
+        ),
+        _ConsentSection(
+          title: ConsentStrings.section2Title,
+          body: ConsentStrings.section2Body,
+        ),
+        _ConsentSection(
+          title: ConsentStrings.section3Title,
+          body: ConsentStrings.section3Body,
+        ),
+      ],
     );
   }
 }
@@ -188,106 +169,27 @@ class _ConsentSection extends StatelessWidget {
   }
 }
 
-class _AgreementCheckbox extends StatelessWidget {
-  const _AgreementCheckbox({required this.value, required this.onChanged});
+class _AcceptBar extends StatelessWidget {
+  const _AcceptBar({required this.onAccept});
 
-  final bool value;
-  final ValueChanged<bool?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => onChanged(!value),
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: value ? AppColors.cardSurfaceMuted : Colors.white,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: value ? AppColors.navy : AppColors.border,
-            width: value ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 20,
-              height: 20,
-              child: Checkbox(
-                value: value,
-                onChanged: onChanged,
-                activeColor: AppColors.navy,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                ConsentStrings.checkboxLabel,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.6,
-                  color: value ? AppColors.navy : AppColors.textPrimary,
-                  fontWeight: value ? FontWeight.w600 : FontWeight.normal,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionBar extends StatelessWidget {
-  const _ActionBar({
-    required this.agreed,
-    required this.onConfirm,
-    required this.onDecline,
-  });
-
-  final bool agreed;
-  final VoidCallback onConfirm;
-  final VoidCallback onDecline;
+  final VoidCallback onAccept;
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: onDecline,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.textPrimary,
-                side: BorderSide(color: AppColors.border),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              child: Text(ConsentStrings.declineButton),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 2,
-            child: FilledButton(
-              onPressed: agreed ? onConfirm : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.navy,
-                disabledBackgroundColor: AppColors.border,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              child: Text(ConsentStrings.confirmButton),
-            ),
-          ),
-        ],
+      child: FilledButton(
+        onPressed: onAccept,
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.navy,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+        ),
+        child: Text(ConsentStrings.acceptTerms),
       ),
     );
   }

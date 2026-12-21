@@ -15122,5 +15122,13 @@
   "NabaVisual.pageOf": {
     "en": "{current} / {total}",
     "bn": "{current} / {total}"
+  },
+  "Consent.termsTitle": {
+    "bn": "শর্তাবলী",
+    "en": "Terms and Conditions"
+  },
+  "Consent.acceptTerms": {
+    "bn": "শর্তাবলী গ্রহণ করুন",
+    "en": "Accept Terms & Conditions"
   }
 }
