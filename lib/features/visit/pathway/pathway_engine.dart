@@ -139,6 +139,11 @@ class PathwayEngine {
       ));
     }
 
+    // Paused programmes (LEAP-308) leave before suppression: a cataract
+    // match must not suppress Eye Care and then be dropped later, leaving
+    // the patient with no eye service. Its findings become Eye Care.
+    _redirectPaused(activated);
+
     // Apply suppression rules (neonate suppresses ICCM)
     final suppressed = <ActivatedPathway>[];
     for (final pathway in activated) {
@@ -193,6 +198,38 @@ class PathwayEngine {
     }
 
     return result;
+  }
+
+  /// Replaces each paused activation with one for its fallback programme,
+  /// or drops it when there is none. The replacement takes the fallback
+  /// rule's priority and rationale (the SK sees "Eye Care" reasons, not
+  /// cataract ones) and keeps what triggered it. The later dedupe keeps
+  /// one entry per programme.
+  static void _redirectPaused(List<ActivatedPathway> activated) {
+    for (var i = activated.length - 1; i >= 0; i--) {
+      final a = activated[i];
+      if (!a.programme.isPaused) continue;
+      final fallback = Programme.kPausedFallback[a.programme];
+      final rule = fallback == null || fallback.isPaused
+          ? null
+          : PathwayRulesV1.all
+              .where((r) => r.programme == fallback)
+              .firstOrNull;
+      if (rule == null) {
+        activated.removeAt(i);
+        continue;
+      }
+      activated[i] = ActivatedPathway(
+        programme: rule.programme,
+        priority: rule.priority,
+        confidence: a.confidence,
+        trigger: a.trigger,
+        rationaleKey: rule.rationaleKey,
+        triggerSymptoms: a.triggerSymptoms,
+        triggerConditions: a.triggerConditions,
+        triggerFlags: a.triggerFlags,
+      );
+    }
   }
 
   static ActivatedPathway? _evaluateRule(

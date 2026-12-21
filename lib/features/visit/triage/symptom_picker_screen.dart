@@ -2455,7 +2455,7 @@ class _ServiceCardDef {
 // Card order matches the Eligible Services wireframe (apon_sushashthya_v14):
 // Row 1: PW, ANC, Pregnancy Outcome
 // Row 2: PNC, FP, NCD
-// Row 3: Eye Care, Cataract
+// Row 3: Eye Care, Cataract (Cataract hidden while paused, LEAP-308)
 // Young-child row: Vaccination, Child Health
 //
 // TB has no card here by design — its form content isn't yet aligned, so it
@@ -2548,6 +2548,9 @@ class _InlineServiceSelector extends StatelessWidget {
           return ctx.isFemale && ctx.isReproductiveAge;
         case _ServiceCardKind.programme:
           final p = c.programme!;
+          // Paused for the SK (Programme.kPausedProgrammes; LEAP-308:
+          // Cataract). Its Eye Care card stays.
+          if (p.isPaused) return false;
           if (p == Programme.imci) return ctx.isYoungChild;
           if (ctx.isYoungChild) return false;
           if (p == Programme.anc ||
