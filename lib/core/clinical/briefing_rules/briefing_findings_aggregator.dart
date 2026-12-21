@@ -53,6 +53,9 @@ class BriefingFindingsAggregator {
     // locally synced yet. Only consulted when local rows AND
     // `historyAssessmentDao` both come back empty for a programme.
     List<MemberAssessment> remoteAssessments = const [],
+    // The child's vaccine schedule when the caller already loaded it with
+    // [loadChildSchedule]; loaded here when null.
+    List<VaccineMilestone>? childSchedule,
   }) async {
     final findings = <ClinicalFinding>[];
 
@@ -182,7 +185,7 @@ class BriefingFindingsAggregator {
       ));
     }
 
-    if (patientCtx.isYoungChild || selectedProgrammes.contains(Programme.imci)) {
+    if (coversChildImmunisation(patientCtx, selectedProgrammes)) {
       // Deliberately uses patientCtx.patientId (the already-remapped local
       // `patients.id`) rather than the raw `patientId` parameter above: the
       // `patients` and `immunisations` tables this branch reads are keyed
@@ -202,36 +205,55 @@ class BriefingFindingsAggregator {
       // patientCtx.patientId), so the separate re-fetch this branch used to
       // need is redundant.
       final childRows = allRows;
-      findings.addAll(await _evaluateChildImmunization(
-        patientId: patientCtx.patientId,
-        allRows: childRows,
-        patientDao: patientDao,
-        immunisationDao: immunisationDao,
-      ));
+      final milestones = childSchedule ??
+          await loadChildSchedule(
+            localPatientId: patientCtx.patientId,
+            patientDao: patientDao,
+            immunisationDao: immunisationDao,
+          );
+      if (milestones != null) {
+        findings.addAll(_evaluateChildImmunization(
+          milestones: milestones,
+          allRows: childRows,
+        ));
+      }
     }
 
     return findings;
   }
 
-  static Future<List<ClinicalFinding>> _evaluateChildImmunization({
-    required String patientId,
-    required List<LocalAssessmentEntity> allRows,
+  /// Whether [patientCtx] is in scope for the child vaccine schedule.
+  static bool coversChildImmunisation(
+    PatientContext patientCtx,
+    Set<Programme> selectedProgrammes,
+  ) =>
+      patientCtx.isYoungChild || selectedProgrammes.contains(Programme.imci);
+
+  /// The child's EPI schedule merged with the doses recorded on this device,
+  /// or null when the child has no usable date of birth. [localPatientId] must
+  /// be the local `patients.id` (`PatientContext.patientId`): the `patients`
+  /// and `immunisations` tables are keyed by it only (see [build]).
+  static Future<List<VaccineMilestone>?> loadChildSchedule({
+    required String localPatientId,
     required PatientDao patientDao,
     required ImmunisationDao immunisationDao,
   }) async {
-    final patient = await patientDao.byId(patientId);
+    final patient = await patientDao.byId(localPatientId);
     final dobStr = patient?.dob;
-    if (dobStr == null || dobStr.isEmpty) return const [];
+    if (dobStr == null || dobStr.isEmpty) return null;
     final dob = DateTime.tryParse(dobStr);
-    if (dob == null) return const [];
+    if (dob == null) return null;
 
-    final rowsByPatient = await immunisationDao.forMany([patientId]);
-    final immunisationRows = rowsByPatient[patientId] ?? const <ImmunisationRow>[];
-    final milestones = await EpiScheduleEngine.build(
-      dob: dob,
-      rows: immunisationRows,
-    );
+    final rowsByPatient = await immunisationDao.forMany([localPatientId]);
+    final immunisationRows =
+        rowsByPatient[localPatientId] ?? const <ImmunisationRow>[];
+    return EpiScheduleEngine.build(dob: dob, rows: immunisationRows);
+  }
 
+  static List<ClinicalFinding> _evaluateChildImmunization({
+    required List<VaccineMilestone> milestones,
+    required List<LocalAssessmentEntity> allRows,
+  }) {
     final epiRows = _rowsOfType(allRows, 'EPI');
     final weights = <double>[];
     for (final row in epiRows) {

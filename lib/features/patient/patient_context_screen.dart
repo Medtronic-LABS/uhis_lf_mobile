@@ -43,6 +43,7 @@ import 'member_detail_repository.dart';
 import 'patient_actions_row.dart';
 import 'patient_repository.dart';
 import '../assistant/patient_ai_sheet.dart';
+import '../assistant/patient_assistant_context.dart';
 import 'contact_sheet.dart';
 import '../../core/db/pregnancy_snapshot_dao.dart';
 import '../../core/widgets/gestational_age_card.dart';
@@ -1138,43 +1139,6 @@ class _PatientContextScreenState
     );
   }
 
-  /// Extracts key clinical fields from one assessment's rawJson for the
-  /// AI assistant context — same fields [_TimelineEventSheet] renders.
-  static Map<String, dynamic> _encounterSummary(MemberAssessment a) {
-    final raw = normalizeAssessmentRaw(a.rawJson);
-    String? str(String key) {
-      final v = raw[key];
-      if (v == null) return null;
-      final s = v.toString().trim();
-      return s.isEmpty ? null : s;
-    }
-
-    return {
-      'date': a.date.toIso8601String().split('T').first,
-      'type': a.type,
-      if (a.status != null) 'status': a.status,
-      // Vitals
-      if (str('bp') != null) 'bp': str('bp'),
-      if (str('bg') != null) 'bloodGlucose': str('bg'),
-      if (str('bgType') != null) 'glucoseType': str('bgType'),
-      if (str('hemoglobin') != null) 'hemoglobin': str('hemoglobin'),
-      if (str('weight') != null) 'weight': str('weight'),
-      if (str('bmi') != null) 'bmi': str('bmi'),
-      // ANC / PW obstetric
-      if (str('ancVisitNumber') != null) 'ancVisitNumber': str('ancVisitNumber'),
-      if (str('pncVisitNumber') != null) 'pncVisitNumber': str('pncVisitNumber'),
-      if (str('fundalHeight') != null) 'fundalHeight': str('fundalHeight'),
-      if (str('dangerSignsDuringPregnancy') != null)
-        'dangerSigns': str('dangerSignsDuringPregnancy'),
-      if (str('highRiskPregnantWoman') != null) 'highRisk': str('highRiskPregnantWoman'),
-      // NCD
-      if (str('confirmDiagnosis') != null) 'diagnosis': str('confirmDiagnosis'),
-      if (str('ncdSymptoms') != null) 'symptoms': str('ncdSymptoms'),
-      if (str('referralFacilityType') != null) 'referredTo': str('referralFacilityType'),
-      if (str('followUpVisit') != null) 'followUpDate': str('followUpVisit'),
-    };
-  }
-
   /// Clinical-findings/vitals/encounter-history for the assistant's
   /// `patientContext` payload. Deliberately bypasses [VitalsRepository] —
   /// that repository reads `encounters.vitals_json`, a column nothing in the
@@ -1193,13 +1157,26 @@ class _PatientContextScreenState
     try {
       final patientId = data.patientId ?? widget.patientId;
       final patientCtx = await resolvePatientContext(context, patientId, data);
-      if (patientCtx == null) return const {};
+      if (patientCtx == null || !mounted) return const {};
 
       final followUpRepo = context.read<FollowUpRepository>();
       final localAssessmentDao = context.read<LocalAssessmentDao>();
       final historyAssessmentDao = context.read<AssessmentDao>();
+      final patientDao = context.read<PatientDao>();
+      final immunisationDao = context.read<ImmunisationDao>();
+      final memberDao = context.read<MemberDao>();
 
       final followUps = await followUpRepo.openForPatientLocal(patientId);
+      final childSchedule = BriefingFindingsAggregator.coversChildImmunisation(
+        patientCtx,
+        patientCtx.activeProgrammes,
+      )
+          ? await BriefingFindingsAggregator.loadChildSchedule(
+              localPatientId: patientCtx.patientId,
+              patientDao: patientDao,
+              immunisationDao: immunisationDao,
+            )
+          : null;
       final findings = await BriefingFindingsAggregator.build(
         patientId: patientId,
         patientCtx: patientCtx,
@@ -1207,10 +1184,11 @@ class _PatientContextScreenState
         assessmentDao: localAssessmentDao,
         historyAssessmentDao: historyAssessmentDao,
         followUpRepo: followUpRepo,
-        patientDao: context.read<PatientDao>(),
-        immunisationDao: context.read<ImmunisationDao>(),
-        memberDao: context.read<MemberDao>(),
+        patientDao: patientDao,
+        immunisationDao: immunisationDao,
+        memberDao: memberDao,
         remoteAssessments: data.assessments,
+        childSchedule: childSchedule,
       );
 
       // Encounter history + last-visit summary — from the merged local+remote
@@ -1218,9 +1196,8 @@ class _PatientContextScreenState
       // .assessments, newest-first), not a fresh fetch.
       final encounters = data.assessments;
       final lastVisit = encounters.isNotEmpty ? encounters.first : null;
-      final recentEncounters = encounters
-          .take(5)
-          .map((a) => _encounterSummary(a))
+      final recentEncounters = PatientAssistantContext.selectEncounters(encounters)
+          .map(PatientAssistantContext.encounterSummary)
           .toList();
 
       // Primary: parse vitals from assessment JSON rows (same path as risk scoring).
@@ -1238,6 +1215,8 @@ class _PatientContextScreenState
           'lastVisitDate': lastVisit.date.toIso8601String().split('T').first,
         if (lastVisit != null) 'lastVisitProgramme': lastVisit.type,
         if (recentEncounters.isNotEmpty) 'recentEncounters': recentEncounters,
+        if (childSchedule != null && childSchedule.isNotEmpty)
+          'immunisations': PatientAssistantContext.immunisations(childSchedule),
         if (vitalsSummary != null) 'recentVitals': vitalsSummary,
         'openFollowUps': buildFollowUpSummaries(followUps),
         'clinicalFindings': findings.map((f) => f.toJson()).toList(),
@@ -2696,21 +2675,7 @@ List<_TimelineEntry> _sortTimelineDay(List<_TimelineEntry> dayEntries) {
   return [for (final f in flows) ...f.value];
 }
 
-/// Safely coerce a dynamic map value to String?.
-/// JSON-parsed numbers (int/double) are converted via toString(); null stays null.
-String? _rawStr(dynamic v) {
-  if (v == null) return null;
-  if (v is String) return v;
-  // Multi-select answers arrive as lists (familyPlanningMethods, ncdSymptoms,
-  // complicationsDuringDelivery); join them rather than showing "[a, b]".
-  if (v is List) {
-    return v
-        .map((e) => e?.toString().trim() ?? '')
-        .where((e) => e.isNotEmpty)
-        .join(', ');
-  }
-  return v.toString();
-}
+String? _rawStr(dynamic v) => assessmentRawString(v);
 
 /// Parse LMP/EDD from ISO strings, epoch millis, or DateTime.
 DateTime? _parseFlexibleDate(dynamic v) {
