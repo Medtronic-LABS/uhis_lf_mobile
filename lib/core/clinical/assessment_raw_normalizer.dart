@@ -52,7 +52,9 @@ Map<String, dynamic> unpackAssessmentRaw(Map<String, dynamic> rawJson) {
   return rawJson;
 }
 
-String? _rawStr(dynamic v) {
+/// Coerces a raw assessment value to text: numbers via toString, multi-select
+/// lists joined with ", " (never "[a, b]"), null stays null.
+String? assessmentRawString(dynamic v) {
   if (v == null) return null;
   if (v is String) return v;
   if (v is List) {
@@ -128,7 +130,7 @@ Map<String, dynamic> normalizeAssessmentRaw(Map<String, dynamic> rawJson) {
     out.putIfAbsent('glucoseType', () => gLog['glucoseType']);
   }
 
-  if (_rawStr(out['bp']) == null) {
+  if (assessmentRawString(out['bp']) == null) {
     int? sys;
     int? dia;
     for (final k in const ['systolic', 'bloodPressureSystolic', 'avgSystolic']) {
@@ -168,7 +170,7 @@ Map<String, dynamic> normalizeAssessmentRaw(Map<String, dynamic> rawJson) {
     if (sys != null && dia != null) out['bp'] = '$sys/$dia';
   }
 
-  if (_rawStr(out['bg']) == null) {
+  if (assessmentRawString(out['bg']) == null) {
     final bloodSugarKind =
         (out['bloodSugar'] as String?)?.trim().toLowerCase();
     final fastingVal = out['bloodSugarFasting'] ?? out['fastingBloodSugar'];
