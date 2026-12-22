@@ -1,3 +1,5 @@
+import 'dart:convert' show HtmlEscape;
+
 /// The household Terms and Conditions text from `static-data/user-data`
 /// (`consentForm.household` / `consentForm.householdCulture`), as Spice
 /// stores it for `ConsentFormActivity`.
@@ -48,9 +50,13 @@ class HouseholdConsent {
 
   /// Spice `CommonUtils.formatConsent` plus `ConsentFormViewModel`'s name
   /// fill: unescape quotes, drop `contenteditable`, and put the signed-in
-  /// user's name in place of `##LOGGEDIN_USER_NAME##`.
+  /// user's name in place of `##LOGGEDIN_USER_NAME##`. The name is
+  /// HTML-escaped so `<`, `>` or `&` in it can't change the markup.
   static String format(String raw, String userName) => raw
       .replaceAll(r'\"', '"')
       .replaceAll('contenteditable="true"', '')
-      .replaceAll('##LOGGEDIN_USER_NAME##', userName);
+      .replaceAll(
+        '##LOGGEDIN_USER_NAME##',
+        const HtmlEscape().convert(userName),
+      );
 }

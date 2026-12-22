@@ -7,6 +7,7 @@ import 'package:uhis_next/core/auth/auth_repository.dart';
 import 'package:uhis_next/core/auth/household_consent.dart';
 import 'package:uhis_next/core/auth/user_hierarchy_service.dart';
 import 'package:uhis_next/core/constants/app_strings.dart';
+import 'package:uhis_next/core/i18n/app_locale.dart';
 import 'package:uhis_next/features/consent/consent_screen.dart';
 import 'package:uhis_next/features/household/enrollment/enrollment_entry_sheet.dart';
 
@@ -37,6 +38,13 @@ void main() {
           'Laila K',
         ),
         '<p class="a" >Hi Laila K</p>',
+      );
+    });
+
+    test('escapes the user name so it cannot change the markup', () {
+      expect(
+        HouseholdConsent.format('<p>Hi ##LOGGEDIN_USER_NAME##</p>', 'A<b>&"'),
+        '<p>Hi A&lt;b&gt;&amp;&quot;</p>',
       );
     });
 
@@ -90,7 +98,14 @@ void main() {
 
     testWidgets('Accept opens the form', (tester) async {
       final router = await pump(tester);
-      final done = openAfterHouseholdConsent(router, '/target');
+      var acceptedBeforeForm = false;
+      final done = openAfterHouseholdConsent(
+        router,
+        '/target',
+        // The sheet closes here; the form must not be open yet.
+        onAccepted: () =>
+            acceptedBeforeForm = find.text('create form').evaluate().isEmpty,
+      );
       await tester.pumpAndSettle();
 
       expect(find.text(ConsentStrings.termsTitle), findsOneWidget);
@@ -102,12 +117,18 @@ void main() {
       await tester.tap(find.text(ConsentStrings.acceptTerms));
       await tester.pumpAndSettle();
       await done;
+      expect(acceptedBeforeForm, isTrue);
       expect(find.text('create form'), findsOneWidget);
     });
 
     testWidgets('leaving without accepting opens nothing', (tester) async {
       final router = await pump(tester);
-      final done = openAfterHouseholdConsent(router, '/target');
+      var accepted = false;
+      final done = openAfterHouseholdConsent(
+        router,
+        '/target',
+        onAccepted: () => accepted = true,
+      );
       await tester.pumpAndSettle();
 
       router.pop();
@@ -115,8 +136,69 @@ void main() {
       await done;
       expect(find.text('home'), findsOneWidget);
       expect(find.text('create form'), findsNothing);
+      // The sheet is not closed, so its NID scan is kept.
+      expect(accepted, isFalse);
     });
   });
+
+  group('Terms page with the server text', () {
+    final initialLanguage = AppLocale.current;
+    tearDown(() => AppLocale.current = initialLanguage);
+
+    Future<void> pump(WidgetTester tester, AppLanguage language) async {
+      AppLocale.current = language;
+      final hierarchy = _LoadedHierarchy(
+        await ApiClient.create(),
+        _NoAuth(),
+        consent: const HouseholdConsent(
+          english: '<p>Hello ##LOGGEDIN_USER_NAME##, EN terms</p>',
+          bangla: '<p>BN terms for ##LOGGEDIN_USER_NAME##</p>',
+        ),
+        profile: const SkProfile(id: '1', name: 'Laila K'),
+      );
+      await tester.pumpWidget(
+        ChangeNotifierProvider<UserHierarchyService>.value(
+          value: hierarchy,
+          child: const MaterialApp(home: ConsentScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Finder text(String s) => find.textContaining(s, findRichText: true);
+
+    testWidgets('English: server text with the SK name', (tester) async {
+      await pump(tester, AppLanguage.english);
+      expect(text('Hello Laila K, EN terms'), findsOneWidget);
+      expect(text('BN terms'), findsNothing);
+      expect(find.text(ConsentStrings.introText), findsNothing);
+    });
+
+    testWidgets('Bangla: the Bangla server text', (tester) async {
+      await pump(tester, AppLanguage.bangla);
+      expect(text('BN terms for Laila K'), findsOneWidget);
+      expect(text('EN terms'), findsNothing);
+    });
+  });
+}
+
+/// A hierarchy with the consent text and SK profile already loaded.
+class _LoadedHierarchy extends UserHierarchyService {
+  _LoadedHierarchy(
+    super.api,
+    super.auth, {
+    required this.consent,
+    required this.profile,
+  });
+
+  final HouseholdConsent consent;
+  final SkProfile profile;
+
+  @override
+  HouseholdConsent get householdConsent => consent;
+
+  @override
+  SkProfile? get skProfile => profile;
 }
 
 class _NoAuth implements AuthRepository {

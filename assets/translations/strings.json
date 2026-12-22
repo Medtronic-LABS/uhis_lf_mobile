@@ -5711,10 +5711,6 @@
     "bn": "উত্তর যাচাই করুন",
     "en": "Check Answer"
   },
-  "checkboxLabel": {
-    "bn": "আমি উপরের বিষয়টি পড়েছি ও বুঝেছি। আমি এই খানা সদস্যদের স্বাস্থ্য তথ্য সংগ্রহের জন্য সম্মতি দিচ্ছি।",
-    "en": "I have read and understood the above. I give consent for health data collection for members of this household."
-  },
   "checkupHistoryTitle": {
     "bn": "চেক-আপের ইতিহাস",
     "en": "Check-up history"
@@ -5894,10 +5890,6 @@
   "configLoadError": {
     "bn": "ফর্ম কনফিগারেশন লোড করা যায়নি। অ্যাপ পুনরায় চালু করুন।",
     "en": "Form configuration could not be loaded. Please restart the app."
-  },
-  "confirmButton": {
-    "bn": "আমি সম্মত",
-    "en": "I Agree"
   },
   "confirmDisableDeviceUnlock": {
     "bn": "ডিভাইস আনলক বন্ধ করবেন?",
@@ -6242,18 +6234,6 @@
   "declineButton": {
     "bn": "প্রত্যাখ্যান করুন",
     "en": "Decline"
-  },
-  "declineCancel": {
-    "bn": "পেছনে যান",
-    "en": "Go back"
-  },
-  "declineConfirm": {
-    "bn": "নিবন্ধন বাতিল করুন",
-    "en": "Cancel registration"
-  },
-  "declineWarning": {
-    "bn": "সম্মতি ছাড়া খানা নিবন্ধন সম্পন্ন করা যাবে না।",
-    "en": "Without consent, household registration cannot be completed."
   },
   "deleteKey": {
     "bn": "মুছুন",

@@ -80,14 +80,20 @@ const householdConsentRoute = '/household/enrollment/consent';
 /// Shows the household Terms and Conditions, then opens [location] only if
 /// the SK accepts. Spice puts `ConsentFormActivity` in front of every Add
 /// Household path; leaving it any other way (back) opens nothing.
+///
+/// [onAccepted] runs after Accept and before [location] opens: the sheet
+/// closes itself there, so Back on the Terms page returns to the sheet
+/// with its NID scan still in place.
 @visibleForTesting
 Future<void> openAfterHouseholdConsent(
   GoRouter router,
   String location, {
   Object? extra,
+  VoidCallback? onAccepted,
 }) async {
   final accepted = await router.push<bool>(householdConsentRoute);
   if (accepted != true) return;
+  onAccepted?.call();
   unawaited(router.push(location, extra: extra));
 }
 
@@ -136,13 +142,28 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
     _ga.finish();
   }
 
-  /// Closes this sheet, then opens [location] once the SK accepts the
-  /// household Terms and Conditions (LEAP-302).
-  void _openAfterConsent(String location, {Object? extra}) {
-    // Read before the pop: the sheet's context goes with it.
+  /// Shows the household Terms and Conditions over this sheet. Only once
+  /// the SK accepts: logs [gaAction], closes the sheet, opens [location]
+  /// (LEAP-302). Back on the Terms page leaves the sheet, and its scan, as
+  /// it was.
+  void _openAfterConsent(
+    String location, {
+    required String gaAction,
+    Object? extra,
+  }) {
+    // Read now: the sheet's context goes when it closes.
     final router = GoRouter.of(context);
-    Navigator.of(context).pop();
-    unawaited(openAfterHouseholdConsent(router, location, extra: extra));
+    final navigator = Navigator.of(context);
+    unawaited(openAfterHouseholdConsent(
+      router,
+      location,
+      extra: extra,
+      onAccepted: () {
+        if (!mounted) return;
+        _gaPath(gaAction);
+        navigator.pop();
+      },
+    ));
   }
 
   @override
@@ -321,14 +342,14 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
                 onCapture: _handleCapture,
                 onPickFromGallery: _pickFromGallery,
                 onCreateHousehold: () {
-                  _gaPath(AnalyticsValue.manualCreate);
                   _openAfterConsent('/household/enrollment/create',
+                      gaAction: AnalyticsValue.manualCreate,
                       extra: {'gaSource': widget.gaSource});
                 },
                 onCancel: () => Navigator.of(context).pop(),
                 onRegisterManually: () {
-                  _gaPath(AnalyticsValue.manualRegister);
-                  _openAfterConsent('/household/enrollment/select-household');
+                  _openAfterConsent('/household/enrollment/select-household',
+                      gaAction: AnalyticsValue.manualRegister);
                 },
               ),
               if (_overlayState == _OverlayState.postScan)
@@ -336,9 +357,9 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
                   data: _scanned,
                   existing: _existingPatient,
                   onLinkExisting: () {
-                    _gaPath(AnalyticsValue.scanLink);
                     _openAfterConsent(
                       '/household/enrollment/select-household',
+                      gaAction: AnalyticsValue.scanLink,
                       extra: {
                         'fromNidScan': true,
                         'nidNumber': _scanned?.nidNumber,
@@ -350,9 +371,9 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
                     );
                   },
                   onCreateNew: () {
-                    _gaPath(AnalyticsValue.scanCreate);
                     _openAfterConsent(
                       '/household/enrollment/create',
+                      gaAction: AnalyticsValue.scanCreate,
                       extra: {
                         'gaSource': widget.gaSource,
                         'fromNidScan': true,
