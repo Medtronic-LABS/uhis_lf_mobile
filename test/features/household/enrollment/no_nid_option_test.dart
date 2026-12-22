@@ -25,6 +25,15 @@ void main() {
     );
   });
 
+  // Don't leak the mock into later tests in this isolate.
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('flutter.baseflow.com/permissions/methods'),
+      null,
+    );
+  });
+
   Future<void> open(WidgetTester tester, void Function(BuildContext) show)
       async {
     await tester.pumpWidget(
