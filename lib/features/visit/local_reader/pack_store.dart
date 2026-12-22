@@ -29,7 +29,7 @@ class PackStore {
     final d = await directory();
     for (final asset in seedAssets) {
       final f = File('${d.path}/${asset.split('/').last}');
-      if (await f.exists()) continue;
+      if (await f.exists() || await File('${f.path}.removed').exists()) continue; // present, or removed by the user: never copied back
       final Uint8List bytes;
       try {
         bytes = (await rootBundle.load(asset)).buffer.asUint8List();
@@ -43,9 +43,10 @@ class PackStore {
   }
 
   /// Installs a pack the user brought (picked from a file, shared, downloaded). It must pass the same verification as a bundled pack; one that
-  /// fails is never installed. An id and version that is already installed is refused, never overwritten. [into] is for tests.
+  /// fails is never installed, nor is one whose own held-out results show it cannot read ([PackTooWeakException]). An id and version that is already installed is refused, never overwritten. [into] is for tests.
   static Future<PackImport> importBytes(Uint8List bytes, {Directory? into}) async {
     final pack = CardPack.fromBytes(bytes); // throws PackException: a damaged or tampered pack stops here
+    if (!pack.canRead) throw PackTooWeakException(pack.name, pack.version, pack.heldOutExact!); // its own test results say it cannot read
     final dir = into ?? await directory();
     if (!await dir.exists()) await dir.create(recursive: true);
     for (final e in await dir.list().toList()) {
@@ -64,6 +65,36 @@ class PackStore {
     revision++;
     return PackImport(pack, name);
   }
+
+  /// Removes an installed pack: every file in the folder that holds this id and version. Returns how many files were removed. An older
+  /// version of the same id, if one is installed, is used from the next scan on. A bundled pack that is removed is not copied back.
+  /// [from] is for tests.
+  static Future<int> delete(CardPack pack, {Directory? from}) async {
+    final dir = from ?? await directory();
+    if (!await dir.exists()) return 0;
+    final seeded = {for (final a in seedAssets) a.split('/').last};
+    var removed = 0;
+    final mine = '${pack.id}_v${pack.version}.cardpack';
+    final named = RegExp(r'^.+_v\d+\.cardpack$');
+    for (final e in await dir.list().toList()) {
+      if (e is! File || !e.path.endsWith('.cardpack')) continue;
+      final name = e.uri.pathSegments.last;
+      // importBytes names every pack <id>_v<version>.cardpack, so a file named for another pack is skipped without reading it
+      // (verifying every installed pack takes seconds on a phone). Any other name, a bundled pack for one, is opened and checked.
+      if (name != mine && (named.hasMatch(name) && !seeded.contains(name))) continue;
+      try {
+        final have = CardPack.fromBytes(await e.readAsBytes());
+        if (have.id != pack.id || have.version != pack.version) continue;
+      } on PackException {
+        continue; // an unreadable file is not this pack
+      }
+      await e.delete();
+      if (seeded.contains(name)) await File('${dir.path}/$name.removed').writeAsString('removed by the user', flush: true);
+      removed++;
+    }
+    if (removed > 0) revision++;
+    return removed;
+  }
 }
 
 /// A pack that was just installed.
@@ -71,5 +102,8 @@ class PackImport {
   final CardPack pack;
   final String file;
   const PackImport(this.pack, this.file);
+
+  /// The pack records no held-out results, so nothing says how well it reads: the person is told to check its readings.
+  bool get untested => pack.untested;
 }
 

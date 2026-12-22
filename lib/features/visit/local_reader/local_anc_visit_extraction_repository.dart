@@ -7,6 +7,7 @@ import '../anc/anc_visit_extraction_repository.dart';
 import '../immunisation/card_scan_failure.dart';
 import 'anc_reader.dart';
 import 'card_pipeline.dart';
+import 'card_pack.dart' show PackException;
 import 'card_processor.dart' show NoCardFoundException;
 import 'pack_store.dart';
 
@@ -69,6 +70,12 @@ class LocalAncVisitExtractionRepository implements AncVisitExtractionRepository 
       throw const AncVisitExtractionException(
         'Local reader found no card in frame',
         failure: CardScanFailure.cardNotIdentified,
+      );
+    } on PackException catch (e) {
+      debugPrint('LOCALREAD pack not usable: ${e.message}');
+      throw const AncVisitExtractionException(
+        'Local reader has no usable card pack',
+        failure: CardScanFailure.readerNotReady,
       );
     } on Object catch (e) {
       debugPrint('LOCALREAD failed: $e');

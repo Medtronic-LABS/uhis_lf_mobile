@@ -7490,11 +7490,80 @@ abstract final class CardScanFailureStrings {
         'CardScan.offline',
         "No connection — enter the values manually or try again when online.",
       ),
+      CardScanFailure.readerNotReady => getTranslatedString(
+        'CardScan.readerNotReady',
+        "The card reader on this phone isn't ready — enter the values manually or install an updated card pack.",
+      ),
       CardScanFailure.serviceUnavailable => getTranslatedString(
         'CardScan.serviceUnavailable',
         "Card reading is unavailable right now — enter the values manually.",
       ),
       };
+}
+
+/// Settings > Card packs: the list of installed packs and the import messages.
+abstract final class CardPackStrings {
+  CardPackStrings._();
+
+  static String get addPack => getTranslatedString('CardPacks.addPack', 'Add card pack');
+  static String get noPack => getTranslatedString('CardPacks.noPack', 'No card pack installed. Add a .cardpack file.');
+  static String get readFailed => getTranslatedString('CardPacks.readFailed', 'Could not read the card packs on this phone.');
+  static String notCardPackFile(String name) =>
+      getTranslatedString('CardPacks.notCardPackFile', '{name} is not a .cardpack file', params: {'name': name});
+  static String added(String name, int version) =>
+      getTranslatedString('CardPacks.added', 'Added {name} v{version}', params: {'name': name, 'version': '$version'});
+  static String addedUntested(String name, int version) => getTranslatedString(
+        'CardPacks.addedUntested',
+        'Added {name} v{version}. It has no accuracy test results, so check what it reads.',
+        params: {'name': name, 'version': '$version'},
+      );
+  static String tooWeak(String name, int version, int percent) => getTranslatedString(
+        'CardPacks.tooWeak',
+        '{name} v{version} was not added: it read only {percent}% of its own test cells correctly. Install a better trained pack.',
+        params: {'name': name, 'version': '$version', 'percent': '$percent'},
+      );
+  static String notUsed(String reason) => getTranslatedString('CardPacks.notUsed', 'Not used: {reason}', params: {'reason': reason});
+  static String packSubtitle(String id, int version, int fields) => getTranslatedString(
+        'CardPacks.packSubtitle',
+        '{id} · v{version} · {fields} fields',
+        params: {'id': id, 'version': '$version', 'fields': '$fields'},
+      );
+
+  // Pack details and delete
+  static String get detailTitle => getTranslatedString('CardPacks.detailTitle', 'Card pack');
+  static String get detailId => getTranslatedString('CardPacks.detailId', 'Pack id');
+  static String get detailVersion => getTranslatedString('CardPacks.detailVersion', 'Version');
+  static String get detailCreated => getTranslatedString('CardPacks.detailCreated', 'Created');
+  static String get detailAccuracy => getTranslatedString('CardPacks.detailAccuracy', 'Held-out accuracy');
+  static String get detailUntested => getTranslatedString('CardPacks.detailUntested', 'No test results');
+  static String detailAccuracyValue(int percent, int cells) => getTranslatedString(
+        'CardPacks.detailAccuracyValue',
+        '{percent}% exact on {cells} test cells',
+        params: {'percent': '$percent', 'cells': '$cells'},
+      );
+  static String get detailReaders => getTranslatedString('CardPacks.detailReaders', 'Reader');
+  static String get detailNote => getTranslatedString('CardPacks.detailNote', 'Note');
+  static String detailFields(int n) => getTranslatedString('CardPacks.detailFields', 'Fields ({n})', params: {'n': '$n'});
+  static String get deletePack => getTranslatedString('CardPacks.deletePack', 'Delete pack');
+  static String deleteConfirmTitle(String name, int version) => getTranslatedString(
+        'CardPacks.deleteConfirmTitle',
+        'Delete {name} v{version}?',
+        params: {'name': name, 'version': '$version'},
+      );
+  static String get deleteConfirmBody => getTranslatedString(
+        'CardPacks.deleteConfirmBody',
+        'The pack is removed from this phone. Cards of this type are read with an older version if one is installed, otherwise they are entered by hand.',
+      );
+  static String get cancel => getTranslatedString('CardPacks.cancel', 'Cancel');
+  static String get delete => getTranslatedString('CardPacks.delete', 'Delete');
+  static String deleted(String name, int version) =>
+      getTranslatedString('CardPacks.deleted', 'Deleted {name} v{version}', params: {'name': name, 'version': '$version'});
+  static String deletedNowUsing(String name, int version, int using) => getTranslatedString(
+        'CardPacks.deletedNowUsing',
+        'Deleted {name} v{version}. Now using v{using}.',
+        params: {'name': name, 'version': '$version', 'using': '$using'},
+      );
+  static String get deleteFailed => getTranslatedString('CardPacks.deleteFailed', 'Could not delete the pack.');
 }
 
 abstract final class NcdScanStrings {
