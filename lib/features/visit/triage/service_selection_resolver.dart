@@ -148,8 +148,9 @@ abstract final class ServiceSelectionResolver {
     );
 
     // Pilot-scope exclusion — silent, applies regardless of how the
-    // programme entered the set.
-    programmes = programmes.difference(excludedFromSelection);
+    // programme entered the set. Paused programmes with a fallback go to
+    // it (Cataract → Eye Care); the rest are dropped.
+    programmes = Programme.withoutPaused(programmes);
 
     // Task 3 — PW once-only: drop PW silently if already registered/blocked.
     if (programmes.contains(Programme.pw) && pwRegistrationBlocked) {

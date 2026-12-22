@@ -203,8 +203,8 @@ class PathwayEngine {
   /// Replaces each paused activation with one for its fallback programme,
   /// or drops it when there is none. The replacement takes the fallback
   /// rule's priority and rationale (the SK sees "Eye Care" reasons, not
-  /// cataract ones) and keeps what triggered it. The later dedupe keeps
-  /// one entry per programme.
+  /// cataract ones) and keeps what triggered it. When the fallback is
+  /// already active, the triggers are merged into that entry instead.
   static void _redirectPaused(List<ActivatedPathway> activated) {
     for (var i = activated.length - 1; i >= 0; i--) {
       final a = activated[i];
@@ -216,6 +216,26 @@ class PathwayEngine {
               .where((r) => r.programme == fallback)
               .firstOrNull;
       if (rule == null) {
+        activated.removeAt(i);
+        continue;
+      }
+      // The fallback may already be active in its own right (e.g. both
+      // Cataract and Eye Care signs): merge the reasons into that entry
+      // rather than keep two at one priority and lose one's triggers in
+      // the dedupe.
+      final j = activated.indexWhere((o) => o.programme == rule.programme);
+      if (j >= 0) {
+        final o = activated[j];
+        activated[j] = ActivatedPathway(
+          programme: o.programme,
+          priority: o.priority,
+          confidence: o.confidence > a.confidence ? o.confidence : a.confidence,
+          trigger: o.trigger,
+          rationaleKey: o.rationaleKey,
+          triggerSymptoms: {...o.triggerSymptoms, ...a.triggerSymptoms},
+          triggerConditions: {...o.triggerConditions, ...a.triggerConditions},
+          triggerFlags: {...o.triggerFlags, ...a.triggerFlags},
+        );
         activated.removeAt(i);
         continue;
       }

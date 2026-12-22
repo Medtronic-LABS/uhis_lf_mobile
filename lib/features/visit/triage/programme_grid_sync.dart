@@ -53,9 +53,10 @@ abstract final class ProgrammeGridSync {
     required bool isPostpartum,
     bool isMale = false,
   }) {
-    return enrolled.where((p) {
-      // Paused (tb, nutrition, cataract): never seeded from enrolment.
-      if (p.isPaused) return false;
+    // Paused programmes go through Programme.withoutPaused, the single
+    // switch: Cataract enrolment seeds Eye Care, TB / Nutrition seed
+    // nothing. Un-pausing one seeds it again with no change here.
+    return Programme.withoutPaused(enrolled.where((p) {
       switch (p) {
         case Programme.anc:
         case Programme.pw:
@@ -75,15 +76,12 @@ abstract final class ProgrammeGridSync {
         case Programme.eyeCare:
         case Programme.epi:
         case Programme.imci:
-          return true;
-        // Paused, handled above (Programme.kPausedProgrammes); listed so
-        // the switch stays exhaustive.
         case Programme.cataract:
         case Programme.tb:
         case Programme.nutrition:
-          return false;
+          return true;
       }
-    }).toSet();
+    }));
   }
 
   /// Programmes a selected symptom's catalogue tag set should contribute to

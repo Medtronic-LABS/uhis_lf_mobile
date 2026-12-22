@@ -56,8 +56,10 @@ enum Programme {
 
   /// Programmes the SK cannot start a visit for: no service card, never
   /// auto-selected (rules, symptom tags, enrolment), never reach Step 2.
-  /// Data and history for them still sync and display. To re-enable one,
-  /// remove it here.
+  /// Wherever one would be chosen, its [kPausedFallback] is chosen instead
+  /// (rules, symptom tags, enrolment and the final selection alike), or
+  /// nothing. Data and history for them still sync and display. To
+  /// re-enable one, remove it here: this set is the only switch.
   /// - [tb]: form content not yet aligned.
   /// - [nutrition]: no formType yet (GAP 12).
   /// - [cataract]: not an SK service (LEAP-308); its findings go to

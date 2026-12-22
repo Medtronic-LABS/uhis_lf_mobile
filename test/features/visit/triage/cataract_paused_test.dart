@@ -54,6 +54,20 @@ void main() {
       expect(activated.single.triggerSymptoms, contains('gradual_vision_loss'));
     });
 
+    test('Cataract and Eye Care signs together keep both reasons', () {
+      // gradual_vision_loss is a Cataract sign, reduced_vision an Eye Care
+      // one: one Eye Care entry that lists both.
+      final eye = PathwayEngine.activate(
+        {'gradual_vision_loss', 'reduced_vision'},
+        ctx,
+      ).where((a) => a.programme == Programme.eyeCare);
+      expect(eye, hasLength(1));
+      expect(
+        eye.single.triggerSymptoms,
+        containsAll(['gradual_vision_loss', 'reduced_vision']),
+      );
+    });
+
     test('never activates cataract', () {
       for (final s in ['blurred_vision', 'eye_pain', 'gradual_vision_loss']) {
         expect(activate({s}), isNot(contains(Programme.cataract)), reason: s);
@@ -71,6 +85,38 @@ void main() {
     );
   });
 
+  test('symptom tags: TB and Nutrition tags select nothing', () {
+    expect(
+      ProgrammeGridSync.catalogProgrammesFor(
+        {Programme.tb, Programme.nutrition, Programme.ncd},
+        isChildVisitEligible: false,
+      ),
+      {Programme.ncd},
+    );
+  });
+
+  test('cataract-only enrolment pre-selects Eye Care', () {
+    expect(
+      ProgrammeGridSync.applicableEnrolledSeed(
+        enrolled: {Programme.cataract},
+        isPregnant: false,
+        isPostpartum: false,
+      ),
+      {Programme.eyeCare},
+    );
+  });
+
+  test('TB / Nutrition enrolment pre-selects nothing', () {
+    expect(
+      ProgrammeGridSync.applicableEnrolledSeed(
+        enrolled: {Programme.tb, Programme.nutrition, Programme.ncd},
+        isPregnant: false,
+        isPostpartum: false,
+      ),
+      {Programme.ncd},
+    );
+  });
+
   test('cataract enrolment is not pre-selected; eye care is', () {
     expect(
       ProgrammeGridSync.applicableEnrolledSeed(
@@ -82,13 +128,14 @@ void main() {
     );
   });
 
-  test('resolver drops cataract however it got in', () {
+  test('resolver turns cataract into Eye Care, drops TB, however they got in',
+      () {
     final result = ServiceSelectionResolver.finalize(
-      selected: {Programme.cataract, Programme.ncd},
+      selected: {Programme.cataract, Programme.tb, Programme.ncd},
       pwRegistrationBlocked: false,
       isPostpartum: false,
       ancRevisitBlocked: false,
     );
-    expect(result.programmes, {Programme.ncd});
+    expect(result.programmes, {Programme.eyeCare, Programme.ncd});
   });
 }
