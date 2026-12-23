@@ -3008,9 +3008,10 @@ abstract final class TriageStrings {
         'NCD visit done at {lastVisit} · available again after {availableAt}',
         params: {'lastVisit': lastVisit, 'availableAt': availableAt},
       );
-  static String get ncdDailyLimitMessage => getTranslatedString(
+  static String ncdDailyLimitMessage(int count) => getTranslatedString(
         'Triage.ncdDailyLimitMessage',
-        '2 NCD visits already recorded today',
+        '{count} NCD visits already recorded today',
+        params: {'count': '$count'},
       );
 
   static String selectProgrammeA11y(String label) => getTranslatedString('selectProgrammeA11y', 'Select {label}', params: {'label': label});

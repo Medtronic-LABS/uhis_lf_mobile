@@ -16,6 +16,7 @@ class NcdServiceGap {
     required this.locked,
     this.lastVisitAt,
     this.dailyLimitReached = false,
+    this.dayEnd,
   });
 
   /// No NCD visit stands in the way.
@@ -27,6 +28,13 @@ class NcdServiceGap {
   /// Spice `NCD_SERVICE_GAP_HOURS`.
   static const minGap = Duration(hours: 2);
 
+  /// A device visit and a synced visit this close together are the same
+  /// visit. The device sends the visit's `createdAt` (to the second) as
+  /// `encounter.startTime`, and the server returns that as `visitDate`, so
+  /// they normally match exactly; the margin only absorbs rounding. Two real
+  /// NCD visits are never this close: the two-hour gap blocks the second.
+  static const sameVisitWindow = Duration(minutes: 1);
+
   /// True when the NCD card must stay locked.
   final bool locked;
 
@@ -36,17 +44,32 @@ class NcdServiceGap {
   /// True when the lock is the daily cap, not the two-hour gap.
   final bool dailyLimitReached;
 
-  /// When the gap lock lifts; null when not gap-locked.
-  DateTime? get availableAt => locked && !dailyLimitReached
-      ? lastVisitAt?.add(minGap)
-      : null;
+  /// Local midnight ending the day the rule was evaluated for; null when
+  /// open. Only today's visits count, so every lock lifts by then.
+  final DateTime? dayEnd;
+
+  /// When the gap lock lifts: two hours after the last visit, or midnight
+  /// if that comes first. Null when not gap-locked.
+  DateTime? get availableAt {
+    if (!locked || dailyLimitReached) return null;
+    final afterGap = lastVisitAt?.add(minGap);
+    final end = dayEnd;
+    if (afterGap == null || end == null) return afterGap;
+    return afterGap.isAfter(end) ? end : afterGap;
+  }
+
+  /// When the card should be checked again: [availableAt] for the gap, or
+  /// midnight for the daily cap. Null when open.
+  DateTime? get unlocksAt =>
+      !locked ? null : (dailyLimitReached ? dayEnd : availableAt);
 
   /// Evaluates the rule from the member's NCD visit times.
   ///
   /// [deviceVisits] are visits saved on this device; [syncedVisits] come
   /// from the server history. The same visit can sit in both lists, so the
-  /// counts are compared, never added: each list on its own holds a visit
-  /// once.
+  /// day's count is the union: a synced visit within [sameVisitWindow] of a
+  /// device visit is that visit, any other synced visit (e.g. recorded on
+  /// another phone) adds to the count.
   factory NcdServiceGap.evaluate({
     required Iterable<DateTime> deviceVisits,
     required Iterable<DateTime> syncedVisits,
@@ -60,9 +83,21 @@ class NcdServiceGap {
 
     final device = deviceVisits.where(isToday).toList();
     final synced = syncedVisits.where(isToday).toList();
-    final todayCount =
-        device.length > synced.length ? device.length : synced.length;
+    final unmatched = [...device];
+    var syncedOnly = 0;
+    for (final s in synced) {
+      final i = unmatched.indexWhere(
+        (d) => d.difference(s).abs() <= sameVisitWindow,
+      );
+      if (i >= 0) {
+        unmatched.removeAt(i);
+      } else {
+        syncedOnly++;
+      }
+    }
+    final todayCount = device.length + syncedOnly;
     if (todayCount == 0) return open;
+    final dayEnd = DateTime(at.year, at.month, at.day + 1);
 
     final last = [...device, ...synced]
         .reduce((a, b) => a.isAfter(b) ? a : b)
@@ -72,21 +107,25 @@ class NcdServiceGap {
         locked: true,
         lastVisitAt: last,
         dailyLimitReached: true,
+        dayEnd: dayEnd,
       );
     }
+    final locked = at.difference(last) < minGap;
     return NcdServiceGap._(
-      locked: at.difference(last) < minGap,
+      locked: locked,
       lastVisitAt: last,
+      dayEnd: locked ? dayEnd : null,
     );
   }
 }
 
 /// Snackbar copy for a locked NCD card.
 String ncdServiceGapMessage(NcdServiceGap gap) {
-  if (gap.dailyLimitReached) return TriageStrings.ncdDailyLimitMessage;
+  final daily = TriageStrings.ncdDailyLimitMessage(NcdServiceGap.maxPerDay);
+  if (gap.dailyLimitReached) return daily;
   final last = gap.lastVisitAt;
   final next = gap.availableAt;
-  if (last == null || next == null) return TriageStrings.ncdDailyLimitMessage;
+  if (last == null || next == null) return daily;
   return TriageStrings.ncdGapLockMessage(
     lastVisit: AppDateFormat.time(last),
     availableAt: AppDateFormat.time(next),

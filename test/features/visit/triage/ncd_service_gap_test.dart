@@ -37,6 +37,7 @@ void main() {
       expect(g.dailyLimitReached, isFalse);
       expect(g.lastVisitAt, last);
       expect(g.availableAt, DateTime(2026, 12, 22, 14, 30));
+      expect(g.unlocksAt, DateTime(2026, 12, 22, 14, 30));
     });
 
     test('open again once 2 hours have passed', () {
@@ -81,6 +82,55 @@ void main() {
       expect(g.dailyLimitReached, isTrue);
     });
 
+    test('a synced visit from another phone adds to an unsynced one here', () {
+      // Review case: one NCD visit synced from another device, a different
+      // one saved here and not yet uploaded. That is 2 today, not 1.
+      final g = gap(
+        device: [DateTime(2026, 12, 22, 11, 0)],
+        synced: [DateTime(2026, 12, 22, 8, 0)],
+      );
+      expect(g.locked, isTrue);
+      expect(g.dailyLimitReached, isTrue);
+    });
+
+    test('device and synced copies of the same 2 visits count 2', () {
+      final a = DateTime(2026, 12, 22, 8, 0);
+      final b = DateTime(2026, 12, 22, 10, 0);
+      final g = gap(device: [a, b], synced: [b, a]);
+      expect(g.dailyLimitReached, isTrue);
+      expect(g.lastVisitAt, b);
+    });
+
+    test('a 1-visit day is not capped when both lists hold it', () {
+      final visit = DateTime(2026, 12, 22, 9, 0, 0, 750);
+      // Synced copy is the same second, without the milliseconds.
+      final g = gap(device: [visit], synced: [DateTime(2026, 12, 22, 9, 0)]);
+      expect(g.dailyLimitReached, isFalse);
+    });
+
+    test('a late visit unlocks at midnight, not 2 hours later', () {
+      final g = gap(
+        device: [DateTime(2026, 12, 22, 23, 0)],
+        at: DateTime(2026, 12, 22, 23, 30),
+      );
+      expect(g.locked, isTrue);
+      expect(g.availableAt, DateTime(2026, 12, 23));
+      expect(g.unlocksAt, DateTime(2026, 12, 23));
+    });
+
+    test('the daily cap is re-checked at midnight', () {
+      final g = gap(device: [
+        DateTime(2026, 12, 22, 8, 0),
+        DateTime(2026, 12, 22, 10, 30),
+      ]);
+      expect(g.unlocksAt, DateTime(2026, 12, 23));
+    });
+
+    test('open has nothing to re-check', () {
+      expect(gap().unlocksAt, isNull);
+      expect(gap(device: [DateTime(2026, 12, 22, 9, 0)]).unlocksAt, isNull);
+    });
+
     test('the latest visit across both sources sets the gap', () {
       final g = gap(
         device: [DateTime(2026, 12, 22, 9, 0)],
@@ -98,6 +148,16 @@ void main() {
       );
       expect(msg, contains('12:30'));
       expect(msg, contains('2:30'));
+    });
+
+    test('a late visit names midnight as the time NCD opens', () {
+      final msg = ncdServiceGapMessage(gap(
+        device: [DateTime(2026, 12, 22, 23, 0)],
+        at: DateTime(2026, 12, 22, 23, 30),
+      ));
+      expect(msg, contains('11:00'));
+      expect(msg, contains('12:00'));
+      expect(msg, isNot(contains('1:00 AM')));
     });
 
     test('daily cap says 2 visits are already recorded', () {

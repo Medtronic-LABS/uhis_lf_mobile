@@ -258,6 +258,15 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
   /// visit, and after 2 NCD visits in a day.
   NcdServiceGap _ncdServiceGap = NcdServiceGap.open;
 
+  /// The NCD visit times [_ncdServiceGap] was evaluated from, kept so the
+  /// lock can be re-evaluated when it is due to lift.
+  ({List<DateTime> device, List<DateTime> synced}) _ncdVisits =
+      (device: const <DateTime>[], synced: const <DateTime>[]);
+
+  /// Fires when the NCD lock is due to lift, so the card unlocks while Step 1
+  /// stays open instead of keeping a lock (and a time) that has passed.
+  Timer? _ncdRecheckTimer;
+
   /// Young-child only: vaccination is always included for a child visit —
   /// Step 2 of the visit flow shows the vaccination timeline regardless, so
   /// this was never really a user choice. Forced true whenever the card
@@ -459,6 +468,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
           'enrolledSeed: ${enrolledSeed.map((p) => p.name).join(', ')} '
           'selected: ${_selectedProgrammes.map((p) => p.name).join(', ')}');
       _fireProgrammesLive();
+      _scheduleNcdRecheck();
       if (context.read<AiFeatureTogglesNotifier>().toggles.step1SummaryEnabled) {
         _startBriefingFetch(ctx);
       } else {
@@ -846,6 +856,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
 
   @override
   void dispose() {
+    _ncdRecheckTimer?.cancel();
     _viewModel?.removeListener(_syncPathwaysToServiceGrid);
     _viewModel?.dispose();
     debugPrint('[_SymptomPickerScreenState] dispose');
@@ -1146,6 +1157,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
             alsoId: widget.memberId,
             extraIds: aliasIds,
           );
+      _ncdVisits = visits;
       final gap = NcdServiceGap.evaluate(
         deviceVisits: visits.device,
         syncedVisits: visits.synced,
@@ -1160,6 +1172,29 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
       debugPrint('[SymptomPicker] NCD gap lookup failed: $e');
       return NcdServiceGap.open;
     }
+  }
+
+  /// Re-evaluates the NCD lock when it is due to lift (two hours after the
+  /// last visit, or midnight), then schedules the next check if still locked.
+  void _scheduleNcdRecheck() {
+    _ncdRecheckTimer?.cancel();
+    final at = _ncdServiceGap.unlocksAt;
+    if (at == null) return;
+    final wait = at.difference(DateTime.now());
+    // A second past the boundary, so the re-evaluation is past it too.
+    _ncdRecheckTimer = Timer(
+      (wait.isNegative ? Duration.zero : wait) + const Duration(seconds: 1),
+      () {
+        if (!mounted) return;
+        setState(() {
+          _ncdServiceGap = NcdServiceGap.evaluate(
+            deviceVisits: _ncdVisits.device,
+            syncedVisits: _ncdVisits.synced,
+          );
+        });
+        _scheduleNcdRecheck();
+      },
+    );
   }
 
   /// Shows the ANC-blocked dialog, relocated here from

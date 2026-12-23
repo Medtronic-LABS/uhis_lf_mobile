@@ -3544,8 +3544,8 @@
     "en": "Age & gender based"
   },
   "Triage.ncdDailyLimitMessage": {
-    "bn": "আজ ইতিমধ্যে ২টি NCD ভিজিট রেকর্ড করা হয়েছে",
-    "en": "2 NCD visits already recorded today"
+    "bn": "আজ ইতিমধ্যে {count}টি NCD ভিজিট রেকর্ড করা হয়েছে",
+    "en": "{count} NCD visits already recorded today"
   },
   "Triage.ncdGapLockMessage": {
     "bn": "{lastVisit}-এ NCD ভিজিট সম্পন্ন হয়েছে · {availableAt}-এর পর আবার করা যাবে",
