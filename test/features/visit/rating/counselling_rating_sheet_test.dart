@@ -8,6 +8,7 @@ import 'package:uhis_next/app/theme.dart';
 import 'package:uhis_next/core/constants/app_strings.dart';
 import 'package:uhis_next/core/i18n/app_locale.dart';
 import 'package:uhis_next/core/telemetry/visit_content_entry.dart';
+import 'package:uhis_next/features/visit/rating/counselling_reason_grid.dart';
 import 'package:uhis_next/features/visit/rating/counselling_rating_sheet.dart';
 
 const _up = VisitContentHelpfulnessVote.up;
@@ -63,13 +64,13 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 Finder get _helpful => find.text(NabaStrings.helpfulOption.first);
 Finder get _notHelpful => find.text(NabaStrings.notHelpfulOption.first);
 Finder get _button => find.byType(FilledButton);
-Finder _chip(String label) => find.widgetWithText(FilterChip, label);
+Finder _chip(String label) => find.widgetWithText(CounsellingReasonOption, label);
 
 bool _enabled(WidgetTester tester) =>
     tester.widget<FilledButton>(_button).onPressed != null;
 
 bool _chosen(WidgetTester tester, String label) =>
-    tester.widget<FilterChip>(_chip(label)).selected;
+    tester.widget<CounsellingReasonOption>(_chip(label)).selected;
 
 void main() {
   testWidgets('owed: tag, question, both options, nothing selected', (
@@ -81,7 +82,7 @@ void main() {
     expect(find.text(NabaStrings.ratingQuestion.first), findsOneWidget);
     expect(_helpful, findsOneWidget);
     expect(_notHelpful, findsOneWidget);
-    expect(find.byType(FilterChip), findsNothing);
+    expect(find.byType(CounsellingReasonOption), findsNothing);
     expect(find.text(NabaStrings.ratingChooseVote), findsOneWidget);
     expect(_enabled(tester), isFalse);
     expect(find.text(NabaStrings.ratingFootnote), findsOneWidget);
@@ -193,7 +194,7 @@ void main() {
     await _tap(tester, _chip(NabaStrings.reasonTooLong));
 
     await _tap(tester, _helpful);
-    expect(find.byType(FilterChip), findsNothing);
+    expect(find.byType(CounsellingReasonOption), findsNothing);
     await _tap(tester, _notHelpful);
     expect(_chosen(tester, NabaStrings.reasonTooLong), isTrue);
     await _tap(tester, _helpful);
@@ -348,4 +349,51 @@ void main() {
       expect(opened.rating?.vote, _down);
     });
   });
+
+  group('reason grid', () {
+    // Width in logical pixels: a phone, and wide enough that no label is long.
+    for (final (width, scale) in [(412.0, 1.0), (900.0, 1.0), (412.0, 3.0)]) {
+      testWidgets('leaves no gap in a row ($width at ${scale}x)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = Size(width, 2400);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _open(tester, vote: _down);
+
+        final grid = tester.getRect(find.byType(CounsellingReasonGrid));
+        final rows = <double, List<Rect>>{};
+        for (final e in find.byType(CounsellingReasonOption).evaluate()) {
+          final rect = tester.getRect(find.byWidget(e.widget));
+          rows.putIfAbsent(rect.top, () => []).add(rect);
+        }
+        for (final row in rows.values) {
+          expect(row.first.left, moreOrLessEquals(grid.left, epsilon: 1));
+          expect(row.last.right, moreOrLessEquals(grid.right, epsilon: 1));
+        }
+        if (width == 900) {
+          expect(rows.values.where((row) => row.length == 2), hasLength(3));
+        }
+      });
+    }
+
+    testWidgets('a label over 80% of the width takes its own row', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(412, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _open(tester, vote: _down);
+
+      final grid = tester.getRect(find.byType(CounsellingReasonGrid));
+      // The test font draws this label wider than the whole row.
+      expect(
+        tester.getSize(_chip(NabaStrings.reasonNotRelevant)).width,
+        moreOrLessEquals(grid.width, epsilon: 1),
+      );
+    });
+  });
+
 }

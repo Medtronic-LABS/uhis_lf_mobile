@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/telemetry/visit_content_entry.dart';
 import '../../../core/theme/app_theme.dart';
+import 'counselling_reason_grid.dart';
 
 /// What the SK submitted: a `VisitContentHelpfulnessVote` and, with a down
 /// vote only, `VisitContentHelpfulnessReason` codes.
@@ -218,33 +219,17 @@ class _CounsellingRatingSheetState extends State<CounsellingRatingSheet> {
       ),
     ),
     const SizedBox(height: AppSpacing.md),
-    Wrap(
-      spacing: AppSpacing.md,
-      runSpacing: AppSpacing.xs,
-      children: [
-        for (final reason in VisitContentHelpfulnessReason.all) _chip(reason),
+    CounsellingReasonGrid(
+      reasons: [
+        for (final code in VisitContentHelpfulnessReason.all)
+          (code: code, label: _label(code)),
       ],
+      selected: _reasons,
+      onChanged: (code, chosen) => setState(
+        () => chosen ? _reasons.add(code) : _reasons.remove(code),
+      ),
     ),
   ];
-
-  Widget _chip(String reason) {
-    final selected = _reasons.contains(reason);
-    return FilterChip(
-      label: Text(_label(reason), softWrap: true),
-      selected: selected,
-      selectedColor: AppColors.followUpIconBg,
-      checkmarkColor: AppColors.followUpIconFg,
-      side: selected
-          ? const BorderSide(color: AppColors.followUpIconFg, width: 1.5)
-          : null,
-      labelStyle: selected
-          ? AppTextStyles.chip.copyWith(color: AppColors.followUpIconFg)
-          : null,
-      onSelected: (chosen) => setState(
-        () => chosen ? _reasons.add(reason) : _reasons.remove(reason),
-      ),
-    );
-  }
 
   static String _label(String reason) => switch (reason) {
     VisitContentHelpfulnessReason.tooLong => NabaStrings.reasonTooLong,

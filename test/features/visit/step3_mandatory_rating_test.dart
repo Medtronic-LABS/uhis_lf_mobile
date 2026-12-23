@@ -18,6 +18,7 @@ import 'package:uhis_next/core/telemetry/visit_content_entry.dart';
 import 'package:uhis_next/core/telemetry/visit_content_service.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
+import 'package:uhis_next/features/visit/rating/counselling_reason_grid.dart';
 import 'package:uhis_next/features/visit/rating/counselling_rating_gate.dart';
 import 'package:uhis_next/features/visit/rating/counselling_rating_sheet.dart';
 
@@ -167,7 +168,7 @@ Finder get _like => _inSheet(find.text(NabaStrings.helpfulOption.first));
 Finder get _dislike => _inSheet(find.text(NabaStrings.notHelpfulOption.first));
 Finder get _tag => _inSheet(find.text(NabaStrings.ratingRequiredTag));
 final _submit = _inSheet(find.byType(FilledButton));
-Finder _chip(String label) => _inSheet(find.widgetWithText(FilterChip, label));
+Finder _chip(String label) => _inSheet(find.widgetWithText(CounsellingReasonOption, label));
 
 const _likedColor = Color(0xFF16A34A);
 const _dislikedColor = Color(0xFFDC2626);
@@ -244,7 +245,7 @@ void main() {
     expect(_tag, findsOneWidget);
     expect(_like, findsOneWidget);
     expect(_dislike, findsOneWidget);
-    expect(_inSheet(find.byType(FilterChip)), findsNothing);
+    expect(_inSheet(find.byType(CounsellingReasonOption)), findsNothing);
     expect(_inSheet(find.text('Online whatsapp')), findsNothing);
     expect(tester.widget<FilledButton>(_submit).onPressed, isNull);
     expect(assessments.saves, 0);
@@ -574,7 +575,7 @@ void main() {
     await _tap(tester, _thumbDown);
 
     expect(
-      tester.widget<FilterChip>(_chip(NabaStrings.reasonTooLong)).selected,
+      tester.widget<CounsellingReasonOption>(_chip(NabaStrings.reasonTooLong)).selected,
       isTrue,
     );
   });
@@ -589,7 +590,7 @@ void main() {
     await _tap(tester, _thumbDown);
 
     expect(
-      tester.widget<FilterChip>(_chip(NabaStrings.reasonTooLong)).selected,
+      tester.widget<CounsellingReasonOption>(_chip(NabaStrings.reasonTooLong)).selected,
       isTrue,
     );
   });
