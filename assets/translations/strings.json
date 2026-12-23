@@ -1423,14 +1423,6 @@
     "bn": "গ্রাম",
     "en": "Village"
   },
-  "Enrollment.villageHint": {
-    "bn": "ইউনিয়ন নির্বাচন করুন",
-    "en": "Select union"
-  },
-  "Enrollment.villageLabel": {
-    "bn": "ইউনিয়ন",
-    "en": "Union"
-  },
   "Epi.back": {
     "bn": "পেছনে",
     "en": "Back"
