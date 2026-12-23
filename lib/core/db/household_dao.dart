@@ -414,6 +414,58 @@ class HouseholdDao {
     return HouseholdEntity.fromDb(rows.first);
   }
 
+  /// When the household or its newest member was registered, in ms
+  /// (LEAP-304) — the record part of the household "Last Visit" date.
+  ///
+  /// Spice uses `updated_at` here (`HouseholdDAO
+  /// .getHouseholdsWithLastActivity`), but in this app every sync-status
+  /// change also stamps `updated_at`, and stuck-push recovery relies on that.
+  /// `created_at` is never touched by sync. When household editing lands,
+  /// its save time belongs here too.
+  ///
+  /// [householdId] is the local PK, or a server id from screens that still
+  /// pass one; the local PK wins, as in the member lookup. Null when no row
+  /// has a timestamp.
+  Future<int?> lastRecordCreatedMs(String householdId) async {
+    final hh = AppDatabase.tableHouseholds;
+    final members = AppDatabase.tableMembers;
+    Future<int?> maxOf(String sql, List<Object?> args) async {
+      final rows = await _db.db.rawQuery(sql, args);
+      return (rows.firstOrNull?['at'] as num?)?.toInt();
+    }
+
+    final localId = int.tryParse(householdId);
+    if (localId != null) {
+      final hhAt = await maxOf(
+        'SELECT MAX(created_at) AS at FROM $hh WHERE id = ?',
+        [localId],
+      );
+      final memberAt = await maxOf(
+        'SELECT MAX(created_at) AS at FROM $members WHERE household_id = ?',
+        [localId],
+      );
+      if (hhAt != null || memberAt != null) {
+        return _laterOf(hhAt, memberAt);
+      }
+    }
+    final hhAt = await maxOf(
+      'SELECT MAX(created_at) AS at FROM $hh WHERE fhir_id = ?',
+      [householdId],
+    );
+    final memberAt = await maxOf(
+      'SELECT MAX(created_at) AS at FROM $members '
+      'WHERE household_fhir_id = ?',
+      [householdId],
+    );
+    return _laterOf(hhAt, memberAt);
+  }
+
+  static int? _laterOf(int? a, int? b) {
+    if (a == null) return b;
+    if (b == null) return a;
+    return a > b ? a : b;
+  }
+
   /// Spice `HouseholdDAO.insertOrUpdateFromBE`: merge by [fhirId], keep local PK.
   /// Also matches [referenceId] → local id so a pull that races status stamp
   /// cannot insert a second row for the same enrollment.
