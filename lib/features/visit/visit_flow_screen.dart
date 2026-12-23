@@ -1684,6 +1684,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     final hadVisitToday = await widget.hadVisitToday;
     final due = await gate.isDue(
       widget.visitId,
+      patientId: widget.patientId,
       hadVisitToday: hadVisitToday,
     );
     if (!mounted) return;

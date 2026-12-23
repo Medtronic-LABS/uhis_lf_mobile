@@ -13,7 +13,8 @@ A rating is required when all of these are true:
 - rating capture is on (`AppConfig.visitContentTelemetryEnabled`) and N > 0;
 - the app knows the SK's practitioner id (`userFhirId`);
 - this visit saved at least one assessment;
-- the member had no visit from this SK today before this one;
+- the member had no visit from this SK today before this one, and has a counted one now (one that is in
+  the visit total);
 - the SK's visit total is above 0 and divisible by N;
 - a non-blank message is on screen;
 - no thumb has been tapped for this visit.
@@ -21,11 +22,13 @@ A rating is required when all of these are true:
 N is `COUNSELLING_RATING_EVERY_NTH`, default 5. Zero or less turns the rule off. The total is worked
 out once, when Step 3 opens; a sync during Step 3 does not change the answer.
 
-So no rating is asked for a second visit to the same member that day, or when nothing was saved (every
-programme withheld, or a vaccination-only visit with no dose).
+So no rating is asked for a second visit to the same member that day, when nothing was saved (every
+programme withheld, or a vaccination-only visit with no dose), or when what was saved is not a counted
+visit (only an excluded service, or a row not stamped with this SK).
 
 "Had a visit today" is read **when the visit flow opens**, before anything is saved, and kept for that
 flow. It does not depend on visit ids, so a sync that replaces this visit's rows later cannot change it.
+"Has a counted one now" is the same check (`hasOwnVisitToday`), read again when Step 3 opens.
 
 ## Visit total
 One visit is one member on one local date, from `member_assessment_history`, synced and unsynced.
@@ -57,7 +60,7 @@ WHERE member_key IS NOT NULL AND visit_day IS NOT NULL
 |---|---|
 | `MemberAssessmentHistoryDao` | New `countOwnVisits({required String practitionerId})`, `hasOwnVisitToday(...)` (same filters and member key) and `isSavedOnDevice(String visitId)` (reuses `DeviceVisitIds`) |
 | `AppConfig` | New `counsellingRatingEveryNth` |
-| `lib/features/visit/rating/counselling_rating_gate.dart` | New. `hadVisitToday(patientId)`, called when the flow opens, and `isDue(visitId, hadVisitToday:)`; holds the rule, no UI |
+| `lib/features/visit/rating/counselling_rating_gate.dart` | New. `hadVisitToday(patientId)`, called when the flow opens, and `isDue(visitId, patientId:, hadVisitToday:)`; holds the rule, no UI |
 | `lib/features/visit/rating/counselling_rating_block.dart` | New `ChangeNotifier`: `due`, `messageShown`, `rated`; `blocked` = due and shown and not rated |
 | `lib/main.dart` | Provide the gate |
 | `visit_flow_screen.dart`, `visit_flow_header.dart` | Read the block at each exit |
@@ -67,8 +70,9 @@ WHERE member_key IS NOT NULL AND visit_day IS NOT NULL
 listens to it. The counselling card reports "shown" after its first frame, and "rated" on a thumb tap
 or when a stored vote is restored. A blank message renders no card.
 "Shown" is reported only once the thumbs are on screen and can be tapped. When a blocked exit is
-tried, the screen scrolls to the thumbs as well as showing the hint. "Shown" is cleared if the thumbs
-leave the screen.
+tried, the screen scrolls to the thumbs as well as showing the hint. "Shown" is cleared when the thumbs
+are removed from the screen (card gone), not when they are merely scrolled out of view: scrolling must
+not release the block.
 
 The existing `helpfulVote` analytics event gets one parameter saying whether the rating was required,
 so forced and voluntary votes can be compared without a server change.
@@ -138,8 +142,9 @@ Server changes, a server-set interval, holding back the saved visit, surviving a
   counts once; offline-registered member counts once; numeric local id does not collide with a FHIR
   id; full history replacement keeps the total.
 - **Gate:** multiples of N; N of 0 and below; capture off; no SK id; nothing saved; same member twice a
-  day; this visit's rows replaced by server rows before Step 3 (still due); first visit today had no
-  message; count or "visit today" read throws; each decision emits its analytics event.
+  day; this visit saved nothing that counts; this visit's rows replaced by server rows before Step 3
+  (still due); first visit today had no message; count or "visit today" read throws an `Exception` or an
+  `Error`; each decision emits its analytics event.
 - **Step 3 widgets:** each blocked exit; either thumb releases, also when saving fails; stored vote,
   blank message and a count that never completes do not block; message arriving while the leave
   dialog is open; a blocked exit scrolls to the thumbs; the analytics event says whether it was

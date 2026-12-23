@@ -10,11 +10,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:uhis_next/core/analytics/analytics.dart';
 import 'package:uhis_next/core/analytics/analytics_events.dart';
 import 'package:uhis_next/core/constants/app_strings.dart';
+import 'package:uhis_next/core/db/member_assessment_history_dao.dart';
 import 'package:uhis_next/core/db/member_dao.dart';
 import 'package:uhis_next/core/telemetry/visit_content_dao.dart';
 import 'package:uhis_next/core/telemetry/visit_content_entry.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
+import 'package:uhis_next/features/visit/rating/counselling_rating_gate.dart';
 
 import '../../helpers/step3_harness.dart';
 
@@ -33,6 +35,23 @@ class _CapturingSink implements AnalyticsSink {
 
   @override
   Future<void> setUserProperty(String name, String? value) async {}
+}
+
+/// Every read fails the way a closed database does.
+class _ClosedHistory extends Fake implements MemberAssessmentHistoryDao {
+  @override
+  Future<int> countOwnVisits({required String practitionerId}) async =>
+      throw StateError('closed');
+
+  @override
+  Future<bool> hasOwnVisitToday({
+    required String practitionerId,
+    required String patientId,
+  }) async => throw StateError('closed');
+
+  @override
+  Future<bool> isSavedOnDevice(String visitId) async =>
+      throw StateError('closed');
 }
 
 class _StoredVote extends Fake implements VisitContentDao {
@@ -321,38 +340,26 @@ void main() {
     await _expectBackLeaves(tester);
   });
 
-  for (final (name, gate) in [
-    (
-      'hadVisitToday',
-      () => FakeRatingGate(
-        hadVisitToday: () async => throw StateError('closed'),
-        isDue: () async => true,
-      ),
-    ),
-    ('isDue', () => FakeRatingGate(isDue: () async => throw StateError('x'))),
-  ]) {
-    testWidgets('$name fails with StateError: Save and exits work', (
+  testWidgets('the rating history is closed: Save and exits work', (
+    tester,
+  ) async {
+    await pumpVisitFlowAtStep3(
       tester,
-    ) async {
-      // The Error is not caught by the flow: it reaches the app's handler,
-      // which this zone stands in for.
-      final uncaught = <Object>[];
-      await runZonedGuarded(
-        () => pumpVisitFlowAtStep3(
-          tester,
-          planSource: _source(),
-          ratingGate: gate(),
-        ),
-        (error, _) => uncaught.add(error),
-      );
+      planSource: _source(),
+      ratingGate: CounsellingRatingGate(
+        history: _ClosedHistory(),
+        userFhirId: () async => 'sk-1',
+        everyNth: 1,
+        captureEnabled: true,
+      ),
+    );
 
-      expect(uncaught, [isStateError]);
-      expect(_thumbUp, findsOneWidget);
-      expect(_saveEnabled(tester), isTrue);
-      expect(_hint, findsNothing);
-      await _expectBackLeaves(tester);
-    });
-  }
+    expect(tester.takeException(), isNull);
+    expect(_thumbUp, findsOneWidget);
+    expect(_saveEnabled(tester), isTrue);
+    expect(_hint, findsNothing);
+    await _expectBackLeaves(tester);
+  });
 
   for (final due in [true, false]) {
     testWidgets('helpful_vote carries rating_required $due', (tester) async {

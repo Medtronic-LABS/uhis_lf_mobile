@@ -39,16 +39,21 @@ class CounsellingRatingGate {
         practitionerId: practitionerId,
         patientId: patientId,
       );
-    } on Exception catch (e) {
+    } on Object catch (e) {
       debugPrint('[RatingGate] visit today read failed: ${e.runtimeType}');
       return null;
     }
   }
 
-  /// Whether a rating is required for [visitId]. [hadVisitToday] is what
-  /// [CounsellingRatingGate.hadVisitToday] returned when the visit opened.
-  Future<bool> isDue(String visitId, {required bool? hadVisitToday}) async {
-    final decision = await _decide(visitId, hadVisitToday);
+  /// Whether a rating is required for [visitId] with [patientId].
+  /// [hadVisitToday] is what [CounsellingRatingGate.hadVisitToday] returned
+  /// when the visit opened.
+  Future<bool> isDue(
+    String visitId, {
+    required String patientId,
+    required bool? hadVisitToday,
+  }) async {
+    final decision = await _decide(visitId, patientId, hadVisitToday);
     debugPrint('[RatingGate] ${decision.result}: ${decision.reason}');
     Analytics.event(AnalyticsEvent.ratingGate, {
       AnalyticsParam.result: decision.result,
@@ -57,7 +62,11 @@ class CounsellingRatingGate {
     return decision.result == AnalyticsValue.due;
   }
 
-  Future<_Decision> _decide(String visitId, bool? hadVisitToday) async {
+  Future<_Decision> _decide(
+    String visitId,
+    String patientId,
+    bool? hadVisitToday,
+  ) async {
     if (_everyNth <= 0) return _notDue(AnalyticsValue.off);
     if (!_captureEnabled) return _notDue(AnalyticsValue.captureDisabled);
     try {
@@ -70,6 +79,14 @@ class CounsellingRatingGate {
         return _notDue(AnalyticsValue.nothingSaved);
       }
       if (hadVisitToday) return _notDue(AnalyticsValue.visitedToday);
+      // What this visit saved may not count, which leaves the total where an
+      // earlier visit put it.
+      if (!await _history.hasOwnVisitToday(
+        practitionerId: practitionerId,
+        patientId: patientId,
+      )) {
+        return _notDue(AnalyticsValue.noCountedVisit);
+      }
       final total = await _history.countOwnVisits(
         practitionerId: practitionerId,
       );
@@ -77,7 +94,7 @@ class CounsellingRatingGate {
         return _notDue(AnalyticsValue.notNth);
       }
       return (result: AnalyticsValue.due, reason: AnalyticsValue.nth);
-    } on Exception catch (e) {
+    } on Object catch (e) {
       debugPrint('[RatingGate] read failed: ${e.runtimeType}');
       return _failed(AnalyticsValue.error);
     }

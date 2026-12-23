@@ -7,9 +7,11 @@ import 'package:uhis_next/features/visit/rating/counselling_rating_gate.dart';
 class _FakeHistory extends Fake implements MemberAssessmentHistoryDao {
   int total = 5;
   bool saved = true;
-  bool today = false;
-  Exception? countError;
-  Exception? todayError;
+
+  /// What the history answers now, after this visit saved its assessments.
+  bool today = true;
+  Object? countError;
+  Object? todayError;
   int todayReads = 0;
 
   @override
@@ -96,7 +98,7 @@ void main() {
         sink.events.clear();
 
         expect(
-          await gate().isDue('v1', hadVisitToday: false),
+          await gate().isDue('v1', patientId: 'p1', hadVisitToday: false),
           due,
           reason: 'total $total',
         );
@@ -150,6 +152,12 @@ void main() {
             hadVisitToday: true,
             arrange: () {},
           ),
+          'no_counted_visit': (
+            result: 'not_due',
+            build: gate,
+            hadVisitToday: false,
+            arrange: () => history.today = false,
+          ),
           'error': (
             result: 'failed',
             build: gate,
@@ -169,7 +177,11 @@ void main() {
         c.arrange();
 
         expect(
-          await c.build().isDue('v1', hadVisitToday: c.hadVisitToday),
+          await c.build().isDue(
+            'v1',
+            patientId: 'p1',
+            hadVisitToday: c.hadVisitToday,
+          ),
           isFalse,
         );
         expectOneEvent(c.result, reason);
@@ -178,27 +190,51 @@ void main() {
 
     test('a negative N turns the rule off', () async {
       expect(
-        await gate(everyNth: -5).isDue('v1', hadVisitToday: false),
+        await gate(
+          everyNth: -5,
+        ).isDue('v1', patientId: 'p1', hadVisitToday: false),
         isFalse,
       );
       expectOneEvent('not_due', 'off');
     });
 
     test('a blank SK id is no SK id', () async {
-      expect(await gate(skId: ' ').isDue('v1', hadVisitToday: false), isFalse);
+      expect(
+        await gate(
+          skId: ' ',
+        ).isDue('v1', patientId: 'p1', hadVisitToday: false),
+        isFalse,
+      );
       expectOneEvent('not_due', 'no_practitioner');
     });
 
-    test('rows replaced mid-flow do not change the answer', () async {
-      // The server rows for this visit now read as "visited today".
+    test('rows replaced by server rows before Step 3 stay due', () async {
+      // The flow opened with no visit today; the server rows now read as one.
       history.today = true;
 
-      expect(await gate().isDue('v1', hadVisitToday: false), isTrue);
-      expect(history.todayReads, 0);
+      expect(
+        await gate().isDue('v1', patientId: 'p1', hadVisitToday: false),
+        isTrue,
+      );
     });
 
+    for (final (read, arrange) in <(String, void Function(_FakeHistory))>[
+      ('count', (h) => h.countError = StateError('closed')),
+      ('visit today', (h) => h.todayError = StateError('closed')),
+    ]) {
+      test('an Error from the $read read fails open', () async {
+        arrange(history);
+
+        expect(
+          await gate().isDue('v1', patientId: 'p1', hadVisitToday: false),
+          isFalse,
+        );
+        expectOneEvent('failed', 'error');
+      });
+    }
+
     test('event carries no ids or totals', () async {
-      await gate().isDue('v1', hadVisitToday: false);
+      await gate().isDue('v1', patientId: 'p1', hadVisitToday: false);
 
       expect(sink.events.single.$2.keys, {
         AnalyticsParam.result,
@@ -209,6 +245,7 @@ void main() {
 
   group('hadVisitToday', () {
     test('answers from history', () async {
+      history.today = false;
       expect(await gate().hadVisitToday('p1'), isFalse);
       history.today = true;
       expect(await gate().hadVisitToday('p1'), isTrue);
@@ -221,6 +258,12 @@ void main() {
 
     test('is unknown when the read throws', () async {
       history.todayError = Exception('db');
+
+      expect(await gate().hadVisitToday('p1'), isNull);
+    });
+
+    test('is unknown when the read raises an Error', () async {
+      history.todayError = StateError('closed');
 
       expect(await gate().hadVisitToday('p1'), isNull);
     });

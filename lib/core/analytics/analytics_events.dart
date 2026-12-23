@@ -385,6 +385,7 @@ abstract final class AnalyticsValue {
   static const todayUnknown = 'today_unknown';
   static const nothingSaved = 'nothing_saved';
   static const visitedToday = 'visited_today';
+  static const noCountedVisit = 'no_counted_visit';
   static const notNth = 'not_nth';
   static const nth = 'nth';
 

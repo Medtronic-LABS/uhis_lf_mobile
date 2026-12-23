@@ -54,7 +54,11 @@ class FakeRatingGate implements CounsellingRatingGate {
   }
 
   @override
-  Future<bool> isDue(String visitId, {required bool? hadVisitToday}) {
+  Future<bool> isDue(
+    String visitId, {
+    required String patientId,
+    required bool? hadVisitToday,
+  }) {
     isDueCalls++;
     return _isDue();
   }
