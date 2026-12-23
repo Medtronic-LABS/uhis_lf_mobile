@@ -33,6 +33,49 @@ void main() {
       expect(s['glucoseType'], 'FBS');
     });
 
+    test('sends height alongside weight', () {
+      final s = PatientAssistantContext.encounterSummary(visit(
+        'ANC',
+        DateTime(2026, 12, 21),
+        envelope('ANC', {'weight': 46, 'height': 152}),
+      ));
+      expect(s['weight'], '46');
+      expect(s['height'], '152');
+    });
+
+    test('reads the pregnancy profile: dating and obstetric history', () {
+      final s = PatientAssistantContext.encounterSummary(visit(
+        'PWPROFILE',
+        DateTime(2026, 11, 18),
+        envelope('PWPROFILE', {
+          'pwProfile': {
+            'lmp': '2026-08-01T00:00:00.000Z',
+            'EDD': '2027-05-08',
+            'gestationalWeek': 15,
+            'gravida': 2,
+            'parity': 1,
+            'livingChildren': 1,
+          },
+        }),
+      ));
+      expect(s['lmp'], '2026-08-01');
+      expect(s['edd'], '2027-05-08');
+      expect(s['gestationalWeeks'], '15');
+      expect(s['gravida'], '2');
+      expect(s['parity'], '1');
+      expect(s['livingChildren'], '1');
+    });
+
+    test('turns an epoch-millisecond LMP into a date', () {
+      final lmp = DateTime(2026, 8, 1).millisecondsSinceEpoch;
+      final s = PatientAssistantContext.encounterSummary(visit(
+        'PWPROFILE',
+        DateTime(2026, 11, 18),
+        {'observations': {'lastMenstrualPeriod': lmp}},
+      ));
+      expect(s['lmp'], '2026-08-01');
+    });
+
     test('reads eye-care fields from the nested eyeCare group', () {
       final s = PatientAssistantContext.encounterSummary(visit(
         'EYE_CARE',

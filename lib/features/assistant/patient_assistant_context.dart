@@ -37,7 +37,20 @@ abstract final class PatientAssistantContext {
     ('glucoseType', ['bgType']),
     ('hemoglobin', ['hemoglobin']),
     ('weight', ['weight']),
+    ('height', ['height']),
     ('bmi', ['bmi']),
+    // Pregnancy profile (PW registration): dating and obstetric history
+    ('lmp', [
+      'lmp',
+      'lmpDate',
+      'lastMenstrualPeriod',
+      'lastMenstrualPeriodDate',
+    ]),
+    ('edd', ['edd', 'EDD', 'eddDate', 'estimatedDeliveryDate']),
+    ('gestationalWeeks', ['gestationalWeek']),
+    ('gravida', ['gravida']),
+    ('parity', ['parity']),
+    ('livingChildren', ['livingChildren', 'numberOfLivingChildren']),
     // ANC / PW obstetric
     ('ancVisitNumber', ['ancVisitNumber']),
     ('pncVisitNumber', ['pncVisitNumber']),
@@ -73,6 +86,9 @@ abstract final class PatientAssistantContext {
     ('followUpDate', ['followUpVisit']),
   ];
 
+  /// Summary keys whose values are dates, sent as `yyyy-MM-dd`.
+  static const Set<String> _dateKeys = {'lmp', 'edd'};
+
   /// The visits to summarise from [newestFirst]: the newest
   /// [recentVisitCount], plus the newest visit of every other visit type, so
   /// an older eye-care or delivery visit is not crowded out by recent ones.
@@ -100,7 +116,9 @@ abstract final class PatientAssistantContext {
     };
     for (final (key, rawKeys) in _fields) {
       final value = _firstValue(raw, rawKeys);
-      if (value != null) summary[key] = value;
+      if (value != null) {
+        summary[key] = _dateKeys.contains(key) ? _asDate(value) : value;
+      }
     }
     final outcome = _outcomeStatus(raw);
     if (outcome.isNotEmpty) summary['deliveryOutcomeStatus'] = outcome;
@@ -163,6 +181,19 @@ abstract final class PatientAssistantContext {
   static String? _nonEmpty(String? s) {
     final trimmed = s?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
+  /// [value] as `yyyy-MM-dd` when it is an ISO date(-time) or epoch
+  /// milliseconds; otherwise unchanged, so an unknown format still reaches
+  /// the assistant as stored.
+  static String _asDate(String value) {
+    final iso = RegExp(r'^\d{4}-\d{2}-\d{2}').firstMatch(value);
+    if (iso != null) return iso.group(0)!;
+    final ms = int.tryParse(value);
+    if (ms != null && ms > 100000000000) {
+      return _isoDate(DateTime.fromMillisecondsSinceEpoch(ms));
+    }
+    return value;
   }
 
   static String _typeKey(String type) =>
