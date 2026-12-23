@@ -315,6 +315,12 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
       source: source,
       suggestionId: suggestionId,
     );
+    // Sent while the mic is still on: cancel (not stop, which delivers a
+    // final result) so no late speech result refills the cleared box.
+    if (_listening) {
+      unawaited(_speech.cancel());
+      _setListening(false);
+    }
     _input.clear();
     setState(() {
       _error = null;

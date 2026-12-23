@@ -169,6 +169,8 @@ class GaAssistant {
         if (voice.transcript.trim().isEmpty) voice.transcript = text;
         voiceTranscriptionDone();
       }
+      // Also true when the SK typed over the transcript without emptying
+      // the box: still counted as a voice question (see text_edited).
       edited = _norm(text) != _norm(voice.transcript);
       _voice = null;
     } else {

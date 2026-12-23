@@ -241,7 +241,10 @@ abstract final class AnalyticsParam {
   static const questionId = 'question_id';
   /// Fixed id of a starter question chip (see `AssistantStarterId`).
   static const suggestionId = 'suggestion_id';
-  /// A voice question was changed after transcription, before sending.
+  /// The sent text differs from the voice transcript. Includes the SK
+  /// typing a different question over the transcript without first
+  /// emptying the box (that stays a voice question), so it is not always a
+  /// correction of the speech-to-text.
   static const textEdited = 'text_edited';
   static const voiceId = 'voice_id';
   static const discardReason = 'discard_reason';
