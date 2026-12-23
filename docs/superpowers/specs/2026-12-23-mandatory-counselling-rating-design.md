@@ -1,0 +1,165 @@
+# Mandatory counselling message rating: design
+
+Jira LEAP-242. Parent Medtronic-LABS/leapwell#40, sub-issue #833. Size L. App only.
+Status: **approved 2026-12-23.** History check passed on dev.
+
+## Requirement
+SKs rarely rate the Step 3 counselling message, so its quality cannot be measured. On every Nth visit
+(default 5) the SK must tap thumbs up or down before leaving the result screen. It works offline, and
+it must never trap the SK.
+
+## Rule
+A rating is required when all of these are true:
+- rating capture is on (`AppConfig.visitContentTelemetryEnabled`) and N > 0;
+- the app knows the SK's practitioner id (`userFhirId`);
+- this visit saved at least one assessment;
+- the member had no visit from this SK today before this one;
+- the SK's visit total is above 0 and divisible by N;
+- a non-blank message is on screen;
+- no thumb has been tapped for this visit.
+
+N is `COUNSELLING_RATING_EVERY_NTH`, default 5. Zero or less turns the rule off. The total is worked
+out once, when Step 3 opens; a sync during Step 3 does not change the answer.
+
+So no rating is asked for a second visit to the same member that day, or when nothing was saved (every
+programme withheld, or a vaccination-only visit with no dose).
+
+"Had a visit today" is read **when the visit flow opens**, before anything is saved, and kept for that
+flow. It does not depend on visit ids, so a sync that replaces this visit's rows later cannot change it.
+
+## Visit total
+One visit is one member on one local date, from `member_assessment_history`, synced and unsynced.
+
+```sql
+SELECT COUNT(*) AS c FROM (
+  SELECT DISTINCT
+    COALESCE(NULLIF(TRIM(m.fhir_id), ''),
+             NULLIF(TRIM(h.member_fhir_id), ''),
+             'local:' || h.member_id) AS member_key,
+    date(datetime(h.visit_date, 'localtime')) AS visit_day
+  FROM member_assessment_history h
+  LEFT JOIN members m ON m.id = h.member_id
+  WHERE LOWER(TRIM(COALESCE(h.service_provided, ''))) NOT IN (<excluded>)
+    AND h.practitioner_id = ?
+)
+WHERE member_key IS NOT NULL AND visit_day IS NOT NULL
+```
+
+- `<excluded>`: `enrollment` plus the existing `medicalReviewServices`, as bound arguments.
+- Only rows stamped with this SK count. Unstamped rows can be other SKs' visits copied from the older
+  village cache (`supplementFromAssessmentsTable`, `backfillFromLegacyAssessmentsTable`). This differs
+  from the SK dashboard, which counts them.
+- The member's current `fhir_id` is used first, so a member registered offline is not counted twice.
+- The current visit's row is already written when Step 3 opens; nothing is added for it.
+
+## Components
+| Part | Change |
+|---|---|
+| `MemberAssessmentHistoryDao` | New `countOwnVisits({required String practitionerId})`, `hasOwnVisitToday(...)` (same filters and member key) and `isSavedOnDevice(String visitId)` (reuses `DeviceVisitIds`) |
+| `AppConfig` | New `counsellingRatingEveryNth` |
+| `lib/features/visit/rating/counselling_rating_gate.dart` | New. `hadVisitToday(patientId)`, called when the flow opens, and `isDue(visitId, hadVisitToday:)`; holds the rule, no UI |
+| `lib/features/visit/rating/counselling_rating_block.dart` | New `ChangeNotifier`: `due`, `messageShown`, `rated`; `blocked` = due and shown and not rated |
+| `lib/main.dart` | Provide the gate |
+| `visit_flow_screen.dart`, `visit_flow_header.dart` | Read the block at each exit |
+| `app_strings.dart`, translations | One new hint string (`assets/translations/strings.json` and `scripts/manual_bangla.py`) |
+
+`_VisitFlowState` reads "had a visit today" when it opens, owns the block and passes it down. Exits read `blocked` when tapped; the Save button
+listens to it. The counselling card reports "shown" after its first frame, and "rated" on a thumb tap
+or when a stored vote is restored. A blank message renders no card.
+"Shown" is reported only once the thumbs are on screen and can be tapped. When a blocked exit is
+tried, the screen scrolls to the thumbs as well as showing the hint. "Shown" is cleared if the thumbs
+leave the screen.
+
+The existing `helpfulVote` analytics event gets one parameter saying whether the rating was required,
+so forced and voluntary votes can be compared without a server change.
+
+One new analytics event records each gate decision: `due`, `not_due` or `failed`, with a reason code
+and no ids or totals.
+
+## Ways out of Step 3
+| Exit | While blocked |
+|---|---|
+| Save & Go Home | Disabled, with a hint directly above it |
+| System back | Stay and show the hint; check again after the leave dialog |
+| Patient name in the header | Show the hint, do not navigate |
+| Household member chips | Show the hint, do not navigate |
+| Teleconsult, WhatsApp, SMS | Allowed; the SK returns to the same screen, still blocked |
+| Error screen "Skip" | Allowed; there is no message |
+| Bottom navigation, deep links | Not reachable from this screen |
+| Lock overlay, biometric unlock | Returns to Step 3, still blocked |
+| PIN unlock, password fallback, expired session, app kill | Leaves the visit, as today |
+
+## Never trap the SK
+- A gate error, a missing SK id, or a count or "visit today" read still running or failed means not
+  required.
+- A thumb tap releases the block before the vote is saved.
+
+## Keep the rating and its message together
+`VisitContentDao.markUploaded` marks by id only, so data written during an upload is marked as sent.
+A thumb tap starts an upload and Save then writes the message text, which is now the normal order.
+A row is marked sent only if the vote, transcript time, summary start and summary end still match
+what was sent.
+
+## Offline, privacy and rollout
+- No network call is added. Votes use the existing visit-content queue.
+- No new patient data is stored or sent. Log the decision and its reason only, never totals or ids.
+- No schema change, permission or endpoint.
+- Turning it off needs a new build and release (`COUNSELLING_RATING_EVERY_NTH=0`); there is no remote
+  switch without server changes. Roll out in stages.
+- `lw-security` reviews the upload change.
+
+## Alternatives rejected
+| Option | Why not |
+|---|---|
+| Count encounter ids | One per service on the server; the total jumps after sync |
+| Count history rows | Counts services, not visits |
+| Counter stored on the device | Resets on reinstall |
+| Rebuild history when Step 3 opens | Slow, and can bring back visits a full sync removed |
+| Block while the count is running | A stalled query would trap the SK |
+
+## Known limits
+- The total is low until history has synced.
+- A failed history download is currently recorded as a success (`offline_sync_service.dart`), so the
+  total can stay low until the next full sync. Fixing this is required for release.
+- Some upgraded phones may have a short history table.
+- The total drops if the SK's assigned villages change.
+- A 5th visit with no message is skipped, not carried over.
+- A visit saved while the SK id was unknown is not counted until the server returns it.
+- If today's first visit to a member showed no message, a second one that day is not asked.
+- While the AI is still loading, system back and the patient name can leave without rating.
+- PIN unlock, password fallback, an expired session or an app kill also skip the rating.
+
+## Non-goals
+Server changes, a server-set interval, holding back the saved visit, surviving an app kill.
+
+## Tests
+- **Count:** several services on one day count once; days and members count separately; other SKs'
+  and unstamped rows excluded; an evening visit at +06:00 lands on the right date; enrolment and medical review excluded; device row plus server copy
+  counts once; offline-registered member counts once; numeric local id does not collide with a FHIR
+  id; full history replacement keeps the total.
+- **Gate:** multiples of N; N of 0 and below; capture off; no SK id; nothing saved; same member twice a
+  day; this visit's rows replaced by server rows before Step 3 (still due); first visit today had no
+  message; count or "visit today" read throws; each decision emits its analytics event.
+- **Step 3 widgets:** each blocked exit; either thumb releases, also when saving fails; stored vote,
+  blank message and a count that never completes do not block; message arriving while the leave
+  dialog is open; a blocked exit scrolls to the thumbs; the analytics event says whether it was
+  required.
+- **Upload:** a vote or summary written during an upload stays pending.
+- **Verify:** `flutter test`, `flutter analyze`, `flutter build apk --debug`.
+- **Speed:** time the count once on a low-end phone with a large history.
+- **Manual, N=2:** online, airplane mode, reinstall then sync, teleconsult and back.
+
+## Real-build history check (2026-12-23, dev backend)
+Checked on the dev backend: practitioner ids on synced history match `userFhirId` with no format
+difference; rows from other practitioners are present, so the stamped-rows filter is needed. Not
+checked on training or production.
+
+## Decisions for the approver
+| # | Question | Proposed |
+|---|---|---|
+| 1 | Failed history download recorded as success | File a separate bug; release waits for the fix |
+| 2 | Upgraded phones with a short history table | Accept; a full sync corrects it |
+| 3 | Second same-day visit on a multiple of N | **Decided:** does not ask again |
+| 4 | Include the upload fix in this change | Yes |
+| 5 | Mark mandatory ratings apart from voluntary ones | Analytics parameter only; raise with the product owner |
+| 6 | Bangla wording of the hint | Draft now, translator sign-off before release |
