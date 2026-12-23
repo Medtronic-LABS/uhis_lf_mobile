@@ -130,6 +130,7 @@ what was sent.
 - A 5th visit with no message is skipped, not carried over.
 - A visit saved while the SK id was unknown is not counted until the server returns it.
 - If today's first visit to a member showed no message, a second one that day is not asked.
+- A visit saved before midnight whose Step 3 opens after midnight is not asked.
 - While the AI is still loading, system back and the patient name can leave without rating.
 - PIN unlock, password fallback, an expired session or an app kill also skip the rating.
 

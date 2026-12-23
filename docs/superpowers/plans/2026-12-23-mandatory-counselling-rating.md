@@ -84,11 +84,11 @@
 - Produces:
   - `AppConfig.counsellingRatingEveryNth` = `int.fromEnvironment('COUNSELLING_RATING_EVERY_NTH', defaultValue: 5)`
   - `CounsellingRatingGate({required MemberAssessmentHistoryDao history, required Future<String?> Function() userFhirId, int? everyNth, bool? captureEnabled})`
-  - `Future<bool?> hadVisitToday(String patientId)`: null when unknown (no SK id, or the read threw)
+  - `Future<bool?> hadVisitToday(String patientId)`: null when unknown (no SK id, or the read threw) or when the feature is off (nothing is read)
   - `Future<bool> isDue(String visitId, {required bool? hadVisitToday})`
   - `AnalyticsEvent.ratingGate` = `'rating_gate'`, `AnalyticsParam.reason` = `'reason'`, `AnalyticsParam.ratingRequired` = `'rating_required'`
 
-Each `isDue` call sends one `ratingGate` event. `AnalyticsParam.result` is `due`, `not_due` or `failed`; `reason` is the first match of: `off` (N ≤ 0), `capture_disabled`, `no_practitioner`, `today_unknown` (failed), `nothing_saved`, `visited_today`, `error` (failed), `not_nth`, `nth`.
+Each `isDue` call sends one `ratingGate` event. `AnalyticsParam.result` is `due`, `not_due` or `failed`; `reason` is the first match of: `off` (N ≤ 0), `capture_disabled`, `no_practitioner`, `today_unknown` (failed), `nothing_saved`, `visited_today`, `no_counted_visit`, `error` (failed), `not_nth`, `nth`.
 
 - [ ] **Step 1: Write the failing tests** with a fake history DAO and a capturing `Analytics.sink`:
   - `due on multiples of N`: totals 5, 10 → true; 0, 4, 6 → false.

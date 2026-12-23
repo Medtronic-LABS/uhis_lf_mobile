@@ -251,6 +251,29 @@ void main() {
       expect(await gate().hadVisitToday('p1'), isTrue);
     });
 
+    for (final (name, everyNth, captureEnabled) in [
+      ('N is zero', 0, true),
+      ('N is negative', -5, true),
+      ('capture is off', 5, false),
+    ]) {
+      test('reads nothing when $name', () async {
+        var idReads = 0;
+        final off = CounsellingRatingGate(
+          history: history,
+          userFhirId: () async {
+            idReads++;
+            return 'sk-1';
+          },
+          everyNth: everyNth,
+          captureEnabled: captureEnabled,
+        );
+
+        expect(await off.hadVisitToday('p1'), isNull);
+        expect(idReads, 0);
+        expect(history.todayReads, 0);
+      });
+    }
+
     test('is unknown without an SK id', () async {
       expect(await gate(skId: null).hadVisitToday('p1'), isNull);
       expect(history.todayReads, 0);

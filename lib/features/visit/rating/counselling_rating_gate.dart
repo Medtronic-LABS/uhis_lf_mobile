@@ -30,8 +30,9 @@ class CounsellingRatingGate {
   final bool _captureEnabled;
 
   /// Whether the SK already had a visit with [patientId] today, or null when
-  /// unknown. Read it before this visit saves anything.
+  /// unknown or the feature is off. Read it before this visit saves anything.
   Future<bool?> hadVisitToday(String patientId) async {
+    if (_offReason != null) return null;
     try {
       final practitionerId = await _practitionerId();
       if (practitionerId == null) return null;
@@ -67,8 +68,8 @@ class CounsellingRatingGate {
     String patientId,
     bool? hadVisitToday,
   ) async {
-    if (_everyNth <= 0) return _notDue(AnalyticsValue.off);
-    if (!_captureEnabled) return _notDue(AnalyticsValue.captureDisabled);
+    final offReason = _offReason;
+    if (offReason != null) return _notDue(offReason);
     try {
       final practitionerId = await _practitionerId();
       if (practitionerId == null) {
@@ -98,6 +99,13 @@ class CounsellingRatingGate {
       debugPrint('[RatingGate] read failed: ${e.runtimeType}');
       return _failed(AnalyticsValue.error);
     }
+  }
+
+  /// Why no visit can need a rating on this build, or null when one can.
+  String? get _offReason {
+    if (_everyNth <= 0) return AnalyticsValue.off;
+    if (!_captureEnabled) return AnalyticsValue.captureDisabled;
+    return null;
   }
 
   Future<String?> _practitionerId() async {
