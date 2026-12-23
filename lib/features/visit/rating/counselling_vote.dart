@@ -107,7 +107,7 @@ class _VoteRecorder {
 
   /// Releases the block before the first await. Returns whether it was saved.
   Future<bool> store(String vote, {List<String>? reasons}) async {
-    block.startVote(vote, reasons: reasons);
+    final save = block.startVote(vote, reasons: reasons);
     var saved = false;
     try {
       saved =
@@ -122,7 +122,7 @@ class _VoteRecorder {
       debugPrint('[VisitContent] vote not recorded: ${e.runtimeType}');
     }
     if (saved) unawaited(_uploader?.uploadPending());
-    block.endVote(saved: saved);
+    block.endVote(save, saved: saved);
     return saved;
   }
 

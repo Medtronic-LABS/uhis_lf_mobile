@@ -27,10 +27,10 @@ void main() {
   });
 
   test('a vote releases the block and stays released when storing fails', () {
-    block.startVote('up');
+    final save = block.startVote('up');
     expect((block.blocked, block.vote, block.savingVote), (false, 'up', true));
 
-    block.endVote(saved: false);
+    block.endVote(save, saved: false);
 
     expect((block.blocked, block.vote, block.savingVote), (false, null, false));
   });
@@ -51,5 +51,62 @@ void main() {
       ..startVote('up');
 
     expect(notified, 0);
+  });
+
+  // A down vote still saving when the sheet submits a second one.
+  for (final newerFirst in [false, true]) {
+    final order = newerFirst ? 'the newer finishes first' : 'in tap order';
+    for (final (older, newer) in [
+      (true, true),
+      (true, false),
+      (false, true),
+      (false, false),
+    ]) {
+      test('two saves, $order, older saved $older, newer saved $newer', () {
+        final down = block.startVote('down');
+        final up = block.startVote('up');
+        final first = newerFirst ? (up, newer) : (down, older);
+        final second = newerFirst ? (down, older) : (up, newer);
+
+        block.endVote(first.$1, saved: first.$2);
+        expect(block.savingVote, isTrue);
+        if (!newerFirst) expect(block.vote, 'up');
+        block.endVote(second.$1, saved: second.$2);
+
+        expect(block.vote, newer ? 'up' : (older ? 'down' : null));
+        expect((block.blocked, block.savingVote), (false, false));
+      });
+    }
+  }
+
+  test('a failed save restores the last saved vote and reasons', () {
+    block.endVote(block.startVote('down', reasons: ['too_long']), saved: true);
+
+    block.endVote(block.startVote('up'), saved: false);
+
+    expect(block.vote, 'down');
+    expect(block.reasons, ['too_long']);
+    expect(block.blocked, isFalse);
+  });
+
+  test('a failed save restores a vote stored before this screen', () {
+    block.restoreVote('down', reasons: ['other']);
+
+    block.endVote(block.startVote('up'), saved: false);
+
+    expect(block.vote, 'down');
+    expect(block.reasons, ['other']);
+  });
+
+  test('reasons that failed to save are not shown as kept', () {
+    final first = block.startVote('down', reasons: ['other']);
+    final second = block.startVote('down');
+
+    block
+      ..endVote(first, saved: false)
+      ..endVote(second, saved: true);
+
+    expect(block.vote, 'down');
+    expect(block.reasons, null);
   });
 }

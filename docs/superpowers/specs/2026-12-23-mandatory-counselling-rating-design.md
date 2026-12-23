@@ -104,7 +104,9 @@ One modal bottom sheet. The counselling message is not repeated inside it. From 
 - One button: "Choose 👍 or 👎" (disabled), "Choose what was wrong" (disabled), then "Submit".
 - A footnote and "Back to message".
 
-The body scrolls and the button stays in view; with very large text the footnote and link scroll too.
+The body scrolls; the button and "Back to message" stay in view, also on small screens, with large text
+and in landscape. Only the footnote scrolls when space is short. The text on those
+two controls stops growing at 1.6x, so the choices keep room.
 
 | Code (canonical order) | Label |
 |---|---|
@@ -134,8 +136,14 @@ A change of reasons re-queues an uploaded row, and one written during an upload 
 (A developer build of v66 had a single `helpfulness_reason` column; it was never released and is left
 unused.)
 
-Only one upload runs at a time, with one more pass when asked during it, so an older vote cannot reach
-the server after a newer one.
+Only one upload runs at a time, with one more pass when asked during it, so the app does not send a
+newer state while an older one is in flight. A request that timed out on the phone may still be processed
+by the server later, so server-side order is not guaranteed. Connecting, sending and receiving are
+bounded per request. A flush posts nothing further once the session or tenant it started under has
+changed; a call made after that starts its own.
+
+While two votes are being saved, only the latest one decides what the thumbs show; if it fails they show
+the last vote that was stored.
 
 **Server (leapfrog-ai-service#130).** It must accept and store `helpfulnessReasons` (a list), and drop
 stored reasons when a later upload says `up` (the app omits the field then). It must be deployed before
@@ -204,6 +212,8 @@ what was sent.
 - A visit saved before midnight whose Step 3 opens after midnight is not asked.
 - While the AI is still loading, system back and the patient name can leave without rating.
 - PIN unlock, password fallback, an expired session or an app kill also skip the rating.
+- A down vote whose reasons are removed on the phone before upload can keep earlier reasons on the
+  server.
 
 ## Non-goals
 Free-text feedback, a server-set interval, holding back the saved visit, surviving an app kill.

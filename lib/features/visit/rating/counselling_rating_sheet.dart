@@ -47,6 +47,8 @@ class CounsellingRatingSheet extends StatefulWidget {
 }
 
 class _CounsellingRatingSheetState extends State<CounsellingRatingSheet> {
+  static const double _pinnedMaxTextScale = 1.6;
+
   late String? _vote = widget.initialVote;
 
   /// Kept while Helpful is selected, so switching back does not lose them.
@@ -110,16 +112,27 @@ class _CounsellingRatingSheetState extends State<CounsellingRatingSheet> {
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
-              FilledButton(
-                onPressed: _ready ? _submit : null,
-                child: Text(_buttonLabel, textAlign: TextAlign.center),
+              _pinned(
+                FilledButton(
+                  onPressed: _ready ? _submit : null,
+                  child: Text(_buttonLabel, textAlign: TextAlign.center),
+                ),
               ),
-              // With large text the footer scrolls, so the body keeps room.
+              const SizedBox(height: AppSpacing.md),
+              // With large text only the footnote scrolls, so the body keeps
+              // room and the link stays on screen.
               ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxHeight: constraints.maxHeight / 4,
+                  maxHeight: constraints.maxHeight / 8,
                 ),
-                child: SingleChildScrollView(child: _footer(context)),
+                child: SingleChildScrollView(child: _footnote(context)),
+              ),
+              _pinned(
+                TextButton.icon(
+                  onPressed: _backToMessage,
+                  icon: const Icon(Icons.arrow_back),
+                  label: Text(NabaStrings.ratingBackToMessage),
+                ),
               ),
             ],
           ),
@@ -128,24 +141,20 @@ class _CounsellingRatingSheetState extends State<CounsellingRatingSheet> {
     );
   }
 
-  Widget _footer(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const SizedBox(height: AppSpacing.md),
-      Text(
-        NabaStrings.ratingFootnote,
-        textAlign: TextAlign.center,
-        style: AppTextStyles.chip.copyWith(
-          fontWeight: FontWeight.w400,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-      TextButton.icon(
-        onPressed: _backToMessage,
-        icon: const Icon(Icons.arrow_back),
-        label: Text(NabaStrings.ratingBackToMessage),
-      ),
-    ],
+  /// The pinned controls stop growing here, or they would fill a small screen
+  /// and leave no room for the choices.
+  static Widget _pinned(Widget control) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: _pinnedMaxTextScale,
+    child: control,
+  );
+
+  Widget _footnote(BuildContext context) => Text(
+    NabaStrings.ratingFootnote,
+    textAlign: TextAlign.center,
+    style: AppTextStyles.chip.copyWith(
+      fontWeight: FontWeight.w400,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
   );
 
   Widget _options() => IntrinsicHeight(

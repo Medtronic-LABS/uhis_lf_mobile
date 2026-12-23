@@ -250,6 +250,61 @@ void main() {
     expect(find.text('open'), findsOneWidget);
   });
 
+  group('back to message stays on screen', () {
+    setUpAll(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      await loadTranslations();
+    });
+    tearDown(() => AppLocale.current = AppLanguage.bangla);
+
+    for (final size in const [Size(320, 480), Size(480, 320), Size(640, 360)]) {
+      for (final scale in const [1.0, 1.3, 3.0]) {
+        for (final bangla in [false, true]) {
+          testWidgets('${size.width.toInt()}x${size.height.toInt()}, '
+              'text $scale, ${bangla ? 'Bangla' : 'English'}', (tester) async {
+            AppLocale.current = bangla
+                ? AppLanguage.bangla
+                : AppLanguage.english;
+            tester.view.physicalSize = size;
+            tester.view.devicePixelRatio = 1;
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            addTearDown(tester.view.reset);
+            addTearDown(
+              tester.platformDispatcher.clearTextScaleFactorTestValue,
+            );
+
+            final opened = await _open(tester, vote: _down);
+            expect(tester.takeException(), isNull);
+
+            final back = find.ancestor(
+              of: find.text(NabaStrings.ratingBackToMessage),
+              matching: find.byWidgetPredicate((w) => w is TextButton),
+            );
+            expect(
+              find.ancestor(of: back, matching: find.byType(Scrollable)),
+              findsNothing,
+            );
+            for (final pinned in [back, _button]) {
+              final rect = tester.getRect(pinned);
+              expect(rect.top, greaterThanOrEqualTo(0));
+              expect(rect.bottom, lessThanOrEqualTo(size.height));
+              expect(pinned.hitTestable(), findsOneWidget);
+            }
+
+            // The choices keep enough room to be scrolled and tapped.
+            expect(
+              tester.getSize(find.byType(SingleChildScrollView).first).height,
+              greaterThanOrEqualTo(48),
+            );
+            await tester.tap(back);
+            await tester.pumpAndSettle();
+            expect(opened.backToMessage, 1);
+          });
+        }
+      }
+    }
+  });
+
   group('with translations', () {
     setUpAll(() async {
       TestWidgetsFlutterBinding.ensureInitialized();
