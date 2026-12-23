@@ -19,18 +19,23 @@ import 'package:uhis_next/core/db/local_assessment_dao.dart';
 import 'package:uhis_next/core/db/member_dao.dart';
 import 'package:uhis_next/core/db/patient_dao.dart';
 import 'package:uhis_next/core/db/patient_programmes_dao.dart';
+import 'package:uhis_next/core/sync/sync_connectivity_service.dart';
 import 'package:uhis_next/core/telemetry/visit_content_dao.dart';
 import 'package:uhis_next/core/models/assessment_history_item.dart';
 import 'package:uhis_next/core/models/patient.dart';
 import 'package:uhis_next/core/models/programme.dart';
 import 'package:uhis_next/core/preferences/ai_feature_toggles_notifier.dart';
 import 'package:uhis_next/core/telemetry/telemetry_service.dart';
+import 'package:uhis_next/core/telemetry/visit_content_service.dart';
+import 'package:uhis_next/features/dashboard/mission_dashboard_repository.dart';
+import 'package:uhis_next/features/patient/followup_call_service.dart';
 import 'package:uhis_next/features/visit/assessment_repository.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/forms/vitals_trend.dart';
 import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
 import 'package:uhis_next/features/visit/rating/counselling_rating_gate.dart';
 import 'package:uhis_next/features/visit/visit_flow_screen.dart';
+import 'package:uhis_next/features/worklist/worklist_repository.dart';
 
 import 'fake_form_deps.dart';
 
@@ -126,8 +131,24 @@ class _FakeLocalAssessmentDao implements LocalAssessmentDao {
       throw UnimplementedError('${invocation.memberName} not faked');
 }
 
-class _FakeAssessmentRepository extends ChangeNotifier
+/// Counts the Step 3 saves; each one stamps the summary once.
+class FakeAssessmentRepository extends ChangeNotifier
     implements AssessmentRepository {
+  int saves = 0;
+
+  @override
+  Future<int> applyStep3Summary({
+    required String encounterId,
+    DateTime? nextVisitDate,
+    required bool isReferred,
+    String? referralFacilityType,
+    String? referredSiteId,
+  }) async => ++saves;
+
+  @override
+  Future<int> syncPendingAssessments({String syncMode = 'ManualSync'}) async =>
+      0;
+
   @override
   Future<List<VisitVitals>> ancVitalsHistory(
     String patientId, {
@@ -159,6 +180,20 @@ class _FakeUserHierarchyService extends ChangeNotifier
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('${invocation.memberName} not faked');
+}
+
+// What Save & Go Home reads besides the assessments. Calls left unfaked are
+// ones the save treats as non-blocking.
+class _FakeFollowUps extends Fake implements FollowUpCallService {}
+
+class _FakeWorklist extends Fake implements WorklistRepository {}
+
+class _FakeMissionDashboard extends Fake
+    implements MissionDashboardRepository {}
+
+class _FakeSync extends Fake implements SyncConnectivityService {
+  @override
+  void syncIfSessionReady({bool includeWarmPull = true}) {}
 }
 
 class _FixedToggles extends AiFeatureTogglesNotifier {
@@ -195,6 +230,8 @@ Future<GoRouter> pumpVisitFlowAtStep3(
   List<NabaReferralAssessment> nabaReferralAssessments = const [],
   CounsellingRatingGate? ratingGate,
   VisitContentDao? visitContentDao,
+  VisitContentService? visitContentService,
+  FakeAssessmentRepository? assessments,
   String? householdId,
   List<HouseholdMemberEntity> householdMembers = const [],
 }) async {
@@ -232,13 +269,21 @@ Future<GoRouter> pumpVisitFlowAtStep3(
         ),
         Provider<TelemetryService>.value(value: CapturingTelemetryService()),
         ChangeNotifierProvider<AssessmentRepository>.value(
-          value: _FakeAssessmentRepository(),
+          value: assessments ?? FakeAssessmentRepository(),
         ),
+        Provider<FollowUpCallService>.value(value: _FakeFollowUps()),
+        Provider<WorklistRepository>.value(value: _FakeWorklist()),
+        Provider<MissionDashboardRepository>.value(
+          value: _FakeMissionDashboard(),
+        ),
+        Provider<SyncConnectivityService>.value(value: _FakeSync()),
         Provider<LocalAssessmentDao>.value(value: _FakeLocalAssessmentDao()),
         Provider<MemberDao>.value(value: _FakeMemberDao(householdMembers)),
         Provider<CounsellingRatingGate>.value(
           value: ratingGate ?? FakeRatingGate(),
         ),
+        if (visitContentService != null)
+          Provider<VisitContentService>.value(value: visitContentService),
         if (visitContentDao != null)
           Provider<VisitContentDao>.value(value: visitContentDao),
         Provider<PatientDao>.value(value: _FakePatientDao()),

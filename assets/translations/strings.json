@@ -2199,6 +2199,14 @@
     "bn": "গতকাল",
     "en": "Yesterday"
   },
+  "Naba.dislikeButton": {
+    "bn": "অপছন্দ",
+    "en": "Dislike"
+  },
+  "Naba.likeButton": {
+    "bn": "পছন্দ",
+    "en": "Like"
+  },
   "Naba.loadingSubtitle": {
     "bn": "এআই মূল্যায়ন পর্যালোচনা করছে। এটি কয়েক সেকেন্ড সময় নেয়।",
     "en": "AI is reviewing the assessment. This takes a few seconds."
@@ -2207,9 +2215,9 @@
     "bn": "সেবা পরিকল্পনা তৈরি করা হচ্ছে…",
     "en": "Generating care plan…"
   },
-  "Naba.ratingRequiredHint": {
-    "bn": "ভিজিট শেষ করতে এই বার্তাটির মূল্যায়ন করুন",
-    "en": "Rate this message to finish the visit"
+  "Naba.ratingDialogTitle": {
+    "bn": "এই কাউন্সেলিং বার্তাটির মূল্যায়ন করুন",
+    "en": "Rate this counselling message"
   },
   "Naba.retryButton": {
     "bn": "পুনরায় চেষ্টা করুন",

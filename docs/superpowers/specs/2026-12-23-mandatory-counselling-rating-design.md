@@ -2,6 +2,8 @@
 
 Jira LEAP-242. Parent Medtronic-LABS/leapwell#40, sub-issue #833. Size L. App only.
 Status: **approved 2026-12-23.** History check passed on dev.
+UX changed 2026-12-23 by the product owner: the disabled Save button, hint and scroll-to-thumbs are
+replaced by a rating dialog.
 
 ## Requirement
 SKs rarely rate the Step 3 counselling message, so its quality cannot be measured. On every Nth visit
@@ -9,6 +11,8 @@ SKs rarely rate the Step 3 counselling message, so its quality cannot be measure
 it must never trap the SK.
 
 ## Rule
+Save & Go Home is always enabled. When a rating is owed, a way out opens a dialog that asks for it.
+
 A rating is required when all of these are true:
 - rating capture is on (`AppConfig.visitContentTelemetryEnabled`) and N > 0;
 - the app knows the SK's practitioner id (`userFhirId`);
@@ -61,18 +65,19 @@ WHERE member_key IS NOT NULL AND visit_day IS NOT NULL
 | `MemberAssessmentHistoryDao` | New `countOwnVisits({required String practitionerId})`, `hasOwnVisitToday(...)` (same filters and member key) and `isSavedOnDevice(String visitId)` (reuses `DeviceVisitIds`) |
 | `AppConfig` | New `counsellingRatingEveryNth` |
 | `lib/features/visit/rating/counselling_rating_gate.dart` | New. `hadVisitToday(patientId)`, called when the flow opens, and `isDue(visitId, patientId:, hadVisitToday:)`; holds the rule, no UI |
-| `lib/features/visit/rating/counselling_rating_block.dart` | New `ChangeNotifier`: `due`, `messageShown`, `rated`; `blocked` = due and shown and not rated |
+| `lib/features/visit/rating/counselling_rating_block.dart` | New `ChangeNotifier`: `due`, `target` (the message on screen and what its vote is stored under), `vote`, `savingVote`; `blocked` = due and shown and not rated |
+| `lib/features/visit/rating/counselling_rating_dialog.dart` | New. Title, the message (scrolls when long), Dislike and Like with thumb icons; returns the vote or nothing |
+| `lib/features/visit/rating/counselling_vote.dart` | New. The one vote path for the inline thumbs and the dialog: analytics, release, store, upload, feedback |
 | `lib/main.dart` | Provide the gate |
 | `visit_flow_screen.dart`, `visit_flow_header.dart` | Read the block at each exit |
-| `app_strings.dart`, translations | One new hint string (`assets/translations/strings.json` and `scripts/manual_bangla.py`) |
+| `app_strings.dart`, translations | Dialog title, Like and Dislike (`assets/translations/strings.json` and `scripts/manual_bangla.py`) |
 
-`_VisitFlowState` reads "had a visit today" when it opens, owns the block and passes it down. Exits read `blocked` when tapped; the Save button
-listens to it. The counselling card reports "shown" after its first frame, and "rated" on a thumb tap
-or when a stored vote is restored. A blank message renders no card.
-"Shown" is reported only once the thumbs are on screen and can be tapped. When a blocked exit is
-tried, the screen scrolls to the thumbs as well as showing the hint. "Shown" is cleared when the thumbs
-are removed from the screen (card gone), not when they are merely scrolled out of view: scrolling must
-not release the block.
+`_VisitFlowState` reads "had a visit today" when it opens, owns the block and passes it down. Exits read
+`blocked` when tapped and, if it is set, open the dialog. The counselling card reports "shown" after its
+first frame, and "rated" on a thumb tap or when a stored vote is restored. A blank message renders no card.
+"Shown" is reported only once the thumbs are on screen and can be tapped. "Shown" is cleared when the
+thumbs are removed from the screen (card gone), not when they are merely scrolled out of view: scrolling
+must not release the block. The inline thumbs stay, and a vote made in the dialog shows on them.
 
 The existing `helpfulVote` analytics event gets one parameter saying whether the rating was required,
 so forced and voluntary votes can be compared without a server change.
@@ -81,12 +86,16 @@ One new analytics event records each gate decision: `due`, `not_due` or `failed`
 and no ids or totals.
 
 ## Ways out of Step 3
+While blocked, each exit below that is held opens the dialog. After Like or Dislike the SK carries on to
+where they were going. Closing the dialog (tap outside or back) stays on the result screen with nothing
+saved, and the next try opens it again. A double tap opens one dialog and saves once.
+
 | Exit | While blocked |
 |---|---|
-| Save & Go Home | Disabled, with a hint directly above it |
-| System back | Stay and show the hint; check again after the leave dialog |
-| Patient name in the header | Show the hint, do not navigate |
-| Household member chips | Show the hint, do not navigate |
+| Save & Go Home | Dialog; after the vote the save continues by itself |
+| System back | Dialog, then the usual leave confirmation; check again after that confirmation |
+| Patient name in the header | Dialog, then open the patient |
+| Household member chips | Dialog, then open the member |
 | Teleconsult, WhatsApp, SMS | Allowed; the SK returns to the same screen, still blocked |
 | Error screen "Skip" | Allowed; there is no message |
 | Bottom navigation, deep links | Not reachable from this screen |
@@ -96,7 +105,7 @@ and no ids or totals.
 ## Never trap the SK
 - A gate error, a missing SK id, or a count or "visit today" read still running or failed means not
   required.
-- A thumb tap releases the block before the vote is saved.
+- Like or Dislike releases the block before the vote is saved, and no exit waits for it to be stored.
 
 ## Keep the rating and its message together
 `VisitContentDao.markUploaded` marks by id only, so data written during an upload is marked as sent.
@@ -146,10 +155,12 @@ Server changes, a server-set interval, holding back the saved visit, surviving a
   day; this visit saved nothing that counts; this visit's rows replaced by server rows before Step 3
   (still due); first visit today had no message; count or "visit today" read throws an `Exception` or an
   `Error`; each decision emits its analytics event.
-- **Step 3 widgets:** each blocked exit; either thumb releases, also when saving fails; stored vote,
-  blank message and a count that never completes do not block; message arriving while the leave
-  dialog is open; a blocked exit scrolls to the thumbs; the analytics event says whether it was
-  required.
+- **Step 3 widgets:** each held exit opens the dialog and carries on after a vote; the save continues
+  after Like and after Dislike, also when storing fails or never finishes; closing the dialog keeps the
+  screen and it reopens; no dialog when rated (inline or stored) or not due; a double tap opens one
+  dialog and saves once; a dialog vote shows on the inline thumbs; a long message scrolls; a blank
+  message and a count that never completes ask nothing; message arriving while the leave dialog is open;
+  the analytics event says whether it was required.
 - **Upload:** a vote or summary written during an upload stays pending.
 - **Verify:** `flutter test`, `flutter analyze`, `flutter build apk --debug`.
 - **Speed:** time the count once on a low-end phone with a large history.
@@ -168,4 +179,4 @@ checked on training or production.
 | 3 | Second same-day visit on a multiple of N | **Decided:** does not ask again |
 | 4 | Include the upload fix in this change | Yes |
 | 5 | Mark mandatory ratings apart from voluntary ones | Analytics parameter only; raise with the product owner |
-| 6 | Bangla wording of the hint | Draft now, translator sign-off before release |
+| 6 | Bangla wording of the dialog | Draft now, translator sign-off before release |

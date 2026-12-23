@@ -1,5 +1,6 @@
 /// Step 3 widget tests for the mandatory counselling rating (LEAP-242): which
-/// ways out are held until a thumb is tapped, and when nothing is held.
+/// ways out open the rating dialog, what happens after a vote, and when nothing
+/// is asked.
 library;
 
 import 'dart:async';
@@ -14,8 +15,10 @@ import 'package:uhis_next/core/db/member_assessment_history_dao.dart';
 import 'package:uhis_next/core/db/member_dao.dart';
 import 'package:uhis_next/core/telemetry/visit_content_dao.dart';
 import 'package:uhis_next/core/telemetry/visit_content_entry.dart';
+import 'package:uhis_next/core/telemetry/visit_content_service.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
+import 'package:uhis_next/features/visit/rating/counselling_rating_dialog.dart';
 import 'package:uhis_next/features/visit/rating/counselling_rating_gate.dart';
 
 import '../../helpers/step3_harness.dart';
@@ -66,6 +69,40 @@ class _StoredVote extends Fake implements VisitContentDao {
       );
 }
 
+/// Records the votes; [stored] decides when, or whether, storing one finishes.
+class _Votes extends Fake implements VisitContentService {
+  _Votes({Future<void> Function()? stored}) : _stored = stored ?? (() async {});
+
+  final Future<void> Function() _stored;
+  final votes = <String>[];
+
+  @override
+  Future<void> recordHelpfulnessVote({
+    required String visitUuid,
+    required String patientId,
+    required String vote,
+  }) {
+    votes.add(vote);
+    return _stored();
+  }
+
+  @override
+  Future<void> recordSummaryStarted({
+    required String visitUuid,
+    required String patientId,
+    DateTime? startedAt,
+  }) async {}
+
+  @override
+  Future<void> recordSummaryCompleted({
+    required String visitUuid,
+    required String patientId,
+    String? whatsappSummary,
+    String? referralRecommendation,
+    DateTime? endedAt,
+  }) async {}
+}
+
 NabaResponse _online(String message) => NabaResponse(
   requestId: 'v1',
   modelVersion: 'naba-spice-next-ai-1',
@@ -111,12 +148,16 @@ FakeRatingGate _due() => FakeRatingGate(isDue: () async => true);
 final _thumbUp = find.byIcon(Icons.thumb_up_alt_outlined);
 final _thumbDown = find.byIcon(Icons.thumb_down_alt_outlined);
 
-Finder get _hint => find.text(NabaStrings.ratingRequiredHint);
 Finder get _save =>
     find.widgetWithText(OutlinedButton, NabaStrings.acceptProposal);
 
-bool _saveEnabled(WidgetTester tester) =>
-    tester.widget<OutlinedButton>(_save).onPressed != null;
+final _dialog = find.byType(CounsellingRatingDialog);
+Finder _inDialog(Finder finder) =>
+    find.descendant(of: _dialog, matching: finder);
+Finder get _like => _inDialog(find.text(NabaStrings.likeButton));
+Finder get _dislike => _inDialog(find.text(NabaStrings.dislikeButton));
+
+const _likedColor = Color(0xFF16A34A);
 
 Future<void> _systemBack(WidgetTester tester) async {
   await tester.binding.handlePopRoute();
@@ -130,130 +171,257 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await settleStep3(tester);
 }
 
-/// A screen too short to hold both the thumbs and Save.
-void _shortScreen(WidgetTester tester, {double height = 420}) {
-  tester.view
-    ..devicePixelRatio = 1
-    ..physicalSize = Size(800, height);
-  addTearDown(tester.view.reset);
-}
-
-Future<void> _scrollPastThumbs(WidgetTester tester) async {
-  await tester.ensureVisible(_save);
-  await tester.pump();
-  expect(_thumbUp.hitTestable(), findsNothing);
-}
-
 /// The leave dialog opens and confirming it reaches Home.
 Future<void> _expectBackLeaves(WidgetTester tester) async {
   await _systemBack(tester);
+  expect(_dialog, findsNothing);
   await _tap(tester, find.text(VisitFlowStrings.discardConfirmCta));
   expect(find.text('home-route'), findsOneWidget);
 }
 
-void main() {
-  testWidgets('due: Save is disabled with the hint above it', (tester) async {
-    final gate = _due();
-    await pumpVisitFlowAtStep3(tester, planSource: _source(), ratingGate: gate);
+Future<FakeAssessmentRepository> _pumpDue(
+  WidgetTester tester, {
+  VisitContentService? votes,
+  String? householdId,
+  List<HouseholdMemberEntity> householdMembers = const [],
+}) async {
+  final assessments = FakeAssessmentRepository();
+  await pumpVisitFlowAtStep3(
+    tester,
+    planSource: _source(),
+    ratingGate: _due(),
+    visitContentService: votes,
+    assessments: assessments,
+    householdId: householdId,
+    householdMembers: householdMembers,
+  );
+  return assessments;
+}
 
-    expect(_saveEnabled(tester), isFalse);
-    expect(_hint, findsOneWidget);
-    expect(
-      tester.getBottomLeft(_hint).dy,
-      lessThanOrEqualTo(tester.getTopLeft(_save).dy),
-    );
-    expect(gate.hadVisitTodayCalls, 1);
-    expect(gate.isDueCalls, 1);
+const _household = [
+  HouseholdMemberEntity(id: 'm1', patientId: 'p1', name: 'Test Patient'),
+  HouseholdMemberEntity(id: 'm2', patientId: 'p2', name: 'Relative'),
+];
+
+void main() {
+  testWidgets('due: Save is enabled and asks for a rating of the message', (
+    tester,
+  ) async {
+    final assessments = await _pumpDue(tester);
+    expect(tester.widget<OutlinedButton>(_save).onPressed, isNotNull);
+    expect(_dialog, findsNothing);
+
+    await _tap(tester, _save);
+
+    expect(_inDialog(find.text(NabaStrings.ratingDialogTitle)), findsOneWidget);
+    expect(_inDialog(find.text('Online whatsapp')), findsOneWidget);
+    expect(_inDialog(_thumbUp), findsOneWidget);
+    expect(_inDialog(_thumbDown), findsOneWidget);
+    expect(assessments.saves, 0);
+    expect(find.text('home-route'), findsNothing);
   });
 
-  for (final (name, thumb) in [('up', _thumbUp), ('down', _thumbDown)]) {
-    testWidgets(
-      'due: thumb $name enables Save even when saving the vote fails',
-      (tester) async {
-        await pumpVisitFlowAtStep3(
-          tester,
-          planSource: _source(),
-          ratingGate: _due(),
-        );
-
-        await _tap(tester, thumb);
-
-        expect(find.text(NabaStrings.feedbackSaveFailed), findsOneWidget);
-        expect(_saveEnabled(tester), isTrue);
-        expect(_hint, findsNothing);
-      },
+  testWidgets('a long message scrolls inside the dialog', (tester) async {
+    final message = List.filled(200, 'Counselling sentence.').join(' ');
+    await pumpVisitFlowAtStep3(
+      tester,
+      planSource: _source(Future.value(_online(message))),
+      ratingGate: _due(),
     );
+
+    await _tap(tester, _save);
+
+    expect(tester.takeException(), isNull);
+    expect(
+      find.ancestor(
+        of: _inDialog(find.text(message)),
+        matching: _inDialog(find.byType(SingleChildScrollView)),
+      ),
+      findsWidgets,
+    );
+    expect(_like.hitTestable(), findsOneWidget);
+    expect(_dislike.hitTestable(), findsOneWidget);
+  });
+
+  for (final (name, button, vote) in [
+    ('like', () => _like, VisitContentHelpfulnessVote.up),
+    ('dislike', () => _dislike, VisitContentHelpfulnessVote.down),
+  ]) {
+    testWidgets('$name records the vote and the save continues', (
+      tester,
+    ) async {
+      final sink = _capture();
+      final votes = _Votes();
+      final assessments = await _pumpDue(tester, votes: votes);
+      await _tap(tester, _save);
+
+      await _tap(tester, button());
+
+      expect(votes.votes, [vote]);
+      expect(_required(sink), ['true']);
+      expect(assessments.saves, 1);
+      expect(find.text('home-route'), findsOneWidget);
+    });
+
+    testWidgets('$name: the save continues when storing the vote fails', (
+      tester,
+    ) async {
+      // No VisitContentService is provided, so storing fails.
+      final assessments = await _pumpDue(tester);
+      await _tap(tester, _save);
+
+      await _tap(tester, button());
+
+      expect(assessments.saves, 1);
+      expect(find.text('home-route'), findsOneWidget);
+    });
   }
 
-  testWidgets('due: system back stays, shows the hint and scrolls to thumbs', (
+  testWidgets('the save does not wait for the vote to be stored', (
     tester,
   ) async {
-    _shortScreen(tester);
-    await pumpVisitFlowAtStep3(
+    final assessments = await _pumpDue(
       tester,
-      planSource: _source(),
-      ratingGate: _due(),
+      votes: _Votes(stored: () => Completer<void>().future),
     );
-    await _scrollPastThumbs(tester);
+    await _tap(tester, _save);
+
+    await _tap(tester, _like);
+
+    expect(assessments.saves, 1);
+    expect(find.text('home-route'), findsOneWidget);
+  });
+
+  for (final (name, dismiss) in <(String, Future<void> Function(WidgetTester))>[
+    ('a tap outside', (tester) => tester.tapAt(const Offset(5, 5))),
+    ('system back', (tester) => tester.binding.handlePopRoute()),
+  ]) {
+    testWidgets('$name closes the dialog, saves nothing and Save reopens it', (
+      tester,
+    ) async {
+      final assessments = await _pumpDue(tester);
+      await _tap(tester, _save);
+
+      await dismiss(tester);
+      await settleStep3(tester);
+
+      expect(_dialog, findsNothing);
+      expect(find.text(VisitFlowStrings.discardConfirmTitle), findsNothing);
+      expect(find.text('home-route'), findsNothing);
+      expect(assessments.saves, 0);
+      expect(_save, findsOneWidget);
+
+      await _tap(tester, _save);
+      expect(_dialog, findsOneWidget);
+    });
+  }
+
+  testWidgets('system back asks for a rating, then confirms leaving', (
+    tester,
+  ) async {
+    final votes = _Votes();
+    final assessments = await _pumpDue(tester, votes: votes);
 
     await _systemBack(tester);
-
+    expect(_dialog, findsOneWidget);
     expect(find.text(VisitFlowStrings.discardConfirmTitle), findsNothing);
-    expect(find.text('home-route'), findsNothing);
-    expect(_hint, findsNWidgets(2));
-    expect(_thumbUp.hitTestable(), findsOneWidget);
+    await _tap(tester, _like);
+
+    expect(votes.votes, [VisitContentHelpfulnessVote.up]);
+    expect(find.text(VisitFlowStrings.discardConfirmTitle), findsOneWidget);
+    await _tap(tester, find.text(VisitFlowStrings.discardConfirmCta));
+    expect(find.text('home-route'), findsOneWidget);
+    expect(assessments.saves, 0);
   });
 
-  testWidgets('due: the patient name shows the hint and does not navigate', (
+  testWidgets('a vote made in the dialog shows on the inline thumbs', (
     tester,
   ) async {
-    _shortScreen(tester);
-    await pumpVisitFlowAtStep3(
-      tester,
-      planSource: _source(),
-      ratingGate: _due(),
-    );
-    await _scrollPastThumbs(tester);
-
-    await tester.tap(find.text('Test Patient'));
+    await _pumpDue(tester, votes: _Votes());
+    await _systemBack(tester);
+    await _tap(tester, _like);
+    // Stay on the result screen.
+    await tester.binding.handlePopRoute();
     await settleStep3(tester);
 
-    expect(find.text('patient-route'), findsNothing);
-    expect(_hint, findsNWidgets(2));
-    expect(_thumbUp.hitTestable(), findsOneWidget);
+    expect(tester.widget<Icon>(_thumbUp).color, _likedColor);
+
+    await _tap(tester, _save);
+    expect(_dialog, findsNothing);
+    expect(find.text('home-route'), findsOneWidget);
   });
 
-  testWidgets('due: a household chip shows the hint and does not navigate', (
+  testWidgets('the patient name asks for a rating, then opens the patient', (
     tester,
   ) async {
-    // Short enough that the thumbs start below the household strip's view.
-    _shortScreen(tester, height: 270);
-    await pumpVisitFlowAtStep3(
-      tester,
-      planSource: _source(),
-      ratingGate: _due(),
-      householdId: 'h1',
-      householdMembers: const [
-        HouseholdMemberEntity(id: 'm1', patientId: 'p1', name: 'Test Patient'),
-        HouseholdMemberEntity(id: 'm2', patientId: 'p2', name: 'Relative'),
-      ],
-    );
+    await _pumpDue(tester);
 
-    await tester.ensureVisible(find.text('Relative'));
+    await _tap(tester, find.text('Test Patient'));
+    expect(_dialog, findsOneWidget);
+    expect(find.text('patient-route'), findsNothing);
+    await _tap(tester, _dislike);
+
+    expect(find.text('patient-route'), findsOneWidget);
+  });
+
+  testWidgets('a household chip asks for a rating, then opens the member', (
+    tester,
+  ) async {
+    await _pumpDue(tester, householdId: 'h1', householdMembers: _household);
+
+    await _tap(tester, find.text('Relative'));
+    expect(_dialog, findsOneWidget);
+    expect(find.text('patient-route'), findsNothing);
+    await _tap(tester, _like);
+
+    expect(find.text('patient-route'), findsOneWidget);
+  });
+
+  testWidgets('closing the dialog from the patient name stays', (tester) async {
+    await _pumpDue(tester);
+    await _tap(tester, find.text('Test Patient'));
+
+    await tester.tapAt(const Offset(5, 5));
+    await settleStep3(tester);
+
+    expect(_dialog, findsNothing);
+    expect(find.text('patient-route'), findsNothing);
+    expect(_save, findsOneWidget);
+  });
+
+  testWidgets('double taps open one dialog and save once', (tester) async {
+    final votes = _Votes();
+    final assessments = await _pumpDue(tester, votes: votes);
+    await tester.ensureVisible(_save);
     await tester.pump();
-    expect(_thumbUp.hitTestable(), findsNothing);
 
-    await tester.tap(find.text('Relative'));
+    await tester.tap(_save);
+    await tester.tap(_save, warnIfMissed: false);
+    await settleStep3(tester);
+    expect(_dialog, findsOneWidget);
+
+    await tester.tap(_like);
+    await tester.tap(_like, warnIfMissed: false);
     await settleStep3(tester);
 
-    expect(find.text('patient-route'), findsNothing);
-    expect(_hint, findsNWidgets(2));
-    expect(_thumbUp.hitTestable(), findsOneWidget);
+    expect(votes.votes, hasLength(1));
+    expect(assessments.saves, 1);
+    expect(find.text('home-route'), findsOneWidget);
   });
 
-  testWidgets('message arriving while the leave dialog is open: stays', (
-    tester,
-  ) async {
+  testWidgets('rated on the inline thumbs: Save asks nothing', (tester) async {
+    final assessments = await _pumpDue(tester);
+    await _tap(tester, _thumbUp);
+
+    await _tap(tester, _save);
+
+    expect(_dialog, findsNothing);
+    expect(assessments.saves, 1);
+    expect(find.text('home-route'), findsOneWidget);
+  });
+
+  testWidgets('message arriving while the leave dialog is open: asks, then '
+      'leaves', (tester) async {
     final response = Completer<NabaResponse>();
     await pumpVisitFlowAtStep3(
       tester,
@@ -268,16 +436,31 @@ void main() {
     await tester.tap(find.text(VisitFlowStrings.discardConfirmCta));
     await settleStep3(tester);
 
+    expect(_dialog, findsOneWidget);
     expect(find.text('home-route'), findsNothing);
-    expect(_hint, findsNWidgets(2));
+    await _tap(tester, _like);
+    expect(find.text('home-route'), findsOneWidget);
   });
 
   testWidgets('not due: Save and the other exits work', (tester) async {
     await pumpVisitFlowAtStep3(tester, planSource: _source());
 
-    expect(_saveEnabled(tester), isTrue);
-    expect(_hint, findsNothing);
     await _expectBackLeaves(tester);
+  });
+
+  testWidgets('not due: Save asks nothing', (tester) async {
+    final assessments = FakeAssessmentRepository();
+    await pumpVisitFlowAtStep3(
+      tester,
+      planSource: _source(),
+      assessments: assessments,
+    );
+
+    await _tap(tester, _save);
+
+    expect(_dialog, findsNothing);
+    expect(assessments.saves, 1);
+    expect(find.text('home-route'), findsOneWidget);
   });
 
   testWidgets('not due: the patient name opens the patient', (tester) async {
@@ -289,7 +472,7 @@ void main() {
     expect(find.text('patient-route'), findsOneWidget);
   });
 
-  testWidgets('blank message: no card, Save enabled', (tester) async {
+  testWidgets('blank message: no card, nothing asked', (tester) async {
     await pumpVisitFlowAtStep3(
       tester,
       planSource: _source(Future.value(_online('  '))),
@@ -297,11 +480,10 @@ void main() {
     );
 
     expect(_thumbUp, findsNothing);
-    expect(_saveEnabled(tester), isTrue);
-    expect(_hint, findsNothing);
+    await _expectBackLeaves(tester);
   });
 
-  testWidgets('stored vote: Save enabled', (tester) async {
+  testWidgets('stored vote: nothing asked', (tester) async {
     await pumpVisitFlowAtStep3(
       tester,
       planSource: _source(),
@@ -309,11 +491,10 @@ void main() {
       visitContentDao: _StoredVote(),
     );
 
-    expect(_saveEnabled(tester), isTrue);
-    expect(_hint, findsNothing);
+    await _expectBackLeaves(tester);
   });
 
-  testWidgets('gate never completes: Save and exits work', (tester) async {
+  testWidgets('gate never completes: nothing asked', (tester) async {
     await pumpVisitFlowAtStep3(
       tester,
       planSource: _source(),
@@ -321,11 +502,10 @@ void main() {
     );
 
     expect(_thumbUp, findsOneWidget);
-    expect(_saveEnabled(tester), isTrue);
     await _expectBackLeaves(tester);
   });
 
-  testWidgets('visit-today read never completes: plan, Save and exits work', (
+  testWidgets('visit-today read never completes: plan shown, nothing asked', (
     tester,
   ) async {
     final gate = FakeRatingGate(
@@ -336,13 +516,10 @@ void main() {
 
     expect(_thumbUp, findsOneWidget);
     expect(gate.isDueCalls, 0);
-    expect(_saveEnabled(tester), isTrue);
     await _expectBackLeaves(tester);
   });
 
-  testWidgets('the rating history is closed: Save and exits work', (
-    tester,
-  ) async {
+  testWidgets('the rating history is closed: nothing asked', (tester) async {
     await pumpVisitFlowAtStep3(
       tester,
       planSource: _source(),
@@ -356,8 +533,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(_thumbUp, findsOneWidget);
-    expect(_saveEnabled(tester), isTrue);
-    expect(_hint, findsNothing);
     await _expectBackLeaves(tester);
   });
 
@@ -390,7 +565,7 @@ void main() {
     expect(_required(sink), ['true', 'false']);
   });
 
-  testWidgets('a vote before the decision is voluntary and Save stays on', (
+  testWidgets('a vote before the decision is voluntary and nothing is asked', (
     tester,
   ) async {
     final sink = _capture();
@@ -406,27 +581,6 @@ void main() {
     await settleStep3(tester);
 
     expect(_required(sink), ['false']);
-    expect(_saveEnabled(tester), isTrue);
-    expect(_hint, findsNothing);
-  });
-
-  testWidgets('a vote clears the hint and shows its own feedback', (
-    tester,
-  ) async {
-    await pumpVisitFlowAtStep3(
-      tester,
-      planSource: _source(),
-      ratingGate: _due(),
-    );
-    // Short pumps: the vote lands while the hint snackbar is still up.
-    await tester.binding.handlePopRoute();
-    await settleStep3(tester, frames: 5);
-    expect(_hint, findsNWidgets(2));
-
-    await tester.tap(_thumbUp);
-    await settleStep3(tester, frames: 10);
-
-    expect(_hint, findsNothing);
-    expect(find.text(NabaStrings.feedbackSaveFailed), findsOneWidget);
+    await _expectBackLeaves(tester);
   });
 }

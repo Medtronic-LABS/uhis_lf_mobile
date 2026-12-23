@@ -1,26 +1,61 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
-/// Whether this visit's ways out are held until the SK rates the counselling
-/// message. Everything starts false, so nothing is held until all is known.
+/// The counselling message on screen, with what a vote on it is stored under.
+typedef CounsellingRatingTarget = ({
+  String message,
+  String visitUuid,
+  String patientId,
+});
+
+/// The rating of this visit's counselling message: whether a way out must ask
+/// for it, and the vote the thumbs show. Everything starts empty, so nothing
+/// is asked until all is known.
 class CounsellingRatingBlock extends ChangeNotifier {
   bool _due = false;
-  bool _shown = false;
+  CounsellingRatingTarget? _target;
   bool _rated = false;
+  String? _vote;
+  bool _savingVote = false;
   bool _disposed = false;
 
   /// Whether this visit requires a rating.
   bool get due => _due;
 
+  /// The message whose thumbs can be tapped, or null when there is none.
+  CounsellingRatingTarget? get target => _target;
+
   /// Due, the thumbs can be tapped, and neither has been yet.
-  bool get blocked => _due && _shown && !_rated;
+  bool get blocked => _due && _target != null && !_rated;
+
+  /// The `VisitContentHelpfulnessVote` to show as selected.
+  String? get vote => _vote;
+
+  bool get savingVote => _savingVote;
 
   void setDue(bool value) => _set(() => _due = value);
 
-  /// Whether the thumbs are on screen and can be tapped.
-  void setShown(bool value) => _set(() => _shown = value);
+  /// The message whose thumbs are on screen, or null once they are gone.
+  void setShown(CounsellingRatingTarget? target) =>
+      _set(() => _target = target);
 
-  void markRated() => _set(() => _rated = true);
+  /// A vote stored earlier; one tapped on this screen is newer and stays.
+  void restoreVote(String vote) => _set(() {
+    _vote ??= vote;
+    _rated = true;
+  });
+
+  /// Releases the block at once: storing the vote must not trap the SK.
+  void startVote(String vote) => _set(() {
+    _vote = vote;
+    _savingVote = true;
+    _rated = true;
+  });
+
+  void endVote({required bool saved}) => _set(() {
+    _savingVote = false;
+    if (!saved) _vote = null;
+  });
 
   /// The value changes at once. Listeners are told after the frame when it
   /// changes while the tree is being built or torn down (the thumbs leaving).
