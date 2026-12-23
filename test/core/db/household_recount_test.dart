@@ -327,7 +327,7 @@ void main() {
         '(id INTEGER PRIMARY KEY, fhir_id TEXT)',
       );
       await db.insert(AppDatabase.tableHouseholds, {'id': 1, 'fhir_id': 'f'});
-      // Every database this old has it, and v66 alters it.
+      // Every database this old has it, and v67 alters it.
       await db.execute(
         'CREATE TABLE ${AppDatabase.tableVisitContentTelemetry} '
         '(id TEXT PRIMARY KEY)',

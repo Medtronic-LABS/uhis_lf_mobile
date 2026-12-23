@@ -52,33 +52,45 @@ void main() {
     await db.close();
   });
 
-  test('onUpgrade from v65 adds the thumbs-down reason column', () async {
+  Future<Database> visitContentDb(String columns) async {
     final db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(singleInstance: false),
     );
+    addTearDown(db.close);
     await db.execute(
-      'CREATE TABLE ${AppDatabase.tableVisitContentTelemetry} '
-      '(id TEXT PRIMARY KEY, helpfulness_vote TEXT)',
+      'CREATE TABLE ${AppDatabase.tableVisitContentTelemetry} ($columns)',
     );
     await db.insert(AppDatabase.tableVisitContentTelemetry, {
       'id': 'vc1',
       'helpfulness_vote': 'down',
     });
+    return db;
+  }
 
-    await AppDatabase.onUpgrade(db, 65, AppDatabase.schemaVersion);
-    // A second run (column already there) is harmless.
-    await AppDatabase.onUpgrade(db, 65, AppDatabase.schemaVersion);
+  for (final (from, columns) in [
+    (65, 'id TEXT PRIMARY KEY, helpfulness_vote TEXT'),
+    // A developer build of v66 had a single-reason column.
+    (
+      66,
+      'id TEXT PRIMARY KEY, helpfulness_vote TEXT, helpfulness_reason TEXT',
+    ),
+  ]) {
+    test('onUpgrade from v$from adds the thumbs-down reasons column', () async {
+      final db = await visitContentDb(columns);
 
-    final row =
-        (await db.query(AppDatabase.tableVisitContentTelemetry)).single;
-    expect(row, containsPair('helpfulness_vote', 'down'));
-    expect(row, containsPair('helpfulness_reason', null));
+      await AppDatabase.onUpgrade(db, from, AppDatabase.schemaVersion);
+      // A second run (column already there) is harmless.
+      await AppDatabase.onUpgrade(db, from, AppDatabase.schemaVersion);
 
-    await db.close();
-  });
+      final row =
+          (await db.query(AppDatabase.tableVisitContentTelemetry)).single;
+      expect(row, containsPair('helpfulness_vote', 'down'));
+      expect(row, containsPair('helpfulness_reasons', null));
+    });
+  }
 
-  test('onUpgrade to v66 does not swallow a failed ALTER TABLE', () async {
+  test('onUpgrade to v67 does not swallow a failed ALTER TABLE', () async {
     // No visit_content_telemetry table, so the column cannot be added.
     final db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
@@ -87,7 +99,7 @@ void main() {
     addTearDown(db.close);
 
     await expectLater(
-      AppDatabase.onUpgrade(db, 65, AppDatabase.schemaVersion),
+      AppDatabase.onUpgrade(db, 66, AppDatabase.schemaVersion),
       throwsA(isA<DatabaseException>()),
     );
   });

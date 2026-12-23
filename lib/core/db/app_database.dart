@@ -24,7 +24,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 66;
+  static const int schemaVersion = 67;
   static const String _fileName = 'uhis_offline.db';
 
   static const String tableHouseholds = 'households';
@@ -936,7 +936,7 @@ class AppDatabase {
         summary_started_at INTEGER,
         summary_end_at INTEGER,
         helpfulness_vote TEXT,
-        helpfulness_reason TEXT,
+        helpfulness_reasons TEXT,
         sk_user_id TEXT,
         captured_tenant_id INTEGER,
         occurred_at INTEGER NOT NULL,
@@ -2630,15 +2630,16 @@ class AppDatabase {
         /* column already present */
       }
     }
-    if (from < 66) {
-      // v66 — why the SK gave a thumbs-down on the counselling message.
+    if (from < 67) {
+      // v67 — why the SK gave a thumbs-down on the counselling message, as a
+      // JSON array of codes.
       final cols = await db.rawQuery(
         'PRAGMA table_info($tableVisitContentTelemetry)',
       );
-      if (!cols.any((c) => c['name'] == 'helpfulness_reason')) {
+      if (!cols.any((c) => c['name'] == 'helpfulness_reasons')) {
         await db.execute(
           'ALTER TABLE $tableVisitContentTelemetry '
-          'ADD COLUMN helpfulness_reason TEXT',
+          'ADD COLUMN helpfulness_reasons TEXT',
         );
       }
     }

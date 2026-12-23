@@ -24,7 +24,7 @@ VisitContentEntry _entry({
   String? transcript = 'hello world',
   int occurredAt = 1788940800000,
   String? helpfulnessVote,
-  String? helpfulnessReason,
+  List<String>? helpfulnessReasons,
   int? summaryStartedAt,
   int? summaryEndAt,
 }) =>
@@ -36,7 +36,7 @@ VisitContentEntry _entry({
       transcriptCapturedAt: transcript == null ? null : occurredAt,
       occurredAt: occurredAt,
       helpfulnessVote: helpfulnessVote,
-      helpfulnessReason: helpfulnessReason,
+      helpfulnessReasons: helpfulnessReasons,
       summaryStartedAt: summaryStartedAt,
       summaryEndAt: summaryEndAt,
     );
@@ -96,13 +96,13 @@ void main() {
     expect((await dao.counts()).pending, 1);
   });
 
-  test('reason added during upload stays pending', () async {
+  test('reasons changed during upload stay pending', () async {
     await dao.upsert(_entry(helpfulnessVote: VisitContentHelpfulnessVote.down));
     final sent = await dao.pending();
     await dao.upsert(
       _entry(
         helpfulnessVote: VisitContentHelpfulnessVote.down,
-        helpfulnessReason: VisitContentHelpfulnessReason.tooLong,
+        helpfulnessReasons: [VisitContentHelpfulnessReason.tooLong],
       ),
     );
 
@@ -110,20 +110,85 @@ void main() {
     expect((await dao.counts()).pending, 1);
   });
 
-  test('api payload carries the reason of a down vote only', () {
-    Map<String, dynamic> json(String vote) => _entry(
-      helpfulnessVote: vote,
-      helpfulnessReason: VisitContentHelpfulnessReason.incorrect,
-    ).toApiJson();
+  test('unchanged row with reasons is marked', () async {
+    await dao.upsert(
+      _entry(
+        helpfulnessVote: VisitContentHelpfulnessVote.down,
+        helpfulnessReasons: [
+          VisitContentHelpfulnessReason.tooLong,
+          VisitContentHelpfulnessReason.other,
+        ],
+      ),
+    );
+
+    expect(await dao.markUploaded(await dao.pending()), 1);
+  });
+
+  test('reasons are read back as stored, in the canonical order', () async {
+    await dao.upsert(
+      _entry(
+        helpfulnessReasons: [
+          VisitContentHelpfulnessReason.other,
+          VisitContentHelpfulnessReason.tooLong,
+          VisitContentHelpfulnessReason.other,
+          'free text',
+        ],
+      ),
+    );
+
+    expect((await dao.byVisitUuid('visit-1'))?.helpfulnessReasons, [
+      VisitContentHelpfulnessReason.tooLong,
+      VisitContentHelpfulnessReason.other,
+    ]);
+  });
+
+  test('the codes and their order', () {
+    expect(VisitContentHelpfulnessReason.all, [
+      'too_long',
+      'language_issue',
+      'hard_to_understand',
+      'not_relevant',
+      'more_details_needed',
+      'incorrect',
+      'other',
+    ]);
+  });
+
+  test('decoding unreadable stored reasons gives none', () {
+    for (final stored in <Object?>[
+      null,
+      '',
+      'not json',
+      '{"a":1}',
+      '"too_long"',
+      '[]',
+      '[1,null]',
+      7,
+    ]) {
+      expect(
+        VisitContentHelpfulnessReason.decode(stored),
+        isNull,
+        reason: '$stored',
+      );
+    }
+  });
+
+  test('api payload carries the reasons of a down vote only', () {
+    Map<String, dynamic> json(String vote, List<String>? reasons) =>
+        _entry(helpfulnessVote: vote, helpfulnessReasons: reasons).toApiJson();
+    const reasons = [VisitContentHelpfulnessReason.incorrect];
 
     expect(
-      json(VisitContentHelpfulnessVote.down)['helpfulnessReason'],
-      'incorrect',
+      json(VisitContentHelpfulnessVote.down, reasons)['helpfulnessReasons'],
+      ['incorrect'],
     );
-    expect(
-      json(VisitContentHelpfulnessVote.up).containsKey('helpfulnessReason'),
-      isFalse,
-    );
+    for (final payload in [
+      json(VisitContentHelpfulnessVote.up, reasons),
+      json(VisitContentHelpfulnessVote.down, null),
+      json(VisitContentHelpfulnessVote.down, const []),
+    ]) {
+      expect(payload.containsKey('helpfulnessReasons'), isFalse);
+    }
   });
 
   test('summary written during upload stays pending', () async {

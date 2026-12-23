@@ -12,53 +12,67 @@ import '../../../core/telemetry/visit_content_entry.dart';
 import '../../../core/telemetry/visit_content_service.dart';
 import '../../../core/telemetry/visit_content_uploader.dart';
 import 'counselling_rating_block.dart';
-import 'counselling_reason_dialog.dart';
+import 'counselling_rating_sheet.dart';
 
-/// Casts one vote on [target], from the inline thumbs or the rating dialog, and
-/// asks why on a thumbs-down.
+/// Casts one rating of [target], from the inline thumbs ([vote]) or from a way
+/// out that was held (no [vote]). The one path for both.
 ///
-/// No reason is asked when content capture is off, as it would be discarded.
-/// When the rating is [required], a down vote counts only once a reason is
-/// submitted; otherwise it is recorded first and the reason is optional.
-/// Returns false when nothing was recorded. Storing is never awaited: it still
-/// finishes when the screen is left meanwhile.
+/// A thumbs-up is recorded at once. A thumbs-down opens the rating sheet: when
+/// the rating is [required] it counts only once submitted; otherwise it is
+/// recorded first and closing the sheet keeps it. No sheet opens when content
+/// capture is off, as its reasons would be discarded. Returns false when
+/// nothing was recorded. Storing is never awaited: it still finishes when the
+/// screen is left meanwhile.
 Future<bool> castCounsellingVote(
   BuildContext context, {
   required CounsellingRatingBlock block,
   required CounsellingRatingTarget target,
-  required String vote,
   required bool required,
+  String? vote,
   bool? captureEnabled,
 }) async {
   if (block.savingVote || block.asking) return false;
   final recorder = _VoteRecorder.of(context, block: block, target: target);
-  void logVote() => Analytics.event(AnalyticsEvent.helpfulVote, {
+  void logVote(String cast) => Analytics.event(AnalyticsEvent.helpfulVote, {
     AnalyticsParam.visitId: GaVisit.currentId,
-    AnalyticsParam.vote: vote,
+    AnalyticsParam.vote: cast,
     AnalyticsParam.ratingRequired: required,
   });
-  Future<String?> askReason() =>
-      block.ask(() => showCounsellingReasonDialog(context));
+  Future<CounsellingRating?> askRating() => block.ask(
+    () => showCounsellingRatingSheet(
+      context,
+      required: required,
+      initialVote: vote,
+      initialReasons: block.reasons,
+      onBackToMessage: block.showMessage,
+    ),
+  );
 
-  if (vote != VisitContentHelpfulnessVote.down ||
-      !(captureEnabled ?? AppConfig.visitContentTelemetryEnabled)) {
-    logVote();
+  final opensSheet =
+      vote != VisitContentHelpfulnessVote.up &&
+      (captureEnabled ?? AppConfig.visitContentTelemetryEnabled);
+  if (vote != null && !opensSheet) {
+    logVote(vote);
     unawaited(recorder.record(vote));
     return true;
   }
   if (required) {
-    final reason = await askReason();
-    if (reason == null) return false;
-    logVote();
-    unawaited(recorder.record(vote, reason: reason));
+    final rating = await askRating();
+    if (rating == null) return false;
+    logVote(rating.vote);
+    unawaited(recorder.record(rating.vote, reasons: rating.reasons));
     return true;
   }
-  logVote();
-  unawaited(recorder.record(vote));
-  final reason = await askReason();
-  if (reason != null) {
-    unawaited(recorder.record(vote, reason: reason, thank: false));
+  const down = VisitContentHelpfulnessVote.down;
+  logVote(down);
+  final stored = recorder.store(down);
+  final rating = await askRating();
+  if (rating == null) {
+    unawaited(stored.then((saved) => recorder.tell(down, saved: saved)));
+    return true;
   }
+  if (rating.vote != down) logVote(rating.vote);
+  unawaited(recorder.record(rating.vote, reasons: rating.reasons));
   return true;
 }
 
@@ -88,10 +102,12 @@ class _VoteRecorder {
     }
   }
 
-  /// Releases the block before the first await. A failure is always shown; a
-  /// success only when [thank] is set.
-  Future<void> record(String vote, {String? reason, bool thank = true}) async {
-    block.startVote(vote);
+  Future<void> record(String vote, {List<String>? reasons}) async =>
+      tell(vote, saved: await store(vote, reasons: reasons));
+
+  /// Releases the block before the first await. Returns whether it was saved.
+  Future<bool> store(String vote, {List<String>? reasons}) async {
+    block.startVote(vote, reasons: reasons);
     var saved = false;
     try {
       saved =
@@ -99,7 +115,7 @@ class _VoteRecorder {
             visitUuid: target.visitUuid,
             patientId: target.patientId,
             vote: vote,
-            reason: reason,
+            reasons: reasons,
           ) ??
           false;
     } on Object catch (e) {
@@ -107,7 +123,11 @@ class _VoteRecorder {
     }
     if (saved) unawaited(_uploader?.uploadPending());
     block.endVote(saved: saved);
-    if (!_messenger.mounted || (saved && !thank)) return;
+    return saved;
+  }
+
+  void tell(String vote, {required bool saved}) {
+    if (!_messenger.mounted) return;
     _messenger.showSnackBar(
       SnackBar(
         content: Text(

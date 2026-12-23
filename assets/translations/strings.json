@@ -2199,10 +2199,6 @@
     "bn": "গতকাল",
     "en": "Yesterday"
   },
-  "Naba.dislikeButton": {
-    "bn": "অপছন্দ",
-    "en": "Dislike"
-  },
   "Naba.feedbackAcknowledged": {
     "bn": "মতামত রেকর্ড করা হয়েছে — ধন্যবাদ",
     "en": "Feedback recorded — thank you"
@@ -2215,10 +2211,6 @@
     "bn": "মতামতের জন্য ধন্যবাদ",
     "en": "Thanks for the feedback"
   },
-  "Naba.likeButton": {
-    "bn": "পছন্দ",
-    "en": "Like"
-  },
   "Naba.loadingSubtitle": {
     "bn": "এআই মূল্যায়ন পর্যালোচনা করছে। এটি কয়েক সেকেন্ড সময় নেয়।",
     "en": "AI is reviewing the assessment. This takes a few seconds."
@@ -2230,14 +2222,6 @@
   "Naba.messageHelpfulPrompt": {
     "bn": "বার্তাটি কি সহায়ক ছিল?",
     "en": "Was this message helpful?"
-  },
-  "Naba.ratingDialogTitle": {
-    "bn": "এই কাউন্সেলিং বার্তাটির মূল্যায়ন করুন",
-    "en": "Rate this counselling message"
-  },
-  "Naba.reasonDialogTitle": {
-    "bn": "কী আরও ভালো হওয়া দরকার?",
-    "en": "What should be better?"
   },
   "Naba.reasonHardToUnderstand": {
     "bn": "বোঝা কঠিন",
@@ -2258,6 +2242,54 @@
   "Naba.reasonTooLong": {
     "bn": "খুব দীর্ঘ",
     "en": "Too long"
+  },
+  "Naba.ratingQuestion": {
+    "bn": "এই পরামর্শ বার্তাটি কি সহায়ক ছিল?",
+    "en": "Was this counselling message helpful?"
+  },
+  "Naba.helpfulOption": {
+    "bn": "সহায়ক",
+    "en": "Helpful"
+  },
+  "Naba.notHelpfulOption": {
+    "bn": "সহায়ক নয়",
+    "en": "Not helpful"
+  },
+  "Naba.ratingRequiredTag": {
+    "bn": "মূল্যায়ন আবশ্যক",
+    "en": "Rating required"
+  },
+  "Naba.ratingWhatWasWrong": {
+    "bn": "কী সমস্যা ছিল?",
+    "en": "What was wrong?"
+  },
+  "Naba.ratingChooseAtLeastOne": {
+    "bn": "(অন্তত একটি বেছে নিন)",
+    "en": "(choose at least one)"
+  },
+  "Naba.reasonLanguageIssue": {
+    "bn": "ভাষার সমস্যা",
+    "en": "Language issue"
+  },
+  "Naba.reasonMoreDetails": {
+    "bn": "আরও বিস্তারিত প্রয়োজন",
+    "en": "More details needed"
+  },
+  "Naba.ratingChooseVote": {
+    "bn": "👍 বা 👎 বেছে নিন",
+    "en": "Choose 👍 or 👎"
+  },
+  "Naba.ratingChooseReason": {
+    "bn": "কী সমস্যা ছিল তা বেছে নিন",
+    "en": "Choose what was wrong"
+  },
+  "Naba.ratingFootnote": {
+    "bn": "আপনার মূল্যায়ন এআই পরামর্শ বার্তা উন্নত করতে সাহায্য করে",
+    "en": "Your rating helps us improve AI counselling messages"
+  },
+  "Naba.ratingBackToMessage": {
+    "bn": "বার্তায় ফিরে যান",
+    "en": "Back to message"
   },
   "Naba.retryButton": {
     "bn": "পুনরায় চেষ্টা করুন",

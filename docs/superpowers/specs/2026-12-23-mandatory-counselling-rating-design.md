@@ -4,7 +4,9 @@ Jira LEAP-242. Parent Medtronic-LABS/leapwell#40, sub-issue #833. Size L. App, p
 Status: **approved 2026-12-23.** History check passed on dev.
 UX changed 2026-12-23 by the product owner: the disabled Save button, hint and scroll-to-thumbs are
 replaced by a rating dialog.
-Changed again 2026-12-23 (approved): a thumbs-down asks for a reason. See "Reason for a thumbs-down".
+Changed again 2026-12-23 (approved): a thumbs-down asks for a reason.
+Changed again 2026-12-23 (approved, from a mockup): the rating and reason dialogs are one bottom sheet,
+several reasons can be chosen, and the question is in English and Bangla. See "The rating sheet".
 
 ## Requirement
 SKs rarely rate the Step 3 counselling message, so its quality cannot be measured. On every Nth visit
@@ -12,7 +14,7 @@ SKs rarely rate the Step 3 counselling message, so its quality cannot be measure
 it must never trap the SK.
 
 ## Rule
-Save & Go Home is always enabled. When a rating is owed, a way out opens a dialog that asks for it.
+Save & Go Home is always enabled. When a rating is owed, a way out opens a sheet that asks for it.
 
 A rating is required when all of these are true:
 - rating capture is on (`AppConfig.visitContentTelemetryEnabled`) and N > 0;
@@ -66,22 +68,23 @@ WHERE member_key IS NOT NULL AND visit_day IS NOT NULL
 | `MemberAssessmentHistoryDao` | New `countOwnVisits({required String practitionerId})`, `hasOwnVisitToday(...)` (same filters and member key) and `isSavedOnDevice(String visitId)` (reuses `DeviceVisitIds`) |
 | `AppConfig` | New `counsellingRatingEveryNth` |
 | `lib/features/visit/rating/counselling_rating_gate.dart` | New. `hadVisitToday(patientId)`, called when the flow opens, and `isDue(visitId, patientId:, hadVisitToday:)`; holds the rule, no UI |
-| `lib/features/visit/rating/counselling_rating_block.dart` | New `ChangeNotifier`: `due`, `target` (the message on screen and what its vote is stored under), `vote`, `savingVote`; `blocked` = due and shown and not rated |
-| `lib/features/visit/rating/counselling_rating_dialog.dart` | New. Title, the message (scrolls when long), Dislike and Like with thumb icons; returns the vote or nothing |
-| `lib/features/visit/rating/counselling_vote.dart` | New. The one vote path for the inline thumbs and the dialog: analytics, release, store, upload, feedback |
+| `lib/features/visit/rating/counselling_rating_block.dart` | New `ChangeNotifier`: `due`, `target` (the message on screen and what its vote is stored under), `vote`, `reasons`, `savingVote`; `blocked` = due and shown and not rated; scrolls back to the message card |
+| `lib/features/visit/rating/counselling_rating_sheet.dart` | New. The rating sheet; returns the vote and reasons, or nothing. No storage or analytics |
+| `lib/features/visit/rating/counselling_vote.dart` | New. The one vote path for the inline thumbs and a held exit: sheet, analytics, release, store, upload, feedback |
 | `lib/main.dart` | Provide the gate |
 | `visit_flow_screen.dart`, `visit_flow_header.dart` | Read the block at each exit |
-| `app_strings.dart`, translations | Dialog title, Like and Dislike (`assets/translations/strings.json` and `scripts/manual_bangla.py`) |
+| `app_strings.dart`, translations | Sheet copy and `getBothLanguages` (`assets/translations/strings.json` and `scripts/manual_bangla.py`) |
+| `VisitContentUploader` | One flush at a time |
 
-Also changed for the reason: `VisitContentEntry`, the visit-content DAO and service, `app_database.dart`,
-and a new `counselling_reason_dialog.dart`.
+Also changed for the reasons: `VisitContentEntry`, the visit-content DAO and service, and
+`app_database.dart`.
 
 `_VisitFlowState` reads "had a visit today" when it opens, owns the block and passes it down. Exits read
-`blocked` when tapped and, if it is set, open the dialog. The counselling card reports "shown" after its
+`blocked` when tapped and, if it is set, open the sheet. The counselling card reports "shown" after its
 first frame, and "rated" on a thumb tap or when a stored vote is restored. A blank message renders no card.
 "Shown" is reported only once the thumbs are on screen and can be tapped. "Shown" is cleared when the
 thumbs are removed from the screen (card gone), not when they are merely scrolled out of view: scrolling
-must not release the block. The inline thumbs stay, and a vote made in the dialog shows on them.
+must not release the block. The inline thumbs stay, and a vote made in the sheet shows on them.
 
 The existing `helpfulVote` analytics event gets one parameter saying whether the rating was required,
 so forced and voluntary votes can be compared without a server change.
@@ -89,52 +92,71 @@ so forced and voluntary votes can be compared without a server change.
 One new analytics event records each gate decision: `due`, `not_due` or `failed`, with a reason code
 and no ids or totals.
 
-## Reason for a thumbs-down
-A thumbs-down asks "What should be better?". One choice from a fixed list, then Submit. There is no
-free text, which could carry patient data. The codes live beside `VisitContentHelpfulnessVote`.
+## The rating sheet
+One modal bottom sheet. The counselling message is not repeated inside it. From the top:
 
-| Code | Label |
+- "Rating required" tag, only when the rating is owed.
+- "Was this counselling message helpful?" with the Bangla below, **whatever the app language**.
+- Two cards, Helpful and Not helpful, each in both languages. The selected one has a coloured border and
+  fill, a check mark, and is announced as selected.
+- With Not helpful: "What was wrong?" (required, choose at least one) and multi-select chips, in the app
+  language. There is no free text, which could carry patient data.
+- One button: "Choose 👍 or 👎" (disabled), "Choose what was wrong" (disabled), then "Submit".
+- A footnote and "Back to message".
+
+The body scrolls and the button stays in view; with very large text the footnote and link scroll too.
+
+| Code (canonical order) | Label |
 |---|---|
-| `not_relevant` | Not relevant to this patient |
-| `incorrect` | Advice is wrong |
-| `hard_to_understand` | Hard to understand |
 | `too_long` | Too long |
+| `language_issue` | Language issue |
+| `hard_to_understand` | Hard to understand |
+| `not_relevant` | Not relevant to this patient |
+| `more_details_needed` | More details needed |
+| `incorrect` | Advice is wrong |
 | `other` | Other |
 
-- **Rating required** (blocked), from the dialog's Dislike or the inline thumbs-down: the vote is recorded
-  only when a reason is submitted. Closing the list records nothing and leaves the SK on the result
-  screen; a held exit does not continue. After Submit the block is released, vote and reason are recorded,
-  and the SK carries on as after a vote.
-- **Voluntary**: the inline thumbs-down records the down vote at once, then shows the list. It can be
-  closed without a choice. A submitted reason is then recorded.
-- Like clears the stored reason. The reason is stored and sent only with a down vote. A second thumbs-down
-  closed without a choice keeps the earlier reason.
-- Both lists are dismissible, only one rating dialog is open at a time, and one shared path casts the vote.
+- **Held exit** (Save, back, patient name, household chip): the sheet, tagged, nothing selected. Submit
+  records and carries on. Any close (back, outside tap, drag, link) records nothing and stays. "Back to
+  message" also scrolls the message card into view.
+- **Inline thumbs-down, rating owed**: the sheet, tagged, Not helpful preselected; recorded only on Submit.
+- **Inline thumbs-down, voluntary**: the down vote is recorded at once, then the sheet opens without the
+  tag. Closing keeps the vote. Switching to Helpful and submitting records up and clears the reasons. The
+  feedback message is shown after the sheet closes.
+- **Inline thumbs-up**: one tap. With content capture off, no sheet.
+- Reopening fills in the stored reasons. Switching to Helpful hides the chips but remembers them until
+  the sheet closes; reasons are never returned with up.
+- Only one sheet is open at a time, and one shared path casts the vote.
 
-**Storage and upload.** New `helpfulness_reason` column on the visit-content row (schema v66), sent as
-`helpfulnessReason` in the existing payload. A reason change re-queues an uploaded row, and a reason
-written during an upload keeps the row pending.
+**Storage and upload.** `helpfulness_reasons` column on the visit-content row (schema v67): a JSON array
+of codes, NULL when none. It is sent as `helpfulnessReasons`, only with a down vote and at least one code.
+A change of reasons re-queues an uploaded row, and one written during an upload keeps the row pending.
+(A developer build of v66 had a single `helpfulness_reason` column; it was never released and is left
+unused.)
 
-**Server (leapfrog-ai-service#130).** It must accept and store `helpfulnessReason`, and drop a stored
-reason when a later upload says `up` (the app omits the field then). It must be deployed before this app
-release, or the reason is silently lost.
+Only one upload runs at a time, with one more pass when asked during it, so an older vote cannot reach
+the server after a newer one.
 
-The reason is not put on the `helpful_vote` analytics event: a voluntary vote is logged before its reason
-is known.
+**Server (leapfrog-ai-service#130).** It must accept and store `helpfulnessReasons` (a list), and drop
+stored reasons when a later upload says `up` (the app omits the field then). It must be deployed before
+this app release, or the reasons are silently lost.
+
+The reasons are not put on the `helpful_vote` analytics event: a voluntary vote is logged before they are
+known. Changing a voluntary down to Helpful logs a second event.
 
 A vote the device could not store shows "Could not save feedback". The SK still carries on.
 
 ## Ways out of Step 3
-While blocked, each exit below that is held opens the dialog. After Like, or Dislike and a reason, the SK
-carries on to where they were going. Closing the dialog (tap outside or back) stays on the result screen with nothing
-saved, and the next try opens it again. A double tap opens one dialog and saves once.
+While blocked, each exit below that is held opens the sheet. After Submit, the SK carries on to where
+they were going. Closing the sheet stays on the result screen with nothing saved, and the next try opens
+it again. A double tap opens one sheet and saves once.
 
 | Exit | While blocked |
 |---|---|
-| Save & Go Home | Dialog; after the vote the save continues by itself |
-| System back | Dialog, then the usual leave confirmation; check again after that confirmation |
-| Patient name in the header | Dialog, then open the patient |
-| Household member chips | Dialog, then open the member |
+| Save & Go Home | Sheet; after the vote the save continues by itself |
+| System back | Sheet, then the usual leave confirmation; check again after that confirmation |
+| Patient name in the header | Sheet, then open the patient |
+| Household member chips | Sheet, then open the member |
 | Teleconsult, WhatsApp, SMS | Allowed; the SK returns to the same screen, still blocked |
 | Error screen "Skip" | Allowed; there is no message |
 | Bottom navigation, deep links | Not reachable from this screen |
@@ -144,19 +166,19 @@ saved, and the next try opens it again. A double tap opens one dialog and saves 
 ## Never trap the SK
 - A gate error, a missing SK id, or a count or "visit today" read still running or failed means not
   required.
-- Like, or a submitted reason, releases the block before the vote is saved, and no exit waits for it to be
+- A thumbs-up, or a submitted rating, releases the block before the vote is saved, and no exit waits for it to be
   stored.
 
 ## Keep the rating and its message together
 `VisitContentDao.markUploaded` marks by id only, so data written during an upload is marked as sent.
 A thumb tap starts an upload and Save then writes the message text, which is now the normal order.
-A row is marked sent only if the vote, reason, transcript time, summary start and summary end still match
+A row is marked sent only if the vote, reasons, transcript time, summary start and summary end still match
 what was sent.
 
 ## Offline, privacy and rollout
 - No network call is added. Votes use the existing visit-content queue.
-- The reason is a fixed code, not patient data. No free text is collected. Log the decision and its reason only, never totals or ids.
-- One additive column (schema v66). No new permission or endpoint.
+- The reasons are fixed codes, not patient data. No free text is collected. Log the decision and its reason only, never totals or ids.
+- One additive column (schema v67). No new permission or endpoint.
 - Turning it off needs a new build and release (`COUNSELLING_RATING_EVERY_NTH=0`); there is no remote
   switch. Roll out in stages.
 - `lw-security` reviews the upload change.
@@ -195,16 +217,19 @@ Free-text feedback, a server-set interval, holding back the saved visit, survivi
   day; this visit saved nothing that counts; this visit's rows replaced by server rows before Step 3
   (still due); first visit today had no message; count or "visit today" read throws an `Exception` or an
   `Error`; each decision emits its analytics event.
-- **Step 3 widgets:** each held exit opens the dialog and carries on after a vote; the save continues
-  after Like and after Dislike, also when storing fails or never finishes; closing the dialog keeps the
-  screen and it reopens; no dialog when rated (inline or stored) or not due; a double tap opens one
-  dialog and saves once; a dialog vote shows on the inline thumbs; a long message scrolls; a blank
-  message and a count that never completes ask nothing; message arriving while the leave dialog is open;
-  the analytics event says whether it was required.
-- **Reason:** required vote recorded only on Submit, from the dialog and inline; closing records nothing
-  and stays; voluntary down then list; Submit disabled until a choice; Like clears the reason; a dropped
-  write shows the save-failed message; vote then summary without awaiting keeps both; v66 upgrade.
-- **Upload:** a vote, reason or summary written during an upload stays pending.
+- **Step 3 widgets:** each held exit opens the sheet and carries on after Submit; the save continues
+  after up and after down, also when storing fails or never finishes; closing records nothing, keeps the
+  screen and it reopens; "Back to message" scrolls to the message; no sheet when rated (inline or stored)
+  or not due; a double tap opens one sheet and saves once; a sheet vote shows on the inline thumbs; a
+  blank message and a count that never completes ask nothing; message arriving while the leave dialog is
+  open; the analytics event says whether it was required; required inline down recorded only on Submit;
+  voluntary down recorded at once, kept on close, changeable to up; stored reasons filled in.
+- **Sheet:** button states; several reasons in canonical order; helpful returns none; both languages in
+  either app language; selected card announced; one drag handle; small screen with large Bangla text.
+- **Reasons storage:** canonical order; unreadable values decode to none; wire field only with down;
+  upgrades from v65 and from a v66 database; a failed upgrade is not swallowed.
+- **Upload:** a vote, reasons or summary written during an upload stays pending; a vote changed while
+  uploading is the last one the server stores.
 - **Verify:** `flutter test`, `flutter analyze`, `flutter build apk --debug`.
 - **Speed:** time the count once on a low-end phone with a large history.
 - **Manual, N=2:** online, airplane mode, reinstall then sync, teleconsult and back.
@@ -222,4 +247,4 @@ checked on training or production.
 | 3 | Second same-day visit on a multiple of N | **Decided:** does not ask again |
 | 4 | Include the upload fix in this change | Yes |
 | 5 | Mark mandatory ratings apart from voluntary ones | Analytics parameter only; raise with the product owner |
-| 6 | Bangla wording of the dialog | Draft now, translator sign-off before release |
+| 6 | Bangla wording of the sheet | Draft now, translator sign-off before release |

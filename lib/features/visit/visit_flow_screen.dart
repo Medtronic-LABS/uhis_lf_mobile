@@ -73,7 +73,6 @@ import 'naba/offline/offline_banner_suffix.dart';
 import 'naba/widgets/guideline_visual_strip.dart';
 import 'pathway/pathway_engine.dart';
 import 'rating/counselling_rating_block.dart';
-import 'rating/counselling_rating_dialog.dart';
 import 'rating/counselling_rating_gate.dart';
 import 'rating/counselling_vote.dart';
 import '../dashboard/mission_dashboard_repository.dart';
@@ -289,19 +288,14 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   late final Future<bool?> _hadVisitToday;
 
   /// Whether a way out may go on: no rating is owed, or the SK gave one in
-  /// the dialogs this opens.
+  /// the sheet this opens.
   Future<bool> _passRating() async {
     final target = _ratingBlock.target;
     if (!_ratingBlock.blocked || target == null) return true;
-    final vote = await _ratingBlock.ask(
-      () => showCounsellingRatingDialog(context, message: target.message),
-    );
-    if (vote == null || !mounted) return false;
     return castCounsellingVote(
       context,
       block: _ratingBlock,
       target: target,
-      vote: vote,
       required: true,
     );
   }
@@ -3068,6 +3062,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
           // ── 3. AI Counselling Guide (WhatsApp preview) ──────────────
           if (naba.whatsappSummary?.trim().isNotEmpty ?? false) ...[
             _AiCounsellingCard(
+              key: widget.ratingBlock.messageKey,
               ratingBlock: widget.ratingBlock,
               programme: widget.primaryProgramme,
               text: naba.whatsappSummary!,
@@ -3647,6 +3642,7 @@ String step3ReferralReasonLabel(String raw) =>
 
 class _AiCounsellingCard extends StatefulWidget {
   const _AiCounsellingCard({
+    super.key,
     required this.programme,
     required this.text,
     required this.patientId,
@@ -3678,23 +3674,29 @@ class _AiCounsellingCardState extends State<_AiCounsellingCard> {
 
   Future<void> _restoreVote() async {
     if (!AppConfig.visitContentTelemetryEnabled) {
-      _showThumbs(null);
+      _showThumbs();
       return;
     }
     try {
       final row =
           await context.read<VisitContentDao>().byVisitUuid(widget.visitUuid);
-      _showThumbs(row?.helpfulnessVote);
+      _showThumbs(row);
     } on Object {
-      _showThumbs(null);
+      _showThumbs();
     }
   }
 
   /// Draws the thumbs, then reports them once they can be tapped.
-  void _showThumbs(String? storedVote) {
+  void _showThumbs([VisitContentEntry? stored]) {
     if (!mounted) return;
     setState(() => _loadingVote = false);
-    if (storedVote != null) widget.ratingBlock.restoreVote(storedVote);
+    final vote = stored?.helpfulnessVote;
+    if (vote != null) {
+      widget.ratingBlock.restoreVote(
+        vote,
+        reasons: stored?.helpfulnessReasons,
+      );
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _reportShown();
     });

@@ -65,23 +65,23 @@ void main() {
     expect(row?.uploadStatus, VisitContentUploadStatus.pending);
   });
 
-  Future<bool> vote(String vote, {String? reason}) =>
+  Future<bool> vote(String vote, {List<String>? reasons}) =>
       service.recordHelpfulnessVote(
         visitUuid: 'visit-1',
         patientId: 'patient-1',
         vote: vote,
-        reason: reason,
+        reasons: reasons,
       );
 
-  Future<String?> storedReason() async =>
-      (await dao.byVisitUuid('visit-1'))?.helpfulnessReason;
+  Future<List<String>?> storedReasons() async =>
+      (await dao.byVisitUuid('visit-1'))?.helpfulnessReasons;
 
   test(
     'a reason is stored with a down vote and survives later writes',
     () async {
       await vote(
         VisitContentHelpfulnessVote.down,
-        reason: VisitContentHelpfulnessReason.tooLong,
+        reasons: [VisitContentHelpfulnessReason.tooLong],
       );
       await service.recordSummaryStarted(
         visitUuid: 'visit-1',
@@ -100,30 +100,53 @@ void main() {
       // Thumbs down again, list closed: the earlier reason stays.
       await vote(VisitContentHelpfulnessVote.down);
 
-      expect(await storedReason(), VisitContentHelpfulnessReason.tooLong);
+      expect(await storedReasons(), [VisitContentHelpfulnessReason.tooLong]);
     },
   );
 
   test('a like clears the reason', () async {
     await vote(
       VisitContentHelpfulnessVote.down,
-      reason: VisitContentHelpfulnessReason.other,
+      reasons: [VisitContentHelpfulnessReason.other],
     );
 
     await vote(VisitContentHelpfulnessVote.up);
 
-    expect(await storedReason(), isNull);
+    expect(await storedReasons(), isNull);
+  });
+
+  test('changed reasons after upload re-queue the row', () async {
+    await vote(
+      VisitContentHelpfulnessVote.down,
+      reasons: [VisitContentHelpfulnessReason.tooLong],
+    );
+    await dao.markUploaded(await dao.pending());
+
+    await vote(
+      VisitContentHelpfulnessVote.down,
+      reasons: [VisitContentHelpfulnessReason.tooLong],
+    );
+    expect(await dao.pending(), isEmpty);
+
+    await vote(
+      VisitContentHelpfulnessVote.down,
+      reasons: [
+        VisitContentHelpfulnessReason.tooLong,
+        VisitContentHelpfulnessReason.languageIssue,
+      ],
+    );
+    expect((await dao.pending()).length, 1);
   });
 
   test('an unknown code or a reason on a like is not stored', () async {
-    await vote(VisitContentHelpfulnessVote.down, reason: 'free text');
-    expect(await storedReason(), isNull);
+    await vote(VisitContentHelpfulnessVote.down, reasons: ['free text']);
+    expect(await storedReasons(), isNull);
 
     await vote(
       VisitContentHelpfulnessVote.up,
-      reason: VisitContentHelpfulnessReason.other,
+      reasons: [VisitContentHelpfulnessReason.other],
     );
-    expect(await storedReason(), isNull);
+    expect(await storedReasons(), isNull);
   });
 
   test('a reason added after upload re-queues the row', () async {
@@ -132,7 +155,7 @@ void main() {
 
     await vote(
       VisitContentHelpfulnessVote.down,
-      reason: VisitContentHelpfulnessReason.notRelevant,
+      reasons: [VisitContentHelpfulnessReason.notRelevant],
     );
 
     expect((await dao.pending()).length, 1);
@@ -149,7 +172,7 @@ void main() {
   test('a summary written right after a vote keeps both', () async {
     final voted = vote(
       VisitContentHelpfulnessVote.down,
-      reason: VisitContentHelpfulnessReason.hardToUnderstand,
+      reasons: [VisitContentHelpfulnessReason.hardToUnderstand],
     );
     final completed = service.recordSummaryCompleted(
       visitUuid: 'visit-1',
@@ -161,10 +184,9 @@ void main() {
     final row = await dao.byVisitUuid('visit-1');
     expect(row?.whatsappSummary, 'Reduce salt intake');
     expect(row?.helpfulnessVote, VisitContentHelpfulnessVote.down);
-    expect(
-      row?.helpfulnessReason,
+    expect(row?.helpfulnessReasons, [
       VisitContentHelpfulnessReason.hardToUnderstand,
-    );
+    ]);
   });
 
   test('transcript added after upload is re-queued as pending', () async {

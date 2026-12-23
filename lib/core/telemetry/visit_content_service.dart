@@ -58,7 +58,7 @@ class VisitContentService {
         summaryStartedAt: existing?.summaryStartedAt,
         summaryEndAt: existing?.summaryEndAt,
         helpfulnessVote: existing?.helpfulnessVote,
-        helpfulnessReason: existing?.helpfulnessReason,
+        helpfulnessReasons: existing?.helpfulnessReasons,
         uploadStatus: _uploadStatus(existing, existing?.uploadStatus),
         uploadedAt: existing?.uploadedAt,
       ),
@@ -91,7 +91,7 @@ class VisitContentService {
         referralRecommendation: existing?.referralRecommendation,
         summaryEndAt: existing?.summaryEndAt,
         helpfulnessVote: existing?.helpfulnessVote,
-        helpfulnessReason: existing?.helpfulnessReason,
+        helpfulnessReasons: existing?.helpfulnessReasons,
         uploadStatus: _uploadStatus(existing, existing?.uploadStatus),
         uploadedAt: existing?.uploadedAt,
       ),
@@ -131,7 +131,7 @@ class VisitContentService {
             referralRecommendation, existing?.referralRecommendation),
         summaryEndAt: at,
         helpfulnessVote: existing?.helpfulnessVote,
-        helpfulnessReason: existing?.helpfulnessReason,
+        helpfulnessReasons: existing?.helpfulnessReasons,
         uploadStatus: _uploadStatus(existing, existing?.uploadStatus),
         uploadedAt: existing?.uploadedAt,
       ),
@@ -140,22 +140,20 @@ class VisitContentService {
 
   /// Thumbs up/down on the Step 3 AI counselling message (LEAP-68).
   ///
-  /// [reason] is a [VisitContentHelpfulnessReason] code, kept only with a down
-  /// vote; a down vote without one keeps the reason already stored. Returns
+  /// [reasons] are [VisitContentHelpfulnessReason] codes, kept only with a
+  /// down vote; a down vote without any keeps those already stored. Returns
   /// false when the vote could not be written.
   Future<bool> recordHelpfulnessVote({
     required String visitUuid,
     required String patientId,
     required String vote,
-    String? reason,
+    List<String>? reasons,
   }) async {
     if (!AppConfig.visitContentTelemetryEnabled) return true;
     final normalized = vote == VisitContentHelpfulnessVote.down
         ? VisitContentHelpfulnessVote.down
         : VisitContentHelpfulnessVote.up;
-    final knownReason = VisitContentHelpfulnessReason.all.contains(reason)
-        ? reason
-        : null;
+    final known = VisitContentHelpfulnessReason.canonical(reasons);
     final at = DateTime.now().toUtc().millisecondsSinceEpoch;
     return _upsert(
       visitUuid: visitUuid,
@@ -175,8 +173,8 @@ class VisitContentService {
         summaryStartedAt: existing?.summaryStartedAt,
         summaryEndAt: existing?.summaryEndAt,
         helpfulnessVote: normalized,
-        helpfulnessReason: normalized == VisitContentHelpfulnessVote.down
-            ? knownReason ?? existing?.helpfulnessReason
+        helpfulnessReasons: normalized == VisitContentHelpfulnessVote.down
+            ? known ?? existing?.helpfulnessReasons
             : null,
         uploadStatus: _uploadStatus(existing, existing?.uploadStatus),
         uploadedAt: existing?.uploadedAt,
@@ -200,7 +198,8 @@ class VisitContentService {
         before.summaryStartedAt != after.summaryStartedAt ||
         before.summaryEndAt != after.summaryEndAt ||
         before.helpfulnessVote != after.helpfulnessVote ||
-        before.helpfulnessReason != after.helpfulnessReason;
+        VisitContentHelpfulnessReason.encode(before.helpfulnessReasons) !=
+            VisitContentHelpfulnessReason.encode(after.helpfulnessReasons);
   }
 
   /// Keeps pending rows pending; re-queues uploaded rows when payload grows.
@@ -278,7 +277,7 @@ class VisitContentService {
         summaryStartedAt: entry.summaryStartedAt,
         summaryEndAt: entry.summaryEndAt,
         helpfulnessVote: entry.helpfulnessVote,
-        helpfulnessReason: entry.helpfulnessReason,
+        helpfulnessReasons: entry.helpfulnessReasons,
         skUserId: userId,
         capturedTenantId: tenantId,
         uploadStatus: uploadStatus,

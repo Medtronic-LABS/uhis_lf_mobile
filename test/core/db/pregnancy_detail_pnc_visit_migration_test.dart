@@ -29,7 +29,7 @@ void main() {
         pregnancy_episode_id TEXT NOT NULL UNIQUE,
         anc_visit_no INTEGER
       )''');
-    // Every database this old has it, and v66 alters it.
+    // Every database this old has it, and v67 alters it.
     await db.execute(
       'CREATE TABLE ${AppDatabase.tableVisitContentTelemetry} '
       '(id TEXT PRIMARY KEY)',

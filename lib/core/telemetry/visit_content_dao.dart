@@ -44,7 +44,7 @@ class VisitContentDao {
     return rows.map(VisitContentEntry.fromDb).toList();
   }
 
-  /// Marks each of [sent] uploaded unless a rating, reason, transcript or summary was
+  /// Marks each of [sent] uploaded unless a rating, reasons, transcript or summary was
   /// written after it was read; such a row stays pending. Returns the number
   /// marked.
   Future<int> markUploaded(List<VisitContentEntry> sent, {DateTime? at}) async {
@@ -56,7 +56,7 @@ class VisitContentDao {
       batch.rawUpdate(
         'UPDATE $_table SET upload_status = ?, uploaded_at = ? '
         'WHERE id = ? AND helpfulness_vote IS ? '
-        'AND helpfulness_reason IS ? '
+        'AND helpfulness_reasons IS ? '
         'AND transcript_captured_at IS ? '
         'AND summary_started_at IS ? AND summary_end_at IS ?',
         [
@@ -64,7 +64,7 @@ class VisitContentDao {
           uploadedAt,
           entry.id,
           entry.helpfulnessVote,
-          entry.helpfulnessReason,
+          VisitContentHelpfulnessReason.encode(entry.helpfulnessReasons),
           entry.transcriptCapturedAt,
           entry.summaryStartedAt,
           entry.summaryEndAt,

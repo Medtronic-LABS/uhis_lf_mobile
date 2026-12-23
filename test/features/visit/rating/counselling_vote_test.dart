@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:uhis_next/core/constants/app_strings.dart';
 import 'package:uhis_next/core/telemetry/visit_content_entry.dart';
 import 'package:uhis_next/features/visit/rating/counselling_rating_block.dart';
-import 'package:uhis_next/features/visit/rating/counselling_reason_dialog.dart';
+import 'package:uhis_next/features/visit/rating/counselling_rating_sheet.dart';
 import 'package:uhis_next/features/visit/rating/counselling_vote.dart';
 
 const _target = (message: 'Message', visitUuid: 'v1', patientId: 'p1');
@@ -42,20 +42,22 @@ void main() {
   for (final required in [false, true]) {
     final kind = required ? 'a required' : 'an optional';
 
-    testWidgets('capture off: $kind thumbs-down asks no reason', (
+    testWidgets('capture off: $kind thumbs-down opens no sheet', (
       tester,
     ) async {
       await thumbsDown(tester, captureEnabled: false, required: required);
 
-      expect(find.byType(CounsellingReasonDialog), findsNothing);
+      expect(find.byType(CounsellingRatingSheet), findsNothing);
       // No service is provided here, so the vote reports as not saved.
       expect(find.text(NabaStrings.feedbackSaveFailed), findsOneWidget);
     });
 
-    testWidgets('capture on: $kind thumbs-down asks why', (tester) async {
+    testWidgets('capture on: $kind thumbs-down opens the sheet', (
+      tester,
+    ) async {
       await thumbsDown(tester, captureEnabled: true, required: required);
 
-      expect(find.byType(CounsellingReasonDialog), findsOneWidget);
+      expect(find.byType(CounsellingRatingSheet), findsOneWidget);
     });
   }
 }

@@ -1,5 +1,10 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
+
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../../core/telemetry/visit_content_entry.dart';
+import '../../../core/theme/app_theme.dart';
 
 /// The counselling message on screen, with what a vote on it is stored under.
 typedef CounsellingRatingTarget = ({
@@ -16,6 +21,7 @@ class CounsellingRatingBlock extends ChangeNotifier {
   CounsellingRatingTarget? _target;
   bool _rated = false;
   String? _vote;
+  List<String>? _reasons;
   bool _savingVote = false;
   bool _asking = false;
   bool _disposed = false;
@@ -32,17 +38,29 @@ class CounsellingRatingBlock extends ChangeNotifier {
   /// The `VisitContentHelpfulnessVote` to show as selected.
   String? get vote => _vote;
 
+  /// The `VisitContentHelpfulnessReason` codes of a down vote.
+  List<String>? get reasons => _reasons;
+
   bool get savingVote => _savingVote;
 
-  /// Whether a rating or reason dialog is open.
+  /// Whether the rating sheet is open.
   bool get asking => _asking;
 
-  /// Runs one dialog at a time: null when one is already open.
-  Future<String?> ask(Future<String?> Function() dialog) async {
+  /// Set on the card showing the message, so it can be scrolled back to.
+  final GlobalKey messageKey = GlobalKey();
+
+  void showMessage() {
+    final card = messageKey.currentContext;
+    if (card == null) return;
+    unawaited(Scrollable.ensureVisible(card, duration: AppAnimations.sheet));
+  }
+
+  /// Runs one rating sheet at a time: null when one is already open.
+  Future<T?> ask<T>(Future<T?> Function() sheet) async {
     if (_asking) return null;
     _asking = true;
     try {
-      return await dialog();
+      return await sheet();
     } finally {
       _asking = false;
     }
@@ -55,21 +73,31 @@ class CounsellingRatingBlock extends ChangeNotifier {
       _set(() => _target = target);
 
   /// A vote stored earlier; one tapped on this screen is newer and stays.
-  void restoreVote(String vote) => _set(() {
-    _vote ??= vote;
+  void restoreVote(String vote, {List<String>? reasons}) => _set(() {
+    if (_vote == null) {
+      _vote = vote;
+      _reasons = reasons;
+    }
     _rated = true;
   });
 
   /// Releases the block at once: storing the vote must not trap the SK.
-  void startVote(String vote) => _set(() {
+  /// A down vote without [reasons] keeps the earlier ones, as storage does.
+  void startVote(String vote, {List<String>? reasons}) => _set(() {
     _vote = vote;
+    _reasons = vote == VisitContentHelpfulnessVote.down
+        ? reasons ?? _reasons
+        : null;
     _savingVote = true;
     _rated = true;
   });
 
   void endVote({required bool saved}) => _set(() {
     _savingVote = false;
-    if (!saved) _vote = null;
+    if (!saved) {
+      _vote = null;
+      _reasons = null;
+    }
   });
 
   /// The value changes at once. Listeners are told after the frame when it
