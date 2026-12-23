@@ -2998,6 +2998,20 @@ abstract final class TriageStrings {
   static String ancRevisitMessageScheduledHighRisk({required String lastVisit, required String nextDue}) => getTranslatedString('Triage.ancRevisitMessageScheduledHighRisk', 'Last visit: {lastVisit} · next due {nextDue} (high-risk)', params: {'lastVisit': lastVisit, 'nextDue': nextDue});
   static String ancRevisitMessageNormalInterval({required String lastVisit, required int days}) => getTranslatedString('Triage.ancRevisitMessageNormalInterval', 'Last visit: {lastVisit} · revisit in {days} days', params: {'lastVisit': lastVisit, 'days': '$days'});
   static String ancRevisitMessageHighRisk({required String lastVisit}) => getTranslatedString('Triage.ancRevisitMessageHighRisk', 'Last visit: {lastVisit} (high-risk — revisit in 1 day)', params: {'lastVisit': lastVisit});
+  // LEAP-309 — NCD card lock (Spice 2-hour gap, 2 per day).
+  static String ncdGapLockMessage({
+    required String lastVisit,
+    required String availableAt,
+  }) =>
+      getTranslatedString(
+        'Triage.ncdGapLockMessage',
+        'NCD visit done at {lastVisit} · available again after {availableAt}',
+        params: {'lastVisit': lastVisit, 'availableAt': availableAt},
+      );
+  static String get ncdDailyLimitMessage => getTranslatedString(
+        'Triage.ncdDailyLimitMessage',
+        '2 NCD visits already recorded today',
+      );
 
   static String selectProgrammeA11y(String label) => getTranslatedString('selectProgrammeA11y', 'Select {label}', params: {'label': label});
   static String deselectProgrammeA11y(String label) => getTranslatedString('deselectProgrammeA11y', 'Deselect {label}', params: {'label': label});

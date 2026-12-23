@@ -3543,6 +3543,14 @@
     "bn": "বয়স ও লিঙ্গ ভিত্তিক",
     "en": "Age & gender based"
   },
+  "Triage.ncdDailyLimitMessage": {
+    "bn": "আজ ইতিমধ্যে ২টি NCD ভিজিট রেকর্ড করা হয়েছে",
+    "en": "2 NCD visits already recorded today"
+  },
+  "Triage.ncdGapLockMessage": {
+    "bn": "{lastVisit}-এ NCD ভিজিট সম্পন্ন হয়েছে · {availableAt}-এর পর আবার করা যাবে",
+    "en": "NCD visit done at {lastVisit} · available again after {availableAt}"
+  },
   "Triage.pwEpisodeSubtitle": {
     "bn": "শেষ মাসিক: {lmp} · সম্ভাব্য প্রসব: {edd}",
     "en": "LMP: {lmp} · EDD: {edd}"

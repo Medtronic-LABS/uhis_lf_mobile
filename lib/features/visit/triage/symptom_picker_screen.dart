@@ -44,6 +44,7 @@ import '../pathway/pathway_engine.dart';
 import 'patient_context_builder.dart';
 import 'ai_scribe_triage_vocab.dart';
 import 'anc_revisit_lock_message.dart';
+import 'ncd_service_gap.dart';
 import 'programme_grid_sync.dart';
 import 'service_selection_resolver.dart';
 import 'symptom_catalog.dart';
@@ -253,6 +254,10 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
   /// would actually do.
   _AncRevisitStatus _ancRevisitStatus = _AncRevisitStatus.unknown;
 
+  /// Spice's NCD gap (LEAP-309): locks the NCD card for 2 hours after an NCD
+  /// visit, and after 2 NCD visits in a day.
+  NcdServiceGap _ncdServiceGap = NcdServiceGap.open;
+
   /// Young-child only: vaccination is always included for a child visit —
   /// Step 2 of the visit flow shows the vaccination timeline regardless, so
   /// this was never really a user choice. Forced true whenever the card
@@ -392,6 +397,10 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
         fallbackTooSoon: ancToday,
         openEpisodeLastAncMs: openEpisode?.obstetric.lastAncVisitDateMs,
       );
+      final ncdServiceGap = await _computeNcdServiceGap(
+        patientId: ctx.patientId,
+        aliasIds: aliasIds,
+      );
       // Pregnancy Outcome is an explicit SK choice — never auto-on.
       // Postpartum mothers get PNC via [enrolledSeed], not this flag.
       final isMale = ctx.sex == Sex.male;
@@ -430,6 +439,8 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
           // _selectedProgrammes honest if enrolledSeed/pathways pre-ticked it.
           _selectedProgrammes.remove(Programme.anc);
         }
+        // An enrolled NCD patient is pre-selected; a locked card must not be.
+        if (ncdServiceGap.locked) _selectedProgrammes.remove(Programme.ncd);
         _pathwayActivatedProgrammes
           ..clear()
           ..addAll(gatedPathwaySet);
@@ -437,6 +448,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
         _isDelivery = false;
         _ancVisitedToday = ancToday;
         _ancRevisitStatus = ancRevisitStatus;
+        _ncdServiceGap = ncdServiceGap;
         // Spice `MetaRepository.setCustomStatus` — only RMNCH-relevant episodes
         // gate PW/ANC/PO/FP; stale open rows are ignored for Step 1.
         _openPregnancyEpisode = relevantEpisode;
@@ -618,6 +630,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
         _skDismissedProgrammes.remove(Programme.pw);
         for (final p in _pathwayActivatedProgrammes) {
           _skDismissedProgrammes.remove(p);
+          if (p == Programme.ncd && _ncdServiceGap.locked) continue;
           _selectedProgrammes.add(p);
         }
         // Re-enable PW gate when patient is still pregnant / ANC-enrolled.
@@ -659,8 +672,13 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
   /// for PNC, revisit/postpartum gates). Symptom sync only surfaces chips;
   /// prerequisite pairing happens here at Continue.
   Future<ServiceSelectionResult?> _finalizeStep1Selection(
-    Set<Programme> programmes,
+    Set<Programme> selected,
   ) async {
+    // The NCD card is locked; this keeps any other path from carrying NCD
+    // past Step 1 (LEAP-309).
+    final programmes = _ncdServiceGap.locked
+        ? (Set<Programme>.from(selected)..remove(Programme.ncd))
+        : selected;
     final needsPwCheck = programmes.contains(Programme.pw) ||
         programmes.contains(Programme.anc);
     final pwBlocked =
@@ -812,6 +830,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
         return false;
       }
       if (p == Programme.pw && _openPregnancyEpisode != null) return false;
+      if (p == Programme.ncd && _ncdServiceGap.locked) return false;
       // On a PO visit, PNC is manual-only — symptoms must not auto-add it.
       if (p == Programme.pnc && _isDelivery) return false;
       return true;
@@ -1114,6 +1133,35 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
       ))
           .tooSoon;
 
+  /// The NCD lock for this member, from every NCD visit saved on this device
+  /// or synced from the server. Open when the lookup fails: a missed lock
+  /// is the old behaviour, a wrong lock would stop a needed visit.
+  Future<NcdServiceGap> _computeNcdServiceGap({
+    required String patientId,
+    required List<String> aliasIds,
+  }) async {
+    try {
+      final visits = await context.read<AssessmentRepository>().ncdVisitTimes(
+            patientId,
+            alsoId: widget.memberId,
+            extraIds: aliasIds,
+          );
+      final gap = NcdServiceGap.evaluate(
+        deviceVisits: visits.device,
+        syncedVisits: visits.synced,
+      );
+      debugPrint(
+        '[NcdGap] patientId=$patientId device=${visits.device.length} '
+        'synced=${visits.synced.length} last=${gap.lastVisitAt} '
+        'locked=${gap.locked} daily=${gap.dailyLimitReached}',
+      );
+      return gap;
+    } catch (e) {
+      debugPrint('[SymptomPicker] NCD gap lookup failed: $e');
+      return NcdServiceGap.open;
+    }
+  }
+
   /// Shows the ANC-blocked dialog, relocated here from
   /// `_Step2ProgrammesThenFormState._showAncBlockedDialog` — Step 2 no
   /// longer re-derives or re-gates the selection, so this only ever fires
@@ -1365,6 +1413,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
                         isPW: _isPW,
                         isDelivery: _isDelivery,
                         ancRevisitStatus: _ancRevisitStatus,
+                        ncdServiceGap: _ncdServiceGap,
                         openPregnancyEpisode: _openPregnancyEpisode,
                         onProgrammeToggle: (programme, selected) {
                           setState(() {
@@ -2485,6 +2534,7 @@ class _InlineServiceSelector extends StatelessWidget {
     required this.isPW,
     required this.isDelivery,
     this.ancRevisitStatus = _AncRevisitStatus.unknown,
+    this.ncdServiceGap = NcdServiceGap.open,
     this.openPregnancyEpisode,
     required this.onProgrammeToggle,
     required this.onPWToggle,
@@ -2508,6 +2558,9 @@ class _InlineServiceSelector extends StatelessWidget {
   /// Whether ANC is currently within its risk-based revisit interval — locks
   /// the ANC card and shows the last-visit date/next-due date.
   final _AncRevisitStatus ancRevisitStatus;
+
+  /// Locks the NCD card inside Spice's 2-hour gap / 2-per-day cap.
+  final NcdServiceGap ncdServiceGap;
 
   /// RMNCH-relevant open episode (Spice `memberPregnancyDetail`) — stale /
   /// lapsed pregnancies are nulled so Step 1 matches Spice Assessment menus.
@@ -2587,6 +2640,7 @@ class _InlineServiceSelector extends StatelessWidget {
   bool _isLocked(_ServiceCardDef card) {
     if (card.isVaccination) return vaccinationLocked;
     if (card.programme == Programme.imci) return false;
+    if (card.programme == Programme.ncd) return ncdServiceGap.locked;
     final ctx = patientContext;
     // PW: Spice `isPWProfileMenuDisable` + delivery/postpartum visit guards.
     if (card.isPW) {
@@ -2656,6 +2710,10 @@ class _InlineServiceSelector extends StatelessWidget {
           !ancRevisitStatus.tooSoon &&
           !patientContext.isPostpartum;
     }
+    if (card.programme == Programme.ncd) {
+      return selectedProgrammes.contains(Programme.ncd) &&
+          !ncdServiceGap.locked;
+    }
     if (card.isDelivery) return isDelivery;
     if (card.isRMNCH) {
       final ctx = patientContext;
@@ -2701,6 +2759,9 @@ class _InlineServiceSelector extends StatelessWidget {
         return ancRevisitLockMessage(_ancRevisitLockInput(ancRevisitStatus));
       }
       return TriageStrings.pwHint; // locked because PW isn't selected yet
+    }
+    if (card.programme == Programme.ncd) {
+      return ncdServiceGapMessage(ncdServiceGap);
     }
     if (card.isDelivery) return TriageStrings.pregnancyOutcomeLockedHint;
     if (card.programme == Programme.pnc) return TriageStrings.pncPoHint;
