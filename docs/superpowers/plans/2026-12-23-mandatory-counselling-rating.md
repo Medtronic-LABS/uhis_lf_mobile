@@ -10,6 +10,9 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-mandatory-counselling-rating-design.md` (approved). Read it first.
 
+> **Superseded:** the UX below (disabled Save, the `setShown`/`markRated` names, `ratingRequiredHint`), and the
+> "no server changes, no schema change" constraint, are replaced by the spec.
+
 ## Global Constraints
 - No server changes, no schema change.
 - `COUNSELLING_RATING_EVERY_NTH` defaults to `5`; `0` or less turns the rule off.

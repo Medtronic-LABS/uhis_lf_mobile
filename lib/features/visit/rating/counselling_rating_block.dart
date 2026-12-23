@@ -17,6 +17,7 @@ class CounsellingRatingBlock extends ChangeNotifier {
   bool _rated = false;
   String? _vote;
   bool _savingVote = false;
+  bool _asking = false;
   bool _disposed = false;
 
   /// Whether this visit requires a rating.
@@ -32,6 +33,20 @@ class CounsellingRatingBlock extends ChangeNotifier {
   String? get vote => _vote;
 
   bool get savingVote => _savingVote;
+
+  /// Whether a rating or reason dialog is open.
+  bool get asking => _asking;
+
+  /// Runs one dialog at a time: null when one is already open.
+  Future<String?> ask(Future<String?> Function() dialog) async {
+    if (_asking) return null;
+    _asking = true;
+    try {
+      return await dialog();
+    } finally {
+      _asking = false;
+    }
+  }
 
   void setDue(bool value) => _set(() => _due = value);
 

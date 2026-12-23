@@ -1317,6 +1317,11 @@ MANUAL_BANGLA = {
     'Recent service date': 'সাম্প্রতিক সেবার তারিখ',
     'SS Name': 'SS নাম',
     'Rate this counselling message': 'এই কাউন্সেলিং বার্তাটির মূল্যায়ন করুন',
+    'What should be better?': 'কী আরও ভালো হওয়া দরকার?',
+    'Not relevant to this patient': 'এই রোগীর জন্য প্রাসঙ্গিক নয়',
+    'Advice is wrong': 'পরামর্শটি ভুল',
+    'Hard to understand': 'বোঝা কঠিন',
+    'Too long': 'খুব দীর্ঘ',
     'Like': 'পছন্দ',
     'Dislike': 'অপছন্দ',
 }

@@ -51,13 +51,14 @@ class VisitContentService {
         occurredAt: existing == null ? at : _maxInt(existing.occurredAt, at),
         skUserId: existing?.skUserId,
         capturedTenantId: existing?.capturedTenantId,
-        transcript: trimmed?.isEmpty == true ? null : trimmed,
-        transcriptCapturedAt: trimmed?.isEmpty == true ? null : at,
+        transcript: trimmed,
+        transcriptCapturedAt: at,
         whatsappSummary: existing?.whatsappSummary,
         referralRecommendation: existing?.referralRecommendation,
         summaryStartedAt: existing?.summaryStartedAt,
         summaryEndAt: existing?.summaryEndAt,
         helpfulnessVote: existing?.helpfulnessVote,
+        helpfulnessReason: existing?.helpfulnessReason,
         uploadStatus: _uploadStatus(existing, existing?.uploadStatus),
         uploadedAt: existing?.uploadedAt,
       ),
@@ -90,6 +91,7 @@ class VisitContentService {
         referralRecommendation: existing?.referralRecommendation,
         summaryEndAt: existing?.summaryEndAt,
         helpfulnessVote: existing?.helpfulnessVote,
+        helpfulnessReason: existing?.helpfulnessReason,
         uploadStatus: _uploadStatus(existing, existing?.uploadStatus),
         uploadedAt: existing?.uploadedAt,
       ),
@@ -129,6 +131,7 @@ class VisitContentService {
             referralRecommendation, existing?.referralRecommendation),
         summaryEndAt: at,
         helpfulnessVote: existing?.helpfulnessVote,
+        helpfulnessReason: existing?.helpfulnessReason,
         uploadStatus: _uploadStatus(existing, existing?.uploadStatus),
         uploadedAt: existing?.uploadedAt,
       ),
@@ -136,17 +139,25 @@ class VisitContentService {
   }
 
   /// Thumbs up/down on the Step 3 AI counselling message (LEAP-68).
-  Future<void> recordHelpfulnessVote({
+  ///
+  /// [reason] is a [VisitContentHelpfulnessReason] code, kept only with a down
+  /// vote; a down vote without one keeps the reason already stored. Returns
+  /// false when the vote could not be written.
+  Future<bool> recordHelpfulnessVote({
     required String visitUuid,
     required String patientId,
     required String vote,
+    String? reason,
   }) async {
-    if (!AppConfig.visitContentTelemetryEnabled) return;
+    if (!AppConfig.visitContentTelemetryEnabled) return true;
     final normalized = vote == VisitContentHelpfulnessVote.down
         ? VisitContentHelpfulnessVote.down
         : VisitContentHelpfulnessVote.up;
+    final knownReason = VisitContentHelpfulnessReason.all.contains(reason)
+        ? reason
+        : null;
     final at = DateTime.now().toUtc().millisecondsSinceEpoch;
-    await _upsert(
+    return _upsert(
       visitUuid: visitUuid,
       patientId: patientId,
       occurredAt: at,
@@ -164,6 +175,9 @@ class VisitContentService {
         summaryStartedAt: existing?.summaryStartedAt,
         summaryEndAt: existing?.summaryEndAt,
         helpfulnessVote: normalized,
+        helpfulnessReason: normalized == VisitContentHelpfulnessVote.down
+            ? knownReason ?? existing?.helpfulnessReason
+            : null,
         uploadStatus: _uploadStatus(existing, existing?.uploadStatus),
         uploadedAt: existing?.uploadedAt,
       ),
@@ -185,7 +199,8 @@ class VisitContentService {
         before.referralRecommendation != after.referralRecommendation ||
         before.summaryStartedAt != after.summaryStartedAt ||
         before.summaryEndAt != after.summaryEndAt ||
-        before.helpfulnessVote != after.helpfulnessVote;
+        before.helpfulnessVote != after.helpfulnessVote ||
+        before.helpfulnessReason != after.helpfulnessReason;
   }
 
   /// Keeps pending rows pending; re-queues uploaded rows when payload grows.
@@ -216,7 +231,7 @@ class VisitContentService {
   /// or a WhatsApp summary that was captured correctly.
   Future<void> _writes = Future<void>.value();
 
-  Future<void> _upsert({
+  Future<bool> _upsert({
     required String visitUuid,
     required String patientId,
     required int occurredAt,
@@ -229,11 +244,12 @@ class VisitContentService {
           merge: merge,
         ));
     // A failed link must not break the chain for every later write.
-    _writes = next.catchError((Object _) {});
+    _writes = next.then<void>((_) {}, onError: (Object _) {});
     return next;
   }
 
-  Future<void> _upsertNow({
+  /// Returns false when the capture was dropped.
+  Future<bool> _upsertNow({
     required String visitUuid,
     required String patientId,
     required int occurredAt,
@@ -262,6 +278,7 @@ class VisitContentService {
         summaryStartedAt: entry.summaryStartedAt,
         summaryEndAt: entry.summaryEndAt,
         helpfulnessVote: entry.helpfulnessVote,
+        helpfulnessReason: entry.helpfulnessReason,
         skUserId: userId,
         capturedTenantId: tenantId,
         uploadStatus: uploadStatus,
@@ -270,9 +287,11 @@ class VisitContentService {
             : entry.uploadedAt,
       );
       await _dao.upsert(entry);
+      return true;
     } on Object catch (e, st) {
       debugPrint('[VisitContent] capture dropped: $e');
       debugPrint('[VisitContent] $st');
+      return false;
     }
   }
 

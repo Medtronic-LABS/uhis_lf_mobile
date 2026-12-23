@@ -18,6 +18,7 @@ import 'package:uhis_next/core/telemetry/visit_content_entry.dart';
 import 'package:uhis_next/core/telemetry/visit_content_service.dart';
 import 'package:uhis_next/features/visit/naba/naba_models.dart';
 import 'package:uhis_next/features/visit/naba/naba_plan_source.dart';
+import 'package:uhis_next/features/visit/rating/counselling_reason_dialog.dart';
 import 'package:uhis_next/features/visit/rating/counselling_rating_dialog.dart';
 import 'package:uhis_next/features/visit/rating/counselling_rating_gate.dart';
 
@@ -69,20 +70,25 @@ class _StoredVote extends Fake implements VisitContentDao {
       );
 }
 
-/// Records the votes; [stored] decides when, or whether, storing one finishes.
+/// Records the votes; [stored] decides when, or whether, storing one finishes,
+/// and whether it was written.
 class _Votes extends Fake implements VisitContentService {
-  _Votes({Future<void> Function()? stored}) : _stored = stored ?? (() async {});
+  _Votes({Future<bool> Function()? stored})
+    : _stored = stored ?? (() async => true);
 
-  final Future<void> Function() _stored;
+  final Future<bool> Function() _stored;
   final votes = <String>[];
+  final reasons = <String?>[];
 
   @override
-  Future<void> recordHelpfulnessVote({
+  Future<bool> recordHelpfulnessVote({
     required String visitUuid,
     required String patientId,
     required String vote,
+    String? reason,
   }) {
     votes.add(vote);
+    reasons.add(reason);
     return _stored();
   }
 
@@ -158,6 +164,18 @@ Finder get _like => _inDialog(find.text(NabaStrings.likeButton));
 Finder get _dislike => _inDialog(find.text(NabaStrings.dislikeButton));
 
 const _likedColor = Color(0xFF16A34A);
+const _dislikedColor = Color(0xFFDC2626);
+
+final _reasonDialog = find.byType(CounsellingReasonDialog);
+final _submit = find.descendant(
+  of: _reasonDialog,
+  matching: find.widgetWithText(FilledButton, EnrollmentStrings.submit),
+);
+
+Future<void> _submitReason(WidgetTester tester) async {
+  await _tap(tester, find.text(NabaStrings.reasonTooLong));
+  await _tap(tester, _submit);
+}
 
 Future<void> _systemBack(WidgetTester tester) async {
   await tester.binding.handlePopRoute();
@@ -256,6 +274,7 @@ void main() {
       await _tap(tester, _save);
 
       await _tap(tester, button());
+      if (vote == VisitContentHelpfulnessVote.down) await _submitReason(tester);
 
       expect(votes.votes, [vote]);
       expect(_required(sink), ['true']);
@@ -271,6 +290,7 @@ void main() {
       await _tap(tester, _save);
 
       await _tap(tester, button());
+      if (vote == VisitContentHelpfulnessVote.down) await _submitReason(tester);
 
       expect(assessments.saves, 1);
       expect(find.text('home-route'), findsOneWidget);
@@ -282,7 +302,7 @@ void main() {
   ) async {
     final assessments = await _pumpDue(
       tester,
-      votes: _Votes(stored: () => Completer<void>().future),
+      votes: _Votes(stored: () => Completer<bool>().future),
     );
     await _tap(tester, _save);
 
@@ -360,6 +380,7 @@ void main() {
     expect(_dialog, findsOneWidget);
     expect(find.text('patient-route'), findsNothing);
     await _tap(tester, _dislike);
+    await _submitReason(tester);
 
     expect(find.text('patient-route'), findsOneWidget);
   });
@@ -405,6 +426,173 @@ void main() {
     await settleStep3(tester);
 
     expect(votes.votes, hasLength(1));
+    expect(assessments.saves, 1);
+    expect(find.text('home-route'), findsOneWidget);
+  });
+
+  testWidgets('a required dislike lists the fixed reasons, none chosen', (
+    tester,
+  ) async {
+    final votes = _Votes();
+    await _pumpDue(tester, votes: votes);
+    await _tap(tester, _save);
+    await _tap(tester, _dislike);
+
+    expect(_dialog, findsNothing);
+    for (final label in [
+      NabaStrings.reasonDialogTitle,
+      NabaStrings.reasonNotRelevant,
+      NabaStrings.reasonIncorrect,
+      NabaStrings.reasonHardToUnderstand,
+      NabaStrings.reasonTooLong,
+      NabaStrings.reasonOther,
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.byType(TextField), findsNothing);
+    expect(tester.widget<FilledButton>(_submit).onPressed, isNull);
+    expect(votes.votes, isEmpty);
+  });
+
+  testWidgets('submitting a reason records it with the vote, then saves', (
+    tester,
+  ) async {
+    final sink = _capture();
+    final votes = _Votes();
+    final assessments = await _pumpDue(tester, votes: votes);
+    await _tap(tester, _save);
+    await _tap(tester, _dislike);
+
+    await _submitReason(tester);
+
+    expect(votes.votes, [VisitContentHelpfulnessVote.down]);
+    expect(votes.reasons, [VisitContentHelpfulnessReason.tooLong]);
+    expect(_required(sink), ['true']);
+    expect(assessments.saves, 1);
+    expect(find.text('home-route'), findsOneWidget);
+  });
+
+  for (final (name, open) in <(String, Future<void> Function(WidgetTester))>[
+    (
+      'from the rating dialog',
+      (tester) async {
+        await _tap(tester, _save);
+        await _tap(tester, _dislike);
+      },
+    ),
+    ('from the inline thumbs', (tester) => _tap(tester, _thumbDown)),
+  ]) {
+    testWidgets('required, $name: closing the reasons records nothing', (
+      tester,
+    ) async {
+      final sink = _capture();
+      final votes = _Votes();
+      final assessments = await _pumpDue(tester, votes: votes);
+      await open(tester);
+      expect(_reasonDialog, findsOneWidget);
+
+      await tester.tapAt(const Offset(5, 5));
+      await settleStep3(tester);
+
+      expect(_reasonDialog, findsNothing);
+      expect(_dialog, findsNothing);
+      expect(votes.votes, isEmpty);
+      expect(_required(sink), isEmpty);
+      expect(assessments.saves, 0);
+      expect(find.text('home-route'), findsNothing);
+      // Still owed.
+      await _tap(tester, _save);
+      expect(_dialog, findsOneWidget);
+    });
+  }
+
+  testWidgets('required inline dislike: the reason releases the block', (
+    tester,
+  ) async {
+    final votes = _Votes();
+    final assessments = await _pumpDue(tester, votes: votes);
+    await _tap(tester, _thumbDown);
+
+    await _submitReason(tester);
+
+    expect(votes.reasons, [VisitContentHelpfulnessReason.tooLong]);
+    expect(assessments.saves, 0);
+    expect(tester.widget<Icon>(_thumbDown).color, _dislikedColor);
+    await _tap(tester, _save);
+    expect(_dialog, findsNothing);
+    expect(assessments.saves, 1);
+  });
+
+  testWidgets('voluntary dislike: recorded at once, reasons can be closed', (
+    tester,
+  ) async {
+    final votes = _Votes();
+    await pumpVisitFlowAtStep3(
+      tester,
+      planSource: _source(),
+      visitContentService: votes,
+    );
+
+    await _tap(tester, _thumbDown);
+    expect(votes.votes, [VisitContentHelpfulnessVote.down]);
+    expect(votes.reasons, [null]);
+    expect(_reasonDialog, findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await settleStep3(tester);
+
+    expect(_reasonDialog, findsNothing);
+    expect(votes.votes, hasLength(1));
+    expect(tester.widget<Icon>(_thumbDown).color, _dislikedColor);
+  });
+
+  testWidgets('voluntary dislike: a submitted reason is recorded too', (
+    tester,
+  ) async {
+    final sink = _capture();
+    // The first write is still running when the reason is submitted.
+    final votes = _Votes(stored: () => Completer<bool>().future);
+    await pumpVisitFlowAtStep3(
+      tester,
+      planSource: _source(),
+      visitContentService: votes,
+    );
+    await _tap(tester, _thumbDown);
+
+    await _submitReason(tester);
+
+    expect(votes.reasons, [null, VisitContentHelpfulnessReason.tooLong]);
+    expect(_required(sink), ['false']);
+  });
+
+  testWidgets('two taps on the inline dislike open one list', (tester) async {
+    await _pumpDue(tester, votes: _Votes());
+    await tester.ensureVisible(_thumbDown);
+    await tester.pump();
+
+    await tester.tap(_thumbDown);
+    await tester.tap(_thumbDown, warnIfMissed: false);
+    await settleStep3(tester);
+
+    expect(_reasonDialog, findsOneWidget);
+  });
+
+  testWidgets('a vote that was not written shows the save-failed message', (
+    tester,
+  ) async {
+    final assessments = await _pumpDue(
+      tester,
+      votes: _Votes(stored: () async => false),
+    );
+    await _tap(tester, _save);
+
+    await tester.tap(_like);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text(NabaStrings.feedbackSaveFailed), findsOneWidget);
+    expect(find.text(NabaStrings.feedbackThanks), findsNothing);
+    await settleStep3(tester);
     expect(assessments.saves, 1);
     expect(find.text('home-route'), findsOneWidget);
   });
@@ -562,6 +750,7 @@ void main() {
     await _tap(tester, _thumbUp);
     await _tap(tester, _thumbDown);
 
+    expect(_reasonDialog, findsOneWidget);
     expect(_required(sink), ['true', 'false']);
   });
 

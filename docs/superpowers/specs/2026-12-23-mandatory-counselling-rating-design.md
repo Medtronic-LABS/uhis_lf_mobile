@@ -1,9 +1,10 @@
 # Mandatory counselling message rating: design
 
-Jira LEAP-242. Parent Medtronic-LABS/leapwell#40, sub-issue #833. Size L. App only.
+Jira LEAP-242. Parent Medtronic-LABS/leapwell#40, sub-issue #833. Size L. App, plus a server field (leapfrog-ai-service#130).
 Status: **approved 2026-12-23.** History check passed on dev.
 UX changed 2026-12-23 by the product owner: the disabled Save button, hint and scroll-to-thumbs are
 replaced by a rating dialog.
+Changed again 2026-12-23 (approved): a thumbs-down asks for a reason. See "Reason for a thumbs-down".
 
 ## Requirement
 SKs rarely rate the Step 3 counselling message, so its quality cannot be measured. On every Nth visit
@@ -72,6 +73,9 @@ WHERE member_key IS NOT NULL AND visit_day IS NOT NULL
 | `visit_flow_screen.dart`, `visit_flow_header.dart` | Read the block at each exit |
 | `app_strings.dart`, translations | Dialog title, Like and Dislike (`assets/translations/strings.json` and `scripts/manual_bangla.py`) |
 
+Also changed for the reason: `VisitContentEntry`, the visit-content DAO and service, `app_database.dart`,
+and a new `counselling_reason_dialog.dart`.
+
 `_VisitFlowState` reads "had a visit today" when it opens, owns the block and passes it down. Exits read
 `blocked` when tapped and, if it is set, open the dialog. The counselling card reports "shown" after its
 first frame, and "rated" on a thumb tap or when a stored vote is restored. A blank message renders no card.
@@ -85,9 +89,44 @@ so forced and voluntary votes can be compared without a server change.
 One new analytics event records each gate decision: `due`, `not_due` or `failed`, with a reason code
 and no ids or totals.
 
+## Reason for a thumbs-down
+A thumbs-down asks "What should be better?". One choice from a fixed list, then Submit. There is no
+free text, which could carry patient data. The codes live beside `VisitContentHelpfulnessVote`.
+
+| Code | Label |
+|---|---|
+| `not_relevant` | Not relevant to this patient |
+| `incorrect` | Advice is wrong |
+| `hard_to_understand` | Hard to understand |
+| `too_long` | Too long |
+| `other` | Other |
+
+- **Rating required** (blocked), from the dialog's Dislike or the inline thumbs-down: the vote is recorded
+  only when a reason is submitted. Closing the list records nothing and leaves the SK on the result
+  screen; a held exit does not continue. After Submit the block is released, vote and reason are recorded,
+  and the SK carries on as after a vote.
+- **Voluntary**: the inline thumbs-down records the down vote at once, then shows the list. It can be
+  closed without a choice. A submitted reason is then recorded.
+- Like clears the stored reason. The reason is stored and sent only with a down vote. A second thumbs-down
+  closed without a choice keeps the earlier reason.
+- Both lists are dismissible, only one rating dialog is open at a time, and one shared path casts the vote.
+
+**Storage and upload.** New `helpfulness_reason` column on the visit-content row (schema v66), sent as
+`helpfulnessReason` in the existing payload. A reason change re-queues an uploaded row, and a reason
+written during an upload keeps the row pending.
+
+**Server (leapfrog-ai-service#130).** It must accept and store `helpfulnessReason`, and drop a stored
+reason when a later upload says `up` (the app omits the field then). It must be deployed before this app
+release, or the reason is silently lost.
+
+The reason is not put on the `helpful_vote` analytics event: a voluntary vote is logged before its reason
+is known.
+
+A vote the device could not store shows "Could not save feedback". The SK still carries on.
+
 ## Ways out of Step 3
-While blocked, each exit below that is held opens the dialog. After Like or Dislike the SK carries on to
-where they were going. Closing the dialog (tap outside or back) stays on the result screen with nothing
+While blocked, each exit below that is held opens the dialog. After Like, or Dislike and a reason, the SK
+carries on to where they were going. Closing the dialog (tap outside or back) stays on the result screen with nothing
 saved, and the next try opens it again. A double tap opens one dialog and saves once.
 
 | Exit | While blocked |
@@ -105,20 +144,21 @@ saved, and the next try opens it again. A double tap opens one dialog and saves 
 ## Never trap the SK
 - A gate error, a missing SK id, or a count or "visit today" read still running or failed means not
   required.
-- Like or Dislike releases the block before the vote is saved, and no exit waits for it to be stored.
+- Like, or a submitted reason, releases the block before the vote is saved, and no exit waits for it to be
+  stored.
 
 ## Keep the rating and its message together
 `VisitContentDao.markUploaded` marks by id only, so data written during an upload is marked as sent.
 A thumb tap starts an upload and Save then writes the message text, which is now the normal order.
-A row is marked sent only if the vote, transcript time, summary start and summary end still match
+A row is marked sent only if the vote, reason, transcript time, summary start and summary end still match
 what was sent.
 
 ## Offline, privacy and rollout
 - No network call is added. Votes use the existing visit-content queue.
-- No new patient data is stored or sent. Log the decision and its reason only, never totals or ids.
-- No schema change, permission or endpoint.
+- The reason is a fixed code, not patient data. No free text is collected. Log the decision and its reason only, never totals or ids.
+- One additive column (schema v66). No new permission or endpoint.
 - Turning it off needs a new build and release (`COUNSELLING_RATING_EVERY_NTH=0`); there is no remote
-  switch without server changes. Roll out in stages.
+  switch. Roll out in stages.
 - `lw-security` reviews the upload change.
 
 ## Alternatives rejected
@@ -144,7 +184,7 @@ what was sent.
 - PIN unlock, password fallback, an expired session or an app kill also skip the rating.
 
 ## Non-goals
-Server changes, a server-set interval, holding back the saved visit, surviving an app kill.
+Free-text feedback, a server-set interval, holding back the saved visit, surviving an app kill.
 
 ## Tests
 - **Count:** several services on one day count once; days and members count separately; other SKs'
@@ -161,7 +201,10 @@ Server changes, a server-set interval, holding back the saved visit, surviving a
   dialog and saves once; a dialog vote shows on the inline thumbs; a long message scrolls; a blank
   message and a count that never completes ask nothing; message arriving while the leave dialog is open;
   the analytics event says whether it was required.
-- **Upload:** a vote or summary written during an upload stays pending.
+- **Reason:** required vote recorded only on Submit, from the dialog and inline; closing records nothing
+  and stays; voluntary down then list; Submit disabled until a choice; Like clears the reason; a dropped
+  write shows the save-failed message; vote then summary without awaiting keeps both; v66 upgrade.
+- **Upload:** a vote, reason or summary written during an upload stays pending.
 - **Verify:** `flutter test`, `flutter analyze`, `flutter build apk --debug`.
 - **Speed:** time the count once on a low-end phone with a large history.
 - **Manual, N=2:** online, airplane mode, reinstall then sync, teleconsult and back.

@@ -288,32 +288,22 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   /// Read when the flow opens, before this visit saves anything.
   late final Future<bool?> _hadVisitToday;
 
-  bool _askingRating = false;
-
   /// Whether a way out may go on: no rating is owed, or the SK gave one in
-  /// the dialog this opens.
+  /// the dialogs this opens.
   Future<bool> _passRating() async {
     final target = _ratingBlock.target;
     if (!_ratingBlock.blocked || target == null) return true;
-    // A second tap before the dialog is up must not open another.
-    if (_askingRating) return false;
-    _askingRating = true;
-    final vote = await showCounsellingRatingDialog(
-      context,
-      message: target.message,
+    final vote = await _ratingBlock.ask(
+      () => showCounsellingRatingDialog(context, message: target.message),
     );
-    _askingRating = false;
     if (vote == null || !mounted) return false;
-    // Not awaited: the way out never waits for the vote to be stored.
-    unawaited(
-      submitCounsellingVote(
-        context,
-        block: _ratingBlock,
-        target: target,
-        vote: vote,
-      ),
+    return castCounsellingVote(
+      context,
+      block: _ratingBlock,
+      target: target,
+      vote: vote,
+      required: true,
     );
-    return true;
   }
 
   @override
@@ -3764,11 +3754,12 @@ class _AiCounsellingCardState extends State<_AiCounsellingCard> {
   }
 
   void _onVote(String vote) => unawaited(
-    submitCounsellingVote(
+    castCounsellingVote(
       context,
       block: widget.ratingBlock,
       target: _target,
       vote: vote,
+      required: widget.ratingBlock.blocked,
     ),
   );
 

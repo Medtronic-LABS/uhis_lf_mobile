@@ -2219,6 +2219,30 @@
     "bn": "এই কাউন্সেলিং বার্তাটির মূল্যায়ন করুন",
     "en": "Rate this counselling message"
   },
+  "Naba.reasonDialogTitle": {
+    "bn": "কী আরও ভালো হওয়া দরকার?",
+    "en": "What should be better?"
+  },
+  "Naba.reasonHardToUnderstand": {
+    "bn": "বোঝা কঠিন",
+    "en": "Hard to understand"
+  },
+  "Naba.reasonIncorrect": {
+    "bn": "পরামর্শটি ভুল",
+    "en": "Advice is wrong"
+  },
+  "Naba.reasonNotRelevant": {
+    "bn": "এই রোগীর জন্য প্রাসঙ্গিক নয়",
+    "en": "Not relevant to this patient"
+  },
+  "Naba.reasonOther": {
+    "bn": "অন্যান্য",
+    "en": "Other"
+  },
+  "Naba.reasonTooLong": {
+    "bn": "খুব দীর্ঘ",
+    "en": "Too long"
+  },
   "Naba.retryButton": {
     "bn": "পুনরায় চেষ্টা করুন",
     "en": "Retry"

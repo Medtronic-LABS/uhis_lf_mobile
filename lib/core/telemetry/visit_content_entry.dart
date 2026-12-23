@@ -23,6 +23,27 @@ abstract final class VisitContentHelpfulnessVote {
   static const String down = 'down';
 }
 
+/// Why the SK gave a thumbs-down — wire + DB values. A fixed list: free text
+/// could carry patient data.
+abstract final class VisitContentHelpfulnessReason {
+  VisitContentHelpfulnessReason._();
+
+  static const String notRelevant = 'not_relevant';
+  static const String incorrect = 'incorrect';
+  static const String hardToUnderstand = 'hard_to_understand';
+  static const String tooLong = 'too_long';
+  static const String other = 'other';
+
+  /// In the order the SK sees them.
+  static const List<String> all = [
+    notRelevant,
+    incorrect,
+    hardToUnderstand,
+    tooLong,
+    other,
+  ];
+}
+
 class VisitContentEntry {
   const VisitContentEntry({
     required this.id,
@@ -36,6 +57,7 @@ class VisitContentEntry {
     this.summaryStartedAt,
     this.summaryEndAt,
     this.helpfulnessVote,
+    this.helpfulnessReason,
     this.skUserId,
     this.capturedTenantId,
     this.uploadStatus = VisitContentUploadStatus.pending,
@@ -62,6 +84,9 @@ class VisitContentEntry {
   /// ``up`` or ``down`` after the SK rates the AI counselling message.
   final String? helpfulnessVote;
 
+  /// A [VisitContentHelpfulnessReason] code, only with a ``down`` vote.
+  final String? helpfulnessReason;
+
   final String? skUserId;
   final int? capturedTenantId;
 
@@ -82,6 +107,7 @@ class VisitContentEntry {
         'summary_started_at': summaryStartedAt,
         'summary_end_at': summaryEndAt,
         'helpfulness_vote': helpfulnessVote,
+        'helpfulness_reason': helpfulnessReason,
         'sk_user_id': skUserId,
         'captured_tenant_id': capturedTenantId,
         'occurred_at': occurredAt,
@@ -101,6 +127,7 @@ class VisitContentEntry {
         summaryStartedAt: row['summary_started_at'] as int?,
         summaryEndAt: row['summary_end_at'] as int?,
         helpfulnessVote: row['helpfulness_vote'] as String?,
+        helpfulnessReason: row['helpfulness_reason'] as String?,
         skUserId: row['sk_user_id'] as String?,
         capturedTenantId: row['captured_tenant_id'] as int?,
         occurredAt: row['occurred_at'] as int,
@@ -120,6 +147,9 @@ class VisitContentEntry {
         'summaryStartedAt': _isoOrNull(summaryStartedAt),
         'summaryEndAt': _isoOrNull(summaryEndAt),
         if (helpfulnessVote != null) 'helpfulnessVote': helpfulnessVote,
+        if (helpfulnessVote == VisitContentHelpfulnessVote.down &&
+            helpfulnessReason != null)
+          'helpfulnessReason': helpfulnessReason,
         'skUserId': skUserId,
         'capturedTenantId': capturedTenantId,
         'occurredAt': DateTime.fromMillisecondsSinceEpoch(occurredAt, isUtc: true)

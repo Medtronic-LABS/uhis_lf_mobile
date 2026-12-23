@@ -24,6 +24,7 @@ VisitContentEntry _entry({
   String? transcript = 'hello world',
   int occurredAt = 1788940800000,
   String? helpfulnessVote,
+  String? helpfulnessReason,
   int? summaryStartedAt,
   int? summaryEndAt,
 }) =>
@@ -35,6 +36,7 @@ VisitContentEntry _entry({
       transcriptCapturedAt: transcript == null ? null : occurredAt,
       occurredAt: occurredAt,
       helpfulnessVote: helpfulnessVote,
+      helpfulnessReason: helpfulnessReason,
       summaryStartedAt: summaryStartedAt,
       summaryEndAt: summaryEndAt,
     );
@@ -92,6 +94,36 @@ void main() {
 
     expect(await dao.markUploaded(sent), 0);
     expect((await dao.counts()).pending, 1);
+  });
+
+  test('reason added during upload stays pending', () async {
+    await dao.upsert(_entry(helpfulnessVote: VisitContentHelpfulnessVote.down));
+    final sent = await dao.pending();
+    await dao.upsert(
+      _entry(
+        helpfulnessVote: VisitContentHelpfulnessVote.down,
+        helpfulnessReason: VisitContentHelpfulnessReason.tooLong,
+      ),
+    );
+
+    expect(await dao.markUploaded(sent), 0);
+    expect((await dao.counts()).pending, 1);
+  });
+
+  test('api payload carries the reason of a down vote only', () {
+    Map<String, dynamic> json(String vote) => _entry(
+      helpfulnessVote: vote,
+      helpfulnessReason: VisitContentHelpfulnessReason.incorrect,
+    ).toApiJson();
+
+    expect(
+      json(VisitContentHelpfulnessVote.down)['helpfulnessReason'],
+      'incorrect',
+    );
+    expect(
+      json(VisitContentHelpfulnessVote.up).containsKey('helpfulnessReason'),
+      isFalse,
+    );
   });
 
   test('summary written during upload stays pending', () async {

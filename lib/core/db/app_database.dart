@@ -24,7 +24,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 65;
+  static const int schemaVersion = 66;
   static const String _fileName = 'uhis_offline.db';
 
   static const String tableHouseholds = 'households';
@@ -936,6 +936,7 @@ class AppDatabase {
         summary_started_at INTEGER,
         summary_end_at INTEGER,
         helpfulness_vote TEXT,
+        helpfulness_reason TEXT,
         sk_user_id TEXT,
         captured_tenant_id INTEGER,
         occurred_at INTEGER NOT NULL,
@@ -2624,6 +2625,17 @@ class AppDatabase {
       try {
         await db.execute(
           'ALTER TABLE $tablePregnancyDetail ADD COLUMN pnc_visit_no INTEGER',
+        );
+      } catch (_) {
+        /* column already present */
+      }
+    }
+    if (from < 66) {
+      // v66 — why the SK gave a thumbs-down on the counselling message.
+      try {
+        await db.execute(
+          'ALTER TABLE $tableVisitContentTelemetry '
+          'ADD COLUMN helpfulness_reason TEXT',
         );
       } catch (_) {
         /* column already present */

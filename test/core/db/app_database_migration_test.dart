@@ -51,4 +51,30 @@ void main() {
 
     await db.close();
   });
+
+  test('onUpgrade from v65 adds the thumbs-down reason column', () async {
+    final db = await databaseFactory.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    await db.execute(
+      'CREATE TABLE ${AppDatabase.tableVisitContentTelemetry} '
+      '(id TEXT PRIMARY KEY, helpfulness_vote TEXT)',
+    );
+    await db.insert(AppDatabase.tableVisitContentTelemetry, {
+      'id': 'vc1',
+      'helpfulness_vote': 'down',
+    });
+
+    await AppDatabase.onUpgrade(db, 65, AppDatabase.schemaVersion);
+    // A second run (column already there) is harmless.
+    await AppDatabase.onUpgrade(db, 65, AppDatabase.schemaVersion);
+
+    final row =
+        (await db.query(AppDatabase.tableVisitContentTelemetry)).single;
+    expect(row, containsPair('helpfulness_vote', 'down'));
+    expect(row, containsPair('helpfulness_reason', null));
+
+    await db.close();
+  });
 }

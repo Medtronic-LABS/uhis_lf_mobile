@@ -65,6 +65,108 @@ void main() {
     expect(row?.uploadStatus, VisitContentUploadStatus.pending);
   });
 
+  Future<bool> vote(String vote, {String? reason}) =>
+      service.recordHelpfulnessVote(
+        visitUuid: 'visit-1',
+        patientId: 'patient-1',
+        vote: vote,
+        reason: reason,
+      );
+
+  Future<String?> storedReason() async =>
+      (await dao.byVisitUuid('visit-1'))?.helpfulnessReason;
+
+  test(
+    'a reason is stored with a down vote and survives later writes',
+    () async {
+      await vote(
+        VisitContentHelpfulnessVote.down,
+        reason: VisitContentHelpfulnessReason.tooLong,
+      );
+      await service.recordSummaryStarted(
+        visitUuid: 'visit-1',
+        patientId: 'patient-1',
+      );
+      await service.recordSummaryCompleted(
+        visitUuid: 'visit-1',
+        patientId: 'patient-1',
+        whatsappSummary: 'Reduce salt intake',
+      );
+      await service.recordTranscript(
+        visitUuid: 'visit-1',
+        patientId: 'patient-1',
+        transcript: 'spoken words',
+      );
+      // Thumbs down again, list closed: the earlier reason stays.
+      await vote(VisitContentHelpfulnessVote.down);
+
+      expect(await storedReason(), VisitContentHelpfulnessReason.tooLong);
+    },
+  );
+
+  test('a like clears the reason', () async {
+    await vote(
+      VisitContentHelpfulnessVote.down,
+      reason: VisitContentHelpfulnessReason.other,
+    );
+
+    await vote(VisitContentHelpfulnessVote.up);
+
+    expect(await storedReason(), isNull);
+  });
+
+  test('an unknown code or a reason on a like is not stored', () async {
+    await vote(VisitContentHelpfulnessVote.down, reason: 'free text');
+    expect(await storedReason(), isNull);
+
+    await vote(
+      VisitContentHelpfulnessVote.up,
+      reason: VisitContentHelpfulnessReason.other,
+    );
+    expect(await storedReason(), isNull);
+  });
+
+  test('a reason added after upload re-queues the row', () async {
+    await vote(VisitContentHelpfulnessVote.down);
+    await dao.markUploaded(await dao.pending());
+
+    await vote(
+      VisitContentHelpfulnessVote.down,
+      reason: VisitContentHelpfulnessReason.notRelevant,
+    );
+
+    expect((await dao.pending()).length, 1);
+  });
+
+  test('a vote reports whether it was stored', () async {
+    expect(await vote(VisitContentHelpfulnessVote.up), isTrue);
+
+    await db.db.close();
+
+    expect(await vote(VisitContentHelpfulnessVote.up), isFalse);
+  });
+
+  test('a summary written right after a vote keeps both', () async {
+    final voted = vote(
+      VisitContentHelpfulnessVote.down,
+      reason: VisitContentHelpfulnessReason.hardToUnderstand,
+    );
+    final completed = service.recordSummaryCompleted(
+      visitUuid: 'visit-1',
+      patientId: 'patient-1',
+      whatsappSummary: 'Reduce salt intake',
+    );
+    await Future.wait([voted, completed]);
+
+    final row = await dao.byVisitUuid('visit-1');
+    expect(row?.whatsappSummary, 'Reduce salt intake');
+    expect(row?.helpfulnessVote, VisitContentHelpfulnessVote.down);
+    expect(
+      row?.helpfulnessReason,
+      VisitContentHelpfulnessReason.hardToUnderstand,
+    );
+  });
+
   test('transcript added after upload is re-queued as pending', () async {
     await service.recordSummaryCompleted(
       visitUuid: 'visit-1',

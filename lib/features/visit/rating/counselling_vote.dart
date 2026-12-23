@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -9,57 +11,109 @@ import '../../../core/telemetry/visit_content_entry.dart';
 import '../../../core/telemetry/visit_content_service.dart';
 import '../../../core/telemetry/visit_content_uploader.dart';
 import 'counselling_rating_block.dart';
+import 'counselling_reason_dialog.dart';
 
-/// Records one vote on [target], from the inline thumbs or the rating dialog.
+/// Casts one vote on [target], from the inline thumbs or the rating dialog, and
+/// asks why on a thumbs-down.
 ///
-/// [block] is updated before this returns, so the caller need not wait. The
-/// vote is still stored and uploaded when the screen is left meanwhile.
-Future<void> submitCounsellingVote(
+/// When the rating is [required], a down vote counts only once a reason is
+/// submitted; otherwise it is recorded first and the reason is optional.
+/// Returns false when nothing was recorded. Storing is never awaited: it still
+/// finishes when the screen is left meanwhile.
+Future<bool> castCounsellingVote(
   BuildContext context, {
   required CounsellingRatingBlock block,
   required CounsellingRatingTarget target,
   required String vote,
+  required bool required,
 }) async {
-  if (block.savingVote) return;
-  Analytics.event(AnalyticsEvent.helpfulVote, {
+  if (block.savingVote || block.asking) return false;
+  final recorder = _VoteRecorder.of(context, block: block, target: target);
+  void logVote() => Analytics.event(AnalyticsEvent.helpfulVote, {
     AnalyticsParam.visitId: GaVisit.currentId,
     AnalyticsParam.vote: vote,
-    // Read before the vote releases the block: only that vote was forced.
-    AnalyticsParam.ratingRequired: block.blocked,
+    AnalyticsParam.ratingRequired: required,
   });
-  block.startVote(vote);
-  // Both outlive this screen; read before the first await.
-  final messenger = ScaffoldMessenger.of(context);
-  VisitContentUploader? uploader;
-  try {
-    uploader = context.read<VisitContentUploader>();
-  } on ProviderNotFoundException {
-    /* uploader optional in tests */
+  Future<String?> askReason() =>
+      block.ask(() => showCounsellingReasonDialog(context));
+
+  if (vote != VisitContentHelpfulnessVote.down) {
+    logVote();
+    unawaited(recorder.record(vote));
+    return true;
   }
-  var saved = false;
-  try {
-    await context.read<VisitContentService>().recordHelpfulnessVote(
-      visitUuid: target.visitUuid,
-      patientId: target.patientId,
-      vote: vote,
-    );
-    saved = true;
-    // ignore: unawaited_futures
-    uploader?.uploadPending();
-  } on Object catch (e) {
-    debugPrint('[VisitContent] vote not recorded: ${e.runtimeType}');
+  if (required) {
+    final reason = await askReason();
+    if (reason == null) return false;
+    logVote();
+    unawaited(recorder.record(vote, reason: reason));
+    return true;
   }
-  block.endVote(saved: saved);
-  if (!messenger.mounted) return;
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        !saved
-            ? NabaStrings.feedbackSaveFailed
-            : vote == VisitContentHelpfulnessVote.up
-            ? NabaStrings.feedbackThanks
-            : NabaStrings.feedbackAcknowledged,
+  logVote();
+  unawaited(recorder.record(vote));
+  final reason = await askReason();
+  if (reason != null) {
+    unawaited(recorder.record(vote, reason: reason, thank: false));
+  }
+  return true;
+}
+
+/// Stores a vote and tells the SK. Everything it needs is read up front, so it
+/// works after the screen is gone.
+class _VoteRecorder {
+  _VoteRecorder.of(
+    BuildContext context, {
+    required this.block,
+    required this.target,
+  }) : _messenger = ScaffoldMessenger.of(context),
+       _service = _maybeRead<VisitContentService>(context),
+       _uploader = _maybeRead<VisitContentUploader>(context);
+
+  final CounsellingRatingBlock block;
+  final CounsellingRatingTarget target;
+  final ScaffoldMessengerState _messenger;
+  final VisitContentService? _service;
+  final VisitContentUploader? _uploader;
+
+  /// Null in tests that provide none.
+  static T? _maybeRead<T>(BuildContext context) {
+    try {
+      return context.read<T>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  /// Releases the block before the first await. A failure is always shown; a
+  /// success only when [thank] is set.
+  Future<void> record(String vote, {String? reason, bool thank = true}) async {
+    block.startVote(vote);
+    var saved = false;
+    try {
+      saved =
+          await _service?.recordHelpfulnessVote(
+            visitUuid: target.visitUuid,
+            patientId: target.patientId,
+            vote: vote,
+            reason: reason,
+          ) ??
+          false;
+    } on Object catch (e) {
+      debugPrint('[VisitContent] vote not recorded: ${e.runtimeType}');
+    }
+    if (saved) unawaited(_uploader?.uploadPending());
+    block.endVote(saved: saved);
+    if (!_messenger.mounted || (saved && !thank)) return;
+    _messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          !saved
+              ? NabaStrings.feedbackSaveFailed
+              : vote == VisitContentHelpfulnessVote.up
+              ? NabaStrings.feedbackThanks
+              : NabaStrings.feedbackAcknowledged,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

@@ -4386,6 +4386,18 @@ abstract final class NabaStrings {
       'Naba.messageHelpfulPrompt', 'Was this message helpful?');
   static String get ratingDialogTitle => getTranslatedString(
       'Naba.ratingDialogTitle', 'Rate this counselling message');
+  static String get reasonDialogTitle => getTranslatedString(
+      'Naba.reasonDialogTitle', 'What should be better?');
+  static String get reasonNotRelevant => getTranslatedString(
+      'Naba.reasonNotRelevant', 'Not relevant to this patient');
+  static String get reasonIncorrect => getTranslatedString(
+      'Naba.reasonIncorrect', 'Advice is wrong');
+  static String get reasonHardToUnderstand => getTranslatedString(
+      'Naba.reasonHardToUnderstand', 'Hard to understand');
+  static String get reasonTooLong => getTranslatedString(
+      'Naba.reasonTooLong', 'Too long');
+  static String get reasonOther => getTranslatedString(
+      'Naba.reasonOther', 'Other');
   static String get likeButton =>
       getTranslatedString('Naba.likeButton', 'Like');
   static String get dislikeButton =>
