@@ -47,7 +47,13 @@ abstract final class PatientAssistantContext {
       'lastMenstrualPeriodDate',
     ]),
     ('edd', ['edd', 'EDD', 'eddDate', 'estimatedDeliveryDate']),
-    ('gestationalWeeks', ['gestationalWeek']),
+    // gestationalAge: synced history and the ANC payload; gestationalWeeks:
+    // the stored ANC form. The PW form's gestationalWeek is display-only.
+    ('gestationalWeeks', [
+      'gestationalAge',
+      'gestationalWeeks',
+      'gestationalWeek',
+    ]),
     ('gravida', ['gravida']),
     ('parity', ['parity']),
     ('livingChildren', ['livingChildren', 'numberOfLivingChildren']),
