@@ -33,7 +33,35 @@ class VisitContentUploader {
     return (_client.dio, Endpoints.telemetryVisitContent);
   }
 
-  Future<int> uploadPending() async {
+  Future<int>? _running;
+  bool _runAgain = false;
+
+  /// Posts the pending rows. Only one flush runs at a time, so an older state
+  /// can never reach the server after a newer one; a call made meanwhile adds
+  /// one more pass and completes with it.
+  Future<int> uploadPending() {
+    final running = _running;
+    if (running != null) {
+      _runAgain = true;
+      return running;
+    }
+    return _running = _flushUntilIdle();
+  }
+
+  Future<int> _flushUntilIdle() async {
+    var accepted = 0;
+    try {
+      do {
+        _runAgain = false;
+        accepted += await _flush();
+      } while (_runAgain);
+    } finally {
+      _running = null;
+    }
+    return accepted;
+  }
+
+  Future<int> _flush() async {
     if (!AppConfig.visitContentTelemetryEnabled) return 0;
     var accepted = 0;
     try {

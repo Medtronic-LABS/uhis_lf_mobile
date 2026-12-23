@@ -25,6 +25,9 @@ class _FakeAdapter implements HttpClientAdapter {
   final List<List<String>> posted = [];
   final List<List<Map<dynamic, dynamic>>> bodies = [];
 
+  /// The bodies in the order the server answered, so the order it stored them.
+  final List<List<Map<dynamic, dynamic>>> answered = [];
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -32,10 +35,12 @@ class _FakeAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     final entries = (options.data as Map)['entries'] as List;
-    bodies.add([for (final e in entries) e as Map]);
-    final ids = [for (final e in bodies.last) e['id'] as String];
+    final body = [for (final e in entries) e as Map];
+    bodies.add(body);
+    final ids = [for (final e in body) e['id'] as String];
     posted.add(ids);
     await beforeReply?.call();
+    answered.add(body);
     return ResponseBody.fromString(
       jsonEncode({
         'acceptedIds': ids.where((id) => !rejected.contains(id)).toList(),
@@ -157,5 +162,55 @@ void main() {
     expect(sent['summaryEndAt'], isNotNull);
     expect(sent['helpfulnessVote'], VisitContentHelpfulnessVote.up);
     expect((await dao.counts()).pending, 0);
+  });
+
+  test('a vote changed during an upload is the last one the server stores', () async {
+    final service = VisitContentService(
+      dao: dao,
+      userIdResolver: () async => 1,
+    );
+    Future<void> vote(String vote) => service.recordHelpfulnessVote(
+      visitUuid: 'visit-1',
+      patientId: 'patient-1',
+      vote: vote,
+    );
+    await vote(VisitContentHelpfulnessVote.down);
+
+    late VisitContentUploader uploader;
+    late Future<int> second;
+    var changed = false;
+    final adapter = _FakeAdapter(
+      beforeReply: () async {
+        if (changed) return;
+        changed = true;
+        await vote(VisitContentHelpfulnessVote.up);
+        second = uploader.uploadPending();
+        // Lets an unguarded second flush post while this one is still open.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      },
+    );
+    api.dio.httpClientAdapter = adapter;
+    uploader = VisitContentUploader(dao, api);
+
+    final first = uploader.uploadPending();
+    await first;
+    await second;
+
+    expect(
+      [for (final body in adapter.answered) body.single['helpfulnessVote']],
+      [VisitContentHelpfulnessVote.down, VisitContentHelpfulnessVote.up],
+    );
+    expect((await dao.counts()).pending, 0);
+  });
+
+  test('a flush after one has finished posts again', () async {
+    await dao.upsert(_entry(0));
+    final adapter = _FakeAdapter();
+    api.dio.httpClientAdapter = adapter;
+    final uploader = VisitContentUploader(dao, api);
+    await uploader.uploadPending();
+    await dao.upsert(_entry(1));
+
+    expect(await uploader.uploadPending(), 1);
   });
 }
