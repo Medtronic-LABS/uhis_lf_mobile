@@ -26,12 +26,6 @@ import 'widgets/enrollment_sticky_bar.dart';
 
 enum _DuplicateAction { cancel, viewRecord, continueAnyway }
 
-/// Combined household + head enrollment form.
-///
-/// Merges the former Step 1 (household info) and Step 2 (household head info)
-/// into a single scrollable screen. On "Submit" both sections are validated,
-/// persisted to the local DB + pushed to the server, then the SK lands on the
-/// household detail screen to add members or start visits.
 /// Village choices for the selected SS (LEAP-303), as Spice's
 /// getSubVillagesByShasthyaShebikaId: the SS's own villages, or every
 /// village when the SS carries none. Empty until an SS is chosen.
@@ -46,6 +40,10 @@ List<SubVillageRef> householdVillageOptions(
 
 /// The Union is not shown (Spice keeps village_id hidden): it is the chosen
 /// village's parent, as Spice's applyVillageIdFromSubVillageSelection.
+///
+/// Synced villages always carry their parent: Spice stores it as a non-null
+/// `SubVillageEntity.villageId`. Null here only for bad data, which submit
+/// then rejects as a missing Village.
 @visibleForTesting
 VillageRef? householdUnionFor(
   SubVillageRef? village,
@@ -56,6 +54,31 @@ VillageRef? householdUnionFor(
   return unions.where((u) => u.id == id).firstOrNull;
 }
 
+/// The location fields submit hands the controller (LEAP-303): the chosen
+/// Village and, as `villageId`, its parent Union — the village's own parent
+/// id first, as Spice's applyVillageIdFromSubVillageSelection.
+@visibleForTesting
+({
+  String? villageId,
+  String? villageName,
+  String subVillageId,
+  String subVillageName,
+}) householdLocationFields(SubVillageRef? village, VillageRef? union) {
+  final parentId = village?.villageId;
+  return (
+    villageId: parentId != null && parentId.isNotEmpty ? parentId : union?.id,
+    villageName: union?.name,
+    subVillageId: village?.id ?? '',
+    subVillageName: village?.name ?? '',
+  );
+}
+
+/// Combined household + head enrollment form.
+///
+/// Merges the former Step 1 (household info) and Step 2 (household head info)
+/// into a single scrollable screen. On "Submit" both sections are validated,
+/// persisted to the local DB + pushed to the server, then the SK lands on the
+/// household detail screen to add members or start visits.
 class CreateHouseholdScreen extends StatefulWidget {
   const CreateHouseholdScreen({
     super.key,
@@ -148,7 +171,10 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
     );
     return {
       if (_selectedSsWorker == null) 'ssWorker': req,
-      if (_selectedSubVillage == null) 'subVillage': req,
+      // A village without a parent Union (bad data only) counts as missing,
+      // rather than sending an empty villageId.
+      if (_selectedSubVillage == null || _selectedVillage == null)
+        'subVillage': req,
       // Household Type is optional — Spice household_registration.json sets
       // isMandatory: false for household_type.
       if (_totalMembersCtrl.text.trim().isEmpty) 'totalMembers': req,
@@ -278,11 +304,14 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
     }
   }
 
-  /// Sets the village and, from its parent, the hidden Union.
+  /// Sets the village and, from its parent, the hidden Union. Clears the
+  /// "Required" error once a village is set, whichever path set it (picked,
+  /// or the SS's only one).
   void _selectVillage(SubVillageRef? village, UserHierarchyService hierarchy) {
     _selectedSubVillage = village;
     _selectedVillage =
         householdUnionFor(village, hierarchy.villages ?? const []);
+    if (village != null) _fieldErrors.remove('subVillage');
   }
 
   @override
@@ -405,14 +434,8 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
     }
     setState(() => _fieldErrors = {});
     debugPrint('[_CreateHouseholdScreenState] _handleSubmit householdType=$_householdType ssWorker=${_selectedSsWorker?.id} village=${_selectedVillage?.id} fromNidScan=${widget.fromNidScan}');
-    // Keep the village hierarchy internally consistent: when the chosen
-    // sub-village (which drives Android's pull scope) declares its own parent
-    // village, use that as the household villageId rather than the separately
-    // displayed village dropdown, which may not be the sub-village's parent.
-    final effectiveVillageId =
-        (_selectedSubVillage?.villageId?.isNotEmpty == true)
-            ? _selectedSubVillage!.villageId
-            : _selectedVillage?.id;
+    final location =
+        householdLocationFields(_selectedSubVillage, _selectedVillage);
 
     // Update both sections in the controller
     if (controller.household == null) {
@@ -424,10 +447,10 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
           'continue — initialising before update');
       await controller.initializeHousehold(
         healthWorkerId: _selectedSsWorker?.id ?? '',
-        villageId: effectiveVillageId ?? '',
-        villageName: _selectedVillage?.name,
-        subVillageId: _selectedSubVillage?.id,
-        subVillageName: _selectedSubVillage?.name,
+        villageId: location.villageId ?? '',
+        villageName: location.villageName,
+        subVillageId: location.subVillageId,
+        subVillageName: location.subVillageName,
       );
       if (!mounted) return;
     }
@@ -445,10 +468,10 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
           EnrollmentStrings.incomeRangeIds[_selectedIncomeRange] ?? '',
       disabilityPersonsCount:
           int.tryParse(_disabilityCountCtrl.text.trim()) ?? 0,
-      villageId: effectiveVillageId,
-      villageName: _selectedVillage?.name,
-      subVillageId: _selectedSubVillage?.id ?? '',
-      subVillageName: _selectedSubVillage?.name ?? '',
+      villageId: location.villageId,
+      villageName: location.villageName,
+      subVillageId: location.subVillageId,
+      subVillageName: location.subVillageName,
     );
 
     controller.updateHead(
@@ -700,7 +723,6 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
                             villages.where((v) => v.name == name).firstOrNull,
                             hierarchy,
                           );
-                          _fieldErrors.remove('subVillage');
                         }),
                         hint: EnrollmentStrings.subVillageHint,
                         isRequired: true,

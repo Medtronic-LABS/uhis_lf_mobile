@@ -5232,8 +5232,6 @@ abstract final class EnrollmentStrings {
   // `sub_village_id` "Village"; keep the same wording so SKs see the labels
   // they were trained on in Android. Keys are Enrollment-scoped so other
   // screens that still say "Sub-Village" are unaffected.
-  static String get villageLabel => getTranslatedString('Enrollment.villageLabel', 'Union');
-  static String get villageHint => getTranslatedString('Enrollment.villageHint', 'Select union');
   static String get subVillageLabel => getTranslatedString('Enrollment.subVillageLabel', 'Village');
   static String get subVillageHint => getTranslatedString('Enrollment.subVillageHint', 'Select village');
 
