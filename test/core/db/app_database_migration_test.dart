@@ -77,4 +77,18 @@ void main() {
 
     await db.close();
   });
+
+  test('onUpgrade to v66 does not swallow a failed ALTER TABLE', () async {
+    // No visit_content_telemetry table, so the column cannot be added.
+    final db = await databaseFactory.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    addTearDown(db.close);
+
+    await expectLater(
+      AppDatabase.onUpgrade(db, 65, AppDatabase.schemaVersion),
+      throwsA(isA<DatabaseException>()),
+    );
+  });
 }

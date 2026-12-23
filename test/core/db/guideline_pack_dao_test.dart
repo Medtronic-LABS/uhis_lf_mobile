@@ -69,7 +69,7 @@ void main() {
     await db.close();
   });
 
-  test('schema is version 65', () {
+  test('schema is version 66', () {
     expect(AppDatabase.schemaVersion, 66);
   });
 

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/analytics/analytics_events.dart';
 import '../../../core/analytics/visit_analytics.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/telemetry/visit_content_entry.dart';
 import '../../../core/telemetry/visit_content_service.dart';
@@ -16,6 +17,7 @@ import 'counselling_reason_dialog.dart';
 /// Casts one vote on [target], from the inline thumbs or the rating dialog, and
 /// asks why on a thumbs-down.
 ///
+/// No reason is asked when content capture is off, as it would be discarded.
 /// When the rating is [required], a down vote counts only once a reason is
 /// submitted; otherwise it is recorded first and the reason is optional.
 /// Returns false when nothing was recorded. Storing is never awaited: it still
@@ -26,6 +28,7 @@ Future<bool> castCounsellingVote(
   required CounsellingRatingTarget target,
   required String vote,
   required bool required,
+  bool? captureEnabled,
 }) async {
   if (block.savingVote || block.asking) return false;
   final recorder = _VoteRecorder.of(context, block: block, target: target);
@@ -37,7 +40,8 @@ Future<bool> castCounsellingVote(
   Future<String?> askReason() =>
       block.ask(() => showCounsellingReasonDialog(context));
 
-  if (vote != VisitContentHelpfulnessVote.down) {
+  if (vote != VisitContentHelpfulnessVote.down ||
+      !(captureEnabled ?? AppConfig.visitContentTelemetryEnabled)) {
     logVote();
     unawaited(recorder.record(vote));
     return true;

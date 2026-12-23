@@ -2632,13 +2632,14 @@ class AppDatabase {
     }
     if (from < 66) {
       // v66 — why the SK gave a thumbs-down on the counselling message.
-      try {
+      final cols = await db.rawQuery(
+        'PRAGMA table_info($tableVisitContentTelemetry)',
+      );
+      if (!cols.any((c) => c['name'] == 'helpfulness_reason')) {
         await db.execute(
           'ALTER TABLE $tableVisitContentTelemetry '
           'ADD COLUMN helpfulness_reason TEXT',
         );
-      } catch (_) {
-        /* column already present */
       }
     }
   }
