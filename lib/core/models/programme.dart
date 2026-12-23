@@ -54,6 +54,41 @@ enum Programme {
   /// True when this programme is included in the v1 pilot scope.
   bool get isPilot => kPilotProgrammes.contains(this);
 
+  /// Programmes the SK cannot start a visit for: no service card, never
+  /// auto-selected (rules, symptom tags, enrolment), never reach Step 2.
+  /// Wherever one would be chosen, its [kPausedFallback] is chosen instead
+  /// (rules, symptom tags, enrolment and the final selection alike), or
+  /// nothing. Data and history for them still sync and display. To
+  /// re-enable one, remove it here: this set is the only switch.
+  /// - [tb]: form content not yet aligned.
+  /// - [nutrition]: no formType yet (GAP 12).
+  /// - [cataract]: not an SK service (LEAP-308); its findings go to
+  ///   [eyeCare] instead, see [kPausedFallback].
+  static const Set<Programme> kPausedProgrammes = {
+    Programme.tb,
+    Programme.nutrition,
+    Programme.cataract,
+  };
+
+  /// Where a paused programme's findings go instead, so a patient who
+  /// matches only it still gets a visit (cataract signs → Eye Care).
+  static const Map<Programme, Programme> kPausedFallback = {
+    Programme.cataract: Programme.eyeCare,
+  };
+
+  /// True when the SK cannot start a visit for this programme.
+  bool get isPaused => kPausedProgrammes.contains(this);
+
+  /// [programmes] with each paused one replaced by its [kPausedFallback]
+  /// (when that is not paused itself) or dropped.
+  static Set<Programme> withoutPaused(Iterable<Programme> programmes) => {
+        for (final p in programmes)
+          if (!p.isPaused)
+            p
+          else if (kPausedFallback[p] case final f? when !f.isPaused)
+            f,
+      };
+
   /// Case-insensitive tag mapper. Accepts the strings the spice service
   /// returns in `diagnosisType[]`, on enrolment markers, and on follow-up rows.
   static Programme? fromTag(String? tag) {

@@ -91,10 +91,11 @@ abstract final class ServiceSelectionResolver {
   /// `_Step2Vaccination` immunisation path, which never touches
   /// `FormTypeResolver`/`layout_manifests.json`; filtering it here would risk
   /// regressing that working feature for no actual bug fixed.
-  static const Set<Programme> excludedFromSelection = {
-    Programme.nutrition,
-    Programme.tb,
-  };
+  ///
+  /// The set itself is [Programme.kPausedProgrammes] (also [Programme
+  /// .cataract], LEAP-308), so every gate reads one list.
+  static const Set<Programme> excludedFromSelection =
+      Programme.kPausedProgrammes;
 
   /// Finalizes the SK's Step-1 selection into the set Step 2 will render.
   ///
@@ -147,8 +148,9 @@ abstract final class ServiceSelectionResolver {
     );
 
     // Pilot-scope exclusion — silent, applies regardless of how the
-    // programme entered the set.
-    programmes = programmes.difference(excludedFromSelection);
+    // programme entered the set. Paused programmes with a fallback go to
+    // it (Cataract → Eye Care); the rest are dropped.
+    programmes = Programme.withoutPaused(programmes);
 
     // Task 3 — PW once-only: drop PW silently if already registered/blocked.
     if (programmes.contains(Programme.pw) && pwRegistrationBlocked) {

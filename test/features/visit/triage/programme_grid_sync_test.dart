@@ -83,18 +83,18 @@ void main() {
   group('ProgrammeGridSync.catalogProgrammesFor', () {
     test('drops imci/epi for a symptom cross-tagged with them when not under-5', () {
       final result = ProgrammeGridSync.catalogProgrammesFor(
-        {Programme.imci, Programme.anc, Programme.tb},
+        {Programme.imci, Programme.anc, Programme.ncd},
         isChildVisitEligible: false,
       );
-      expect(result, {Programme.anc, Programme.tb});
+      expect(result, {Programme.anc, Programme.ncd});
     });
 
     test('keeps imci/epi for the same tag set when the patient is under-5', () {
       final result = ProgrammeGridSync.catalogProgrammesFor(
-        {Programme.imci, Programme.anc, Programme.tb},
+        {Programme.imci, Programme.anc, Programme.ncd},
         isChildVisitEligible: true,
       );
-      expect(result, {Programme.imci, Programme.anc, Programme.tb});
+      expect(result, {Programme.imci, Programme.anc, Programme.ncd});
     });
 
     test('unaffected when the symptom carries no imci/epi tag', () {
@@ -107,11 +107,11 @@ void main() {
 
     test('male drops maternal tags but keeps NCD from a shared symptom', () {
       final result = ProgrammeGridSync.catalogProgrammesFor(
-        {Programme.anc, Programme.ncd, Programme.tb},
+        {Programme.anc, Programme.ncd, Programme.eyeCare},
         isChildVisitEligible: false,
         isMale: true,
       );
-      expect(result, {Programme.ncd, Programme.tb});
+      expect(result, {Programme.ncd, Programme.eyeCare});
     });
 
     test('female keeps maternal tags from the same symptom', () {
