@@ -117,10 +117,16 @@ void main() {
       expect(await households.lastRecordCreatedMs(hhId), createdMs);
     });
 
-    test('resolves a server household id', () async {
+    test('resolves a server household id, household and members', () async {
       final hhId = await household(fhirId: 'hh-fhir-9');
-      await member(hhId, created, householdFhirId: 'hh-fhir-9');
-      expect(await households.lastRecordCreatedMs('hh-fhir-9'), createdMs);
+      // Later than the household, so the member lookup by server id is what
+      // gives the result: the test fails if that lookup finds nothing.
+      final added = DateTime(2026, 12, 26, 10, 0);
+      await member(hhId, added, householdFhirId: 'hh-fhir-9');
+      expect(
+        await households.lastRecordCreatedMs('hh-fhir-9'),
+        added.millisecondsSinceEpoch,
+      );
     });
 
     test('is null for an unknown household', () async {

@@ -654,6 +654,9 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
       // enrichment as the local-cache path — otherwise a household with no
       // local cache yet (first sync) would silently show an unbadged,
       // service-history-less roster with no indication anything is missing.
+      // `getHouseholdById` reads the same local household row (by local PK)
+      // that `recordCreatedMs` was read from above, so the registration date
+      // is already covered here; nothing is written in between.
       final householdData = await _timed(
           'API getHouseholdById', repo.getHouseholdById(householdId));
 
