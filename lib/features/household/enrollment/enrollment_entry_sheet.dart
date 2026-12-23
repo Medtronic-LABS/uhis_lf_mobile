@@ -347,10 +347,10 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
                       extra: {'gaSource': widget.gaSource});
                 },
                 onCancel: () => Navigator.of(context).pop(),
-                onRegisterManually: () {
-                  _openAfterConsent('/household/enrollment/select-household',
-                      gaAction: AnalyticsValue.manualRegister);
-                },
+                // No "No NID? Register manually" here (LEAP-301): Spice's
+                // Add Household offers only Add Household. Members are
+                // added from the household screen, whose member scanner
+                // keeps its own "No NID?" for people without an NID.
               ),
               if (_overlayState == _OverlayState.postScan)
                 _PostScanSheet(

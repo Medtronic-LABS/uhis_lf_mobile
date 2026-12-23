@@ -302,7 +302,6 @@ abstract final class AnalyticsValue {
   static const scanCreate = 'scan_create';
   static const scanLink = 'scan_link';
   static const manualCreate = 'manual_create';
-  static const manualRegister = 'manual_register';
   static const closed = 'closed';
   // Coaching launch failures
   static const notInitialized = 'not_initialized';
