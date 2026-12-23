@@ -49,10 +49,14 @@ class VisitContentUploader {
         final ids =
             await _postBatch(batch.map((e) => e.toApiJson()).toList());
         if (ids == null) break;
-        await _dao.markUploaded(ids);
-        accepted += ids.length;
+        final acceptedIds = ids.toSet();
+        final marked = await _dao.markUploaded(
+            [...batch.where((e) => acceptedIds.contains(e.id))]);
+        accepted += marked;
 
-        if (batch.length < batchSize) break;
+        // A row left pending would head the next batch and be posted again;
+        // it waits for the next flush instead.
+        if (marked < batch.length || batch.length < batchSize) break;
       }
       final after = await _dao.counts();
       if (after.pending > 0) {

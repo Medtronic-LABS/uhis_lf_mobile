@@ -73,6 +73,8 @@ import 'naba/naba_plan_source.dart';
 import 'naba/offline/offline_banner_suffix.dart';
 import 'naba/widgets/guideline_visual_strip.dart';
 import 'pathway/pathway_engine.dart';
+import 'rating/counselling_rating_block.dart';
+import 'rating/counselling_rating_gate.dart';
 import '../dashboard/mission_dashboard_repository.dart';
 import '../patient/followup_call_service.dart';
 import '../patient/referral_narrative.dart';
@@ -279,10 +281,35 @@ class _VisitFlowState extends State<VisitFlowScreen> {
     }
   }
 
+  // ── Mandatory counselling rating (LEAP-242) ─────────────────────────────
+  final _ratingBlock = CounsellingRatingBlock();
+
+  /// Scroll target for a way out that the rating holds.
+  final _thumbsKey = GlobalKey();
+
+  /// Read when the flow opens, before this visit saves anything.
+  late final Future<bool?> _hadVisitToday;
+
+  /// True when the rating still holds the SK here; then also shows why.
+  bool _stopForRating() {
+    if (!_ratingBlock.blocked) return false;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(NabaStrings.ratingRequiredHint)));
+    final thumbs = _thumbsKey.currentContext;
+    if (thumbs != null) {
+      unawaited(Scrollable.ensureVisible(thumbs, alignment: 0.5));
+    }
+    return true;
+  }
+
   @override
   void initState() {
     super.initState();
     debugPrint('[_VisitFlowState] initState');
+    _hadVisitToday = context.read<CounsellingRatingGate>().hadVisitToday(
+      widget.patientId,
+    );
     _startGaVisit();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Mint the per-visit telemetry correlator once so visit-content (Step 3),
@@ -350,6 +377,7 @@ class _VisitFlowState extends State<VisitFlowScreen> {
     // away) ends the GA visit as abandoned; a no-op after Done.
     _gaVisit?.abandon();
     _step1Scribe?.dispose();
+    _ratingBlock.dispose();
     super.dispose();
   }
 
@@ -656,6 +684,10 @@ class _VisitFlowState extends State<VisitFlowScreen> {
                   step: _step,
                   showBackButton: _step < 2,
                   patientId: widget.patientId,
+                  onPatientTap: () {
+                    if (_stopForRating()) return;
+                    context.push('/patients/${widget.patientId}');
+                  },
                   patientName: _patientName,
                   ageDisplay: _ageDisplay,
                   householdId: widget.householdId,
@@ -684,9 +716,12 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   /// to the home tab. Single home for context-after-await guards so the
   /// lint rule for `use_build_context_synchronously` lives in one place.
   Future<void> _exitFlow() async {
+    if (_stopForRating()) return;
     final ok = await _confirmExit();
-    if (!mounted) return;
-    if (ok == true) context.go('/home');
+    if (!mounted || ok != true) return;
+    // The message can arrive while the dialog is open.
+    if (_stopForRating()) return;
+    context.go('/home');
   }
 
   /// GA screen_view for the current visit step (LEAP-152). Safe to call on
@@ -999,6 +1034,10 @@ class _VisitFlowState extends State<VisitFlowScreen> {
           memberId: widget.memberId,
           householdId: widget.householdId,
           origin: widget.origin ?? 'patients',
+          ratingBlock: _ratingBlock,
+          hadVisitToday: _hadVisitToday,
+          thumbsKey: _thumbsKey,
+          stopForRating: _stopForRating,
         );
     }
   }
@@ -1520,6 +1559,10 @@ class _Step3AiReco extends StatefulWidget {
     required this.origin,
     required this.confirmedSymptoms,
     required this.confirmedProgrammes,
+    required this.ratingBlock,
+    required this.hadVisitToday,
+    required this.thumbsKey,
+    required this.stopForRating,
     this.pwRiskFactors = const [],
     this.nabaReferralAssessments = const [],
     this.followUpAllowed = true,
@@ -1539,6 +1582,10 @@ class _Step3AiReco extends StatefulWidget {
 
   final String visitId;
   final String patientId;
+  final CounsellingRatingBlock ratingBlock;
+  final Future<bool?> hadVisitToday;
+  final GlobalKey thumbsKey;
+  final bool Function() stopForRating;
   final String? patientLabel;
   final int? patientAge;
   final String? patientGender;
@@ -1616,6 +1663,8 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     super.initState();
     debugPrint('[_Step3AiRecoState] initState');
     _future = _fetchNaba();
+    // On its own: the plan, Save and the exits never wait for it.
+    unawaited(_resolveRatingDue());
     _shimmer = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1100),
@@ -1628,6 +1677,17 @@ class _Step3AiRecoState extends State<_Step3AiReco>
     // watching a shimmer, not reading a recommendation, and the reported
     // reading time ran several seconds long on every visit. It starts when
     // the recommendation is actually on screen; see _buildResult.
+  }
+
+  Future<void> _resolveRatingDue() async {
+    final gate = context.read<CounsellingRatingGate>();
+    final hadVisitToday = await widget.hadVisitToday;
+    final due = await gate.isDue(
+      widget.visitId,
+      hadVisitToday: hadVisitToday,
+    );
+    if (!mounted) return;
+    widget.ratingBlock.setDue(due);
   }
 
   /// Whether the CDSS view clock has been started for this screen.
@@ -2977,6 +3037,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
             _HouseholdMemberStrip(
               members: _householdMembers!,
               onTapMember: (patientId) {
+                if (widget.stopForRating()) return;
                 // GA (LEAP-152): another household member opened from Step 3.
                 final members = _householdMembers!;
                 final i = members.indexWhere((m) => m.patientId == patientId);
@@ -3004,8 +3065,10 @@ class _Step3AiRecoState extends State<_Step3AiReco>
           ),
 
           // ── 3. AI Counselling Guide (WhatsApp preview) ──────────────
-          if (naba.whatsappSummary != null) ...[
+          if (naba.whatsappSummary?.trim().isNotEmpty ?? false) ...[
             _AiCounsellingCard(
+              ratingBlock: widget.ratingBlock,
+              thumbsKey: widget.thumbsKey,
               programme: widget.primaryProgramme,
               text: naba.whatsappSummary!,
               patientLabel: widget.patientLabel,
@@ -3090,6 +3153,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
 
           // ── 6. CTA: accept + call/refer ─────────────────────────────
           _BottomCtaBar(
+            ratingBlock: widget.ratingBlock,
             accepted: _accepted,
             patientLabel: widget.patientLabel,
             patientId: widget.patientId,
@@ -3585,9 +3649,13 @@ class _AiCounsellingCard extends StatefulWidget {
     required this.text,
     required this.patientId,
     required this.visitUuid,
+    required this.ratingBlock,
+    required this.thumbsKey,
     this.patientLabel,
     this.patientPhone,
   });
+  final CounsellingRatingBlock ratingBlock;
+  final GlobalKey thumbsKey;
   final Programme programme;
   final String text;
   final String patientId;
@@ -3612,21 +3680,35 @@ class _AiCounsellingCardState extends State<_AiCounsellingCard> {
 
   Future<void> _restoreVote() async {
     if (!AppConfig.visitContentTelemetryEnabled) {
-      if (mounted) setState(() => _loadingVote = false);
+      _showThumbs(null);
       return;
     }
     try {
       final row =
           await context.read<VisitContentDao>().byVisitUuid(widget.visitUuid);
-      if (mounted) {
-        setState(() {
-          _vote = row?.helpfulnessVote;
-          _loadingVote = false;
-        });
-      }
+      _showThumbs(row?.helpfulnessVote);
     } on Object {
-      if (mounted) setState(() => _loadingVote = false);
+      _showThumbs(null);
     }
+  }
+
+  /// Draws the thumbs, then reports them once they can be tapped.
+  void _showThumbs(String? storedVote) {
+    if (!mounted) return;
+    setState(() {
+      _vote = storedVote;
+      _loadingVote = false;
+    });
+    if (storedVote != null) widget.ratingBlock.markRated();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.ratingBlock.setShown(true);
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.ratingBlock.setShown(false);
+    super.dispose();
   }
 
   Color _outerBg() => widget.programme == Programme.ncd
@@ -3665,7 +3747,13 @@ class _AiCounsellingCardState extends State<_AiCounsellingCard> {
     Analytics.event(AnalyticsEvent.helpfulVote, {
       AnalyticsParam.visitId: GaVisit.currentId,
       AnalyticsParam.vote: vote,
+      // Read before markRated: only the vote that releases the SK was forced.
+      AnalyticsParam.ratingRequired: widget.ratingBlock.blocked,
     });
+    // Released before the save: a failed save must not trap the SK.
+    widget.ratingBlock.markRated();
+    // A held exit's hint would otherwise delay the feedback below.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     setState(() {
       _vote = vote;
       _savingVote = true;
@@ -3719,6 +3807,7 @@ class _AiCounsellingCardState extends State<_AiCounsellingCard> {
     final up = _vote == VisitContentHelpfulnessVote.up;
     final down = _vote == VisitContentHelpfulnessVote.down;
     return Row(
+      key: widget.thumbsKey,
       children: [
         Expanded(
           child: Text(
@@ -4677,6 +4766,7 @@ class _TeleconsultButtonState extends State<_TeleconsultButton> {
 
 class _BottomCtaBar extends StatelessWidget {
   const _BottomCtaBar({
+    required this.ratingBlock,
     required this.accepted,
     required this.onAccepted,
     required this.patientId,
@@ -4693,6 +4783,7 @@ class _BottomCtaBar extends StatelessWidget {
     this.confirmedSymptoms = const <String>{},
     this.referredReasons = const [],
   });
+  final CounsellingRatingBlock ratingBlock;
   final bool accepted;
   final VoidCallback onAccepted;
   final String? patientLabel;
@@ -4716,6 +4807,58 @@ class _BottomCtaBar extends StatelessWidget {
   final String? whatsappMessage;
   final Set<String> confirmedSymptoms;
   final List<String> referredReasons;
+
+  /// Save & Go Home, held with a hint above it while a rating is owed.
+  Widget _saveButton(bool blocked) {
+    final disabled = accepted || blocked;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (blocked)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, AppSpacing.sm),
+            child: Text(
+              NabaStrings.ratingRequiredHint,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.statusCritical,
+              ),
+            ),
+          ),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: disabled ? null : onAccepted,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.navy,
+              side: BorderSide(
+                color: disabled
+                    ? AppColors.navy.withValues(alpha: 0.25)
+                    : AppColors.navy,
+                width: 1.5,
+              ),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            child: Text(
+              NabaStrings.acceptProposal,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: disabled
+                    ? AppColors.navy.withValues(alpha: 0.35)
+                    : AppColors.navy,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -4746,34 +4889,9 @@ class _BottomCtaBar extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               // Accept / save — secondary (outlined navy)
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: accepted ? null : onAccepted,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.navy,
-                    side: BorderSide(
-                      color: accepted
-                          ? AppColors.navy.withValues(alpha: 0.25)
-                          : AppColors.navy,
-                      width: 1.5,
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: Text(
-                    NabaStrings.acceptProposal,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: accepted
-                          ? AppColors.navy.withValues(alpha: 0.35)
-                          : AppColors.navy,
-                    ),
-                  ),
-                ),
+              ListenableBuilder(
+                listenable: ratingBlock,
+                builder: (context, _) => _saveButton(ratingBlock.blocked),
               ),
               // "Send Counselling Message" is intentionally omitted here —
               // the AI Counselling Guide card above already has "Send this

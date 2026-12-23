@@ -44,18 +44,33 @@ class VisitContentDao {
     return rows.map(VisitContentEntry.fromDb).toList();
   }
 
-  Future<int> markUploaded(List<String> ids, {DateTime? at}) async {
-    if (ids.isEmpty) return 0;
-    final placeholders = List.filled(ids.length, '?').join(',');
-    return _db.db.update(
-      _table,
-      {
-        'upload_status': VisitContentUploadStatus.uploaded,
-        'uploaded_at': (at ?? DateTime.now()).millisecondsSinceEpoch,
-      },
-      where: 'id IN ($placeholders)',
-      whereArgs: ids,
-    );
+  /// Marks each of [sent] uploaded unless a rating, transcript or summary was
+  /// written after it was read; such a row stays pending. Returns the number
+  /// marked.
+  Future<int> markUploaded(List<VisitContentEntry> sent, {DateTime? at}) async {
+    if (sent.isEmpty) return 0;
+    final uploadedAt = (at ?? DateTime.now()).millisecondsSinceEpoch;
+    final batch = _db.db.batch();
+    for (final entry in sent) {
+      // Raw SQL: `update` rejects the null arguments that `IS` compares.
+      batch.rawUpdate(
+        'UPDATE $_table SET upload_status = ?, uploaded_at = ? '
+        'WHERE id = ? AND helpfulness_vote IS ? '
+        'AND transcript_captured_at IS ? '
+        'AND summary_started_at IS ? AND summary_end_at IS ?',
+        [
+          VisitContentUploadStatus.uploaded,
+          uploadedAt,
+          entry.id,
+          entry.helpfulnessVote,
+          entry.transcriptCapturedAt,
+          entry.summaryStartedAt,
+          entry.summaryEndAt,
+        ],
+      );
+    }
+    final changed = await batch.commit();
+    return changed.fold<int>(0, (sum, count) => sum + (count as int));
   }
 
   Future<({int total, int pending})> counts() async {

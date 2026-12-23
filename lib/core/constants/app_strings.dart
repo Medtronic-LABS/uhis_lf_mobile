@@ -4384,6 +4384,8 @@ abstract final class NabaStrings {
   static String get aiCounsellingGuide => getTranslatedString('aiCounsellingGuide', 'AI Counselling Guide');
   static String get messageHelpfulPrompt => getTranslatedString(
       'Naba.messageHelpfulPrompt', 'Was this message helpful?');
+  static String get ratingRequiredHint => getTranslatedString(
+      'Naba.ratingRequiredHint', 'Rate this message to finish the visit');
   static String get feedbackThanks => getTranslatedString(
       'Naba.feedbackThanks', 'Thanks for the feedback');
   static String get feedbackAcknowledged => getTranslatedString(

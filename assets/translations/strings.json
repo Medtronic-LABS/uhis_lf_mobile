@@ -2207,6 +2207,10 @@
     "bn": "সেবা পরিকল্পনা তৈরি করা হচ্ছে…",
     "en": "Generating care plan…"
   },
+  "Naba.ratingRequiredHint": {
+    "bn": "ভিজিট শেষ করতে এই বার্তাটির মূল্যায়ন করুন",
+    "en": "Rate this message to finish the visit"
+  },
   "Naba.retryButton": {
     "bn": "পুনরায় চেষ্টা করুন",
     "en": "Retry"

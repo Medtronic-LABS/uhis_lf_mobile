@@ -72,7 +72,7 @@ void main() {
       whatsappSummary: 'Take your meds',
       referralRecommendation: 'Visit clinic',
     );
-    await dao.markUploaded([(await dao.byVisitUuid('visit-1'))!.id]);
+    await dao.markUploaded([(await dao.byVisitUuid('visit-1'))!]);
 
     await service.recordTranscript(
       visitUuid: 'visit-1',

@@ -1316,4 +1316,5 @@ MANUAL_BANGLA = {
     'Recent service': 'সাম্প্রতিক সেবা',
     'Recent service date': 'সাম্প্রতিক সেবার তারিখ',
     'SS Name': 'SS নাম',
+    'Rate this message to finish the visit': 'ভিজিট শেষ করতে এই বার্তাটির মূল্যায়ন করুন',
 }

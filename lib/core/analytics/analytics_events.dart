@@ -76,6 +76,8 @@ abstract final class AnalyticsEvent {
   /// Step 3 referral facility dropdown changed (facility never sent).
   static const referralFacilityChanged = 'referral_facility_changed';
   static const helpfulVote = 'helpful_vote';
+  /// Whether Step 3 requires a counselling rating, and why.
+  static const ratingGate = 'rating_gate';
   static const messageShared = 'message_shared';
   static const callDoctorTapped = 'call_doctor_tapped';
   static const teleconsultConsent = 'teleconsult_consent';
@@ -226,6 +228,8 @@ abstract final class AnalyticsParam {
   static const totalResponseMs = 'total_response_ms';
   static const context = 'context';
   static const vote = 'vote';
+  static const reason = 'reason';
+  static const ratingRequired = 'rating_required';
   static const channel = 'channel';
   static const launched = 'launched';
 }
@@ -371,6 +375,18 @@ abstract final class AnalyticsValue {
   static const visitStep3 = 'visit_step3';
   static const agreed = 'agreed';
   static const declined = 'declined';
+
+  // rating_gate results and reasons (also uses `failed` and `error`)
+  static const due = 'due';
+  static const notDue = 'not_due';
+  static const off = 'off';
+  static const captureDisabled = 'capture_disabled';
+  static const noPractitioner = 'no_practitioner';
+  static const todayUnknown = 'today_unknown';
+  static const nothingSaved = 'nothing_saved';
+  static const visitedToday = 'visited_today';
+  static const notNth = 'not_nth';
+  static const nth = 'nth';
 
   // input_mode / scribe / summary / assistant
   static const voice = 'voice';
