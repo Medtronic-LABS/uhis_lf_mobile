@@ -1324,4 +1324,8 @@ MANUAL_BANGLA = {
     'Too long': 'খুব দীর্ঘ',
     'Like': 'পছন্দ',
     'Dislike': 'অপছন্দ',
+    'Feedback recorded — thank you': 'মতামত রেকর্ড করা হয়েছে — ধন্যবাদ',
+    'Could not save feedback': 'মতামত সংরক্ষণ করা যায়নি',
+    'Thanks for the feedback': 'মতামতের জন্য ধন্যবাদ',
+    'Was this message helpful?': 'বার্তাটি কি সহায়ক ছিল?',
 }
