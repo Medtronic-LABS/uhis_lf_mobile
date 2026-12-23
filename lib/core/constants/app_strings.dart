@@ -6829,12 +6829,13 @@ abstract final class ConsentStrings {
   static String get section2Body => getTranslatedString('section2Body', 'Information is used by trained health workers to provide follow-up care, track programme outcomes, and improve community health services. It is never shared with third parties outside the programme.');
   static String get section3Title => getTranslatedString('section3Title', 'Your rights');
   static String get section3Body => getTranslatedString('section3Body', 'You may withdraw consent at any time by contacting your village health worker. Data will be retained as required by national health regulations.');
-  static String get checkboxLabel => getTranslatedString('checkboxLabel', 'I have read and understood the above. I give consent for health data collection for members of this household.');
-  static String get confirmButton => getTranslatedString('confirmButton', 'I Agree');
   static String get declineButton => getTranslatedString('declineButton', 'Decline');
-  static String get declineWarning => getTranslatedString('declineWarning', 'Without consent, household registration cannot be completed.');
-  static String get declineConfirm => getTranslatedString('declineConfirm', 'Cancel registration');
-  static String get declineCancel => getTranslatedString('declineCancel', 'Go back');
+
+  /// LEAP-302: Spice `terms_and_condition` / `accept_terms_condition`.
+  static String get termsTitle =>
+      getTranslatedString('Consent.termsTitle', 'Terms and Conditions');
+  static String get acceptTerms =>
+      getTranslatedString('Consent.acceptTerms', 'Accept Terms & Conditions');
 }
 
 /// Strings for [TeleconsultConsentScreen] -- the patient-consent gate shown
