@@ -8,6 +8,7 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/db/immunisation_dao.dart';
 import '../../../core/models/patient.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/busy_sheet_guard.dart';
 import '../assessment_repository.dart';
 import 'child_immunization_dto.dart';
 import 'epi_card_scanner.dart';
@@ -197,7 +198,8 @@ class _EpiScanReviewSheetState extends State<EpiScanReviewSheet> {
       firstDate: firstDate,
       lastDate: DateTime.now(),
     );
-    if (picked == null) return;
+    // The save can start, or close the sheet, while the picker is up.
+    if (picked == null || !mounted || _saving) return;
     setState(() {
       row.date = picked;
       row.checked = true;
@@ -232,9 +234,9 @@ class _EpiScanReviewSheetState extends State<EpiScanReviewSheet> {
     });
     if (hasError) return;
 
-    setState(() => _saving = true);
     final immunisationDao = context.read<ImmunisationDao>();
     final assessmentRepo = context.read<AssessmentRepository>();
+    setState(() => _saving = true);
 
     try {
       final immunisationRows = toSave
@@ -274,11 +276,12 @@ class _EpiScanReviewSheetState extends State<EpiScanReviewSheet> {
       unawaited(assessmentRepo.syncPendingAssessments());
 
       if (mounted) {
-        Navigator.of(context).pop();
+        closeOwnSheet(context);
         widget.onSaved();
       }
     } on Object catch (e) {
       debugPrint('[EpiScanReviewSheet] save error: $e');
+    } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
@@ -288,7 +291,7 @@ class _EpiScanReviewSheetState extends State<EpiScanReviewSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomPad = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
+    final sheet = Padding(
       padding: EdgeInsets.fromLTRB(0, 0, 0, bottomPad),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -342,7 +345,8 @@ class _EpiScanReviewSheetState extends State<EpiScanReviewSheet> {
                     ),
                     child: const Icon(Icons.close_rounded, size: 18, color: AppColors.textMuted),
                   ),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed:
+                      _saving ? null : () => Navigator.of(context).pop(),
                 ),
               ],
             ),
@@ -472,6 +476,7 @@ class _EpiScanReviewSheetState extends State<EpiScanReviewSheet> {
         ],
       ),
     );
+    return BusySheetGuard(busy: _saving, child: sheet);
   }
 }
 
