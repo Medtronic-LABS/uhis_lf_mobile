@@ -99,8 +99,9 @@ One modal bottom sheet. The counselling message is not repeated inside it. From 
 - "Was this counselling message helpful?" with the Bangla below, **whatever the app language**.
 - Two cards, Helpful and Not helpful, each in both languages. The selected one has a coloured border and
   fill, a check mark, and is announced as selected.
-- With Not helpful: "What was wrong?" (required, choose at least one) and multi-select chips, in the app
-  language. There is no free text, which could carry patient data.
+- With Not helpful: "What was wrong?" (required, choose at least one) and multi-select cards, in the app
+  language. Two to a row; one whose label would cover 80% of the row or more takes it alone, as does a
+  card left without a partner. There is no free text, which could carry patient data.
 - One button: "Choose 👍 or 👎" (disabled), "Choose what was wrong" (disabled), then "Submit".
 - A footnote and "Back to message".
 
