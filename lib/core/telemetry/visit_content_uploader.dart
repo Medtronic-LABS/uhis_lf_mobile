@@ -12,16 +12,25 @@ import 'visit_content_dao.dart';
 /// content can be switched off independently. Never throws; failed batches stay
 /// pending for the next sync.
 class VisitContentUploader {
-  VisitContentUploader(this._dao, this._client);
+  VisitContentUploader(
+    this._dao,
+    this._client, {
+    this.replyTimeout = receiveTimeout,
+  });
 
   final VisitContentDao _dao;
   final ApiClient _client;
 
+  /// How long to wait for the reply; [receiveTimeout] unless a test shortens it.
+  final Duration replyTimeout;
+
   static const int batchSize = 50;
 
-  /// Bounds sending a batch; connecting and receiving are bounded by the
-  /// client's own options. Dio aborts a request that exceeds any of them.
+  /// Bounds sending a batch and waiting for the reply; the shared client's
+  /// receive timeout is sized for bulk sync. Dio aborts a request that
+  /// exceeds either.
   static const Duration sendTimeout = Duration(seconds: 30);
+  static const Duration receiveTimeout = Duration(seconds: 30);
 
   (Dio, String) _resolve() {
     final aiUrl = AppConfig.aiServiceBaseUrl;
@@ -124,7 +133,10 @@ class VisitContentUploader {
       final res = await dio.post<dynamic>(
         path,
         data: {'entries': rows},
-        options: Options(sendTimeout: sendTimeout),
+        options: Options(
+          sendTimeout: sendTimeout,
+          receiveTimeout: replyTimeout,
+        ),
       );
       final body = res.data;
       if (body is Map && body['acceptedIds'] is List) {

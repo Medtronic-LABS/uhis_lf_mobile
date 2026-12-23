@@ -337,7 +337,7 @@ void main() {
         final request = adapter.requests.single;
         expect(request.sendTimeout, VisitContentUploader.sendTimeout);
         expect(request.connectTimeout, isNotNull);
-        expect(request.receiveTimeout, isNotNull);
+        expect(request.receiveTimeout, VisitContentUploader.receiveTimeout);
         expect(api.dio.options.sendTimeout, isNull);
       },
     );
@@ -363,11 +363,13 @@ void main() {
           socket.listen((_) {}, onDone: close, onError: (Object _) => close());
         });
         api.dio.httpClientAdapter = IOHttpClientAdapter();
-        api.dio.options
-          ..baseUrl = 'http://127.0.0.1:${server.port}'
-          ..receiveTimeout = const Duration(milliseconds: 200);
+        api.dio.options.baseUrl = 'http://127.0.0.1:${server.port}';
         await dao.upsert(_entry(0));
-        final uploader = VisitContentUploader(dao, api);
+        final uploader = VisitContentUploader(
+          dao,
+          api,
+          replyTimeout: const Duration(milliseconds: 200),
+        );
 
         expect(await uploader.uploadPending(), 0);
         await connections.single.future.timeout(const Duration(seconds: 2));
