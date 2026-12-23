@@ -43,13 +43,13 @@ void main() {
     });
   });
 
-  group('PatientAiStrings.starters', () {
-    test('returns the 3 expected starter prompts in order', () {
-      expect(PatientAiStrings.starters, [
-        'Any danger signs to check?',
-        'What should I do this visit?',
-        'Is a referral needed?',
-      ]);
+  group('PatientAiStrings fallback starters', () {
+    test('return the 3 expected starter prompts', () {
+      expect(PatientAiStrings.starterGeneralDangerSigns,
+          'Any danger signs to check?');
+      expect(PatientAiStrings.starterGeneralThisVisit,
+          'What should I do this visit?');
+      expect(PatientAiStrings.starterGeneralReferral, 'Is a referral needed?');
     });
   });
 }

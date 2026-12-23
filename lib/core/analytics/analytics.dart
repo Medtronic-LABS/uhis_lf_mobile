@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -208,6 +209,13 @@ abstract final class Analytics {
     if (userId == null) return null;
     final t = tenantId?.trim();
     return (t == null || t.isEmpty) ? '$userId' : '$t-$userId';
+  }
+
+  /// A random 16-hex-character id for GA params that group events (one visit,
+  /// one assistant session). Carries no information about the patient or SK.
+  static String randomId() {
+    final r = Random.secure();
+    return List.generate(16, (_) => r.nextInt(16).toRadixString(16)).join();
   }
 
   /// Maps an error to a fixed `failure_reason` value — never the message.

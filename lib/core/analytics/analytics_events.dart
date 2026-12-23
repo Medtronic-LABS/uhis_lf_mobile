@@ -96,10 +96,19 @@ abstract final class AnalyticsEvent {
   static const cardScanResult = 'card_scan_result';
   static const aiSummaryGenerated = 'ai_summary_generated';
 
-  // AI assistant
+  // AI assistant. Every event carries `assistant_session_id` (one open of
+  // the sheet); asked / answered also carry `question_id`.
   static const assistantAsked = 'assistant_asked';
   static const assistantAnswered = 'assistant_answered';
   static const assistantClosed = 'assistant_closed';
+  /// One per starter question chip, when the sheet opens.
+  static const assistantSuggestionShown = 'assistant_suggestion_shown';
+  // One voice attempt (`voice_id`): started, then either sent as a question
+  // or discarded — never both.
+  static const assistantVoiceStarted = 'assistant_voice_started';
+  static const assistantVoiceRecorded = 'assistant_voice_recorded';
+  static const assistantVoiceTranscribed = 'assistant_voice_transcribed';
+  static const assistantVoiceDiscarded = 'assistant_voice_discarded';
 }
 
 /// Parameter names.
@@ -224,6 +233,20 @@ abstract final class AnalyticsParam {
   static const answered = 'answered';
   static const failed = 'failed';
   static const totalResponseMs = 'total_response_ms';
+  /// Random id for one open of the assistant sheet. Not named `session_id`,
+  /// which GA uses for its own sessions.
+  static const assistantSessionId = 'assistant_session_id';
+  /// Random id for one question: the same correlator the in-house telemetry
+  /// uses, so a clinical review sample can be joined to GA timings.
+  static const questionId = 'question_id';
+  /// Fixed id of a starter question chip (see `AssistantStarterId`).
+  static const suggestionId = 'suggestion_id';
+  /// A voice question was changed after transcription, before sending.
+  static const textEdited = 'text_edited';
+  static const voiceId = 'voice_id';
+  static const discardReason = 'discard_reason';
+  /// How far a discarded voice attempt got: recording / transcription / review.
+  static const stage = 'stage';
   static const context = 'context';
   static const vote = 'vote';
   static const channel = 'channel';
@@ -384,6 +407,14 @@ abstract final class AnalyticsValue {
   static const retry = 'retry';
   static const emptyAnswer = 'empty_answer';
   static const answered = 'answered';
+
+  // assistant voice attempts: stage and discard_reason
+  static const recording = 'recording';
+  static const transcription = 'transcription';
+  static const review = 'review';
+  static const noSpeech = 'no_speech';
+  static const cleared = 'cleared';
+  static const replaced = 'replaced';
 
   // scribe_stopped.stopped_by
   static const user = 'user';
