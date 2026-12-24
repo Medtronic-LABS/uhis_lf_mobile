@@ -835,9 +835,13 @@ void main() {
       _reasonEvents(sink).map((p) => p[AnalyticsParam.ratingRequired]),
       ['true', 'true'],
     );
+    final voteVisitId = sink.events
+        .singleWhere((e) => e.$1 == AnalyticsEvent.helpfulVote)
+        .$2[AnalyticsParam.visitId];
+    expect(voteVisitId, isNotNull);
     expect(
-      _reasonEvents(sink),
-      everyElement(isNot(contains(AnalyticsParam.visitId))),
+      _reasonEvents(sink).map((p) => p[AnalyticsParam.visitId]),
+      [voteVisitId, voteVisitId],
     );
   });
 

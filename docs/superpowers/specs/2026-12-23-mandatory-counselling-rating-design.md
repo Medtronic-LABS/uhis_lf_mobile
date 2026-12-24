@@ -154,9 +154,9 @@ this app release, or the reasons are silently lost.
 The reasons are not put on the `helpful_vote` analytics event: a voluntary vote is logged before they are
 known. Changing a voluntary down to Helpful logs a second event.
 
-Submitting a Not helpful rating logs one `helpfulness_reason` event per selected code, with whether the
-rating was required, so each reason can be counted. It has no visit id, which is the server's `visitUuid`
-and would tie the reason to patient records. Closing the sheet logs none.
+Submitting a Not helpful rating logs one `helpfulness_reason` event per selected code, with the visit
+id and whether the rating was required, so each reason can be counted and traced to the visit and the SK
+who gave it. The visit id is the server's `visitUuid`, so it can also be joined to patient records. Closing the sheet logs none.
 Submitting again (after tapping the inline thumbs-down again) logs the reasons again, as it does the vote.
 
 A vote the device could not store shows "Could not save feedback". The SK still carries on.

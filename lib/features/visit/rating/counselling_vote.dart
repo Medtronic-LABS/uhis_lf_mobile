@@ -38,11 +38,11 @@ Future<bool> castCounsellingVote(
     AnalyticsParam.vote: cast,
     AnalyticsParam.ratingRequired: required,
   });
-  // Empty for a helpful rating. No visit id: it is the server's visitUuid, so
-  // it would tie each reason to patient records.
+  // Empty for a helpful rating.
   void logReasons(CounsellingRating rating) {
     for (final reason in rating.reasons ?? const <String>[]) {
       Analytics.event(AnalyticsEvent.helpfulnessReason, {
+        AnalyticsParam.visitId: GaVisit.currentId,
         AnalyticsParam.helpfulnessReason: reason,
         AnalyticsParam.ratingRequired: required,
       });
