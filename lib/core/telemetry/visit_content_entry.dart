@@ -174,8 +174,10 @@ class VisitContentEntry {
       );
 
   Map<String, dynamic> toApiJson() {
+    // An empty list tells the server to clear reasons it holds.
     final reasons = helpfulnessVote == VisitContentHelpfulnessVote.down
-        ? VisitContentHelpfulnessReason.canonical(helpfulnessReasons)
+        ? VisitContentHelpfulnessReason.canonical(helpfulnessReasons) ??
+              const <String>[]
         : null;
     return {
         'id': id,

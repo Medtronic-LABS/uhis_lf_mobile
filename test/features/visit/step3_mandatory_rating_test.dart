@@ -835,6 +835,10 @@ void main() {
       _reasonEvents(sink).map((p) => p[AnalyticsParam.ratingRequired]),
       ['true', 'true'],
     );
+    expect(
+      _reasonEvents(sink),
+      everyElement(isNot(contains(AnalyticsParam.visitId))),
+    );
   });
 
   testWidgets('voluntary dislike logs its reasons as not required', (

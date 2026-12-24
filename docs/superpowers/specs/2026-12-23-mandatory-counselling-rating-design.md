@@ -132,7 +132,8 @@ two controls stops growing at 1.6x, so the choices keep room.
 - Only one sheet is open at a time, and one shared path casts the vote.
 
 **Storage and upload.** `helpfulness_reasons` column on the visit-content row (schema v67): a JSON array
-of codes, NULL when none. It is sent as `helpfulnessReasons`, only with a down vote and at least one code.
+of codes, NULL when none. It is sent as `helpfulnessReasons`, only with a down vote, as an empty list when
+there are none.
 A change of reasons re-queues an uploaded row, and one written during an upload keeps the row pending.
 (A developer build of v66 had a single `helpfulness_reason` column; it was never released and is left
 unused.)
@@ -147,14 +148,15 @@ While two votes are being saved, only the latest one decides what the thumbs sho
 the last vote that was stored.
 
 **Server (leapfrog-ai-service#130).** It must accept and store `helpfulnessReasons` (a list), and drop
-stored reasons when a later upload says `up` (the app omits the field then). It must be deployed before
+stored reasons when a later upload says `up` (the app omits the field then) or `down` with an empty list. It must be deployed before
 this app release, or the reasons are silently lost.
 
 The reasons are not put on the `helpful_vote` analytics event: a voluntary vote is logged before they are
 known. Changing a voluntary down to Helpful logs a second event.
 
-Submitting a Not helpful rating logs one `helpfulness_reason` event per selected code, with the visit
-id and whether the rating was required, so each reason can be counted. Closing the sheet logs none.
+Submitting a Not helpful rating logs one `helpfulness_reason` event per selected code, with whether the
+rating was required, so each reason can be counted. It has no visit id, which is the server's `visitUuid`
+and would tie the reason to patient records. Closing the sheet logs none.
 Submitting again (after tapping the inline thumbs-down again) logs the reasons again, as it does the vote.
 
 A vote the device could not store shows "Could not save feedback". The SK still carries on.
@@ -207,8 +209,7 @@ what was sent.
 
 ## Known limits
 - The total is low until history has synced.
-- A failed history download is currently recorded as a success (`offline_sync_service.dart`), so the
-  total can stay low until the next full sync. Fixing this is required for release.
+- After a failed history download the total stays low until a later sync fetches it.
 - Some upgraded phones may have a short history table.
 - The total drops if the SK's assigned villages change.
 - A 5th visit with no message is skipped, not carried over.
@@ -257,7 +258,7 @@ checked on training or production.
 ## Decisions for the approver
 | # | Question | Proposed |
 |---|---|---|
-| 1 | Failed history download recorded as success | File a separate bug; release waits for the fix |
+| 1 | Failed history download recorded as success | Fixed in this change |
 | 2 | Upgraded phones with a short history table | Accept; a full sync corrects it |
 | 3 | Second same-day visit on a multiple of N | **Decided:** does not ask again |
 | 4 | Include the upload fix in this change | Yes |

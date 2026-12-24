@@ -182,12 +182,15 @@ void main() {
       json(VisitContentHelpfulnessVote.down, reasons)['helpfulnessReasons'],
       ['incorrect'],
     );
-    for (final payload in [
+    expect(
       json(VisitContentHelpfulnessVote.up, reasons),
-      json(VisitContentHelpfulnessVote.down, null),
-      json(VisitContentHelpfulnessVote.down, const []),
-    ]) {
-      expect(payload.containsKey('helpfulnessReasons'), isFalse);
+      isNot(contains('helpfulnessReasons')),
+    );
+    for (final none in [null, const <String>[]]) {
+      expect(
+        json(VisitContentHelpfulnessVote.down, none)['helpfulnessReasons'],
+        isEmpty,
+      );
     }
   });
 
