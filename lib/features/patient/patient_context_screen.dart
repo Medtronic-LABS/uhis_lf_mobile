@@ -1286,8 +1286,7 @@ class _PatientContextScreenState
   /// runs here, not at timeline load. Cached in [_aiContextFuture] after first open.
   Future<void> _openAssistant(PatientOrMemberData data) async {
     if (_openingAssistant) return;
-    Analytics.event(AnalyticsEvent.aiAssistantOpened,
-        {AnalyticsParam.source: AnalyticsValue.patientProfile});
+    // GA `ai_assistant_opened` is sent by the sheet once it is on screen.
     setState(() => _openingAssistant = true);
     try {
       _aiContextFuture ??= _aiContext(data);

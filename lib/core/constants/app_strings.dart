@@ -6786,11 +6786,13 @@ abstract final class PatientAiStrings {
   static String get dialFailed => getTranslatedString('PatientAi.dialFailed', 'Could not open the dialer');
   static String get fabTooltip => getTranslatedString('fabTooltip', 'Ask AI about this patient');
 
-  static List<String> get starters => [
-        getTranslatedString('PatientAi.starter1', 'Any danger signs to check?'),
-        getTranslatedString('PatientAi.starter2', 'What should I do this visit?'),
-        getTranslatedString('PatientAi.starter3', 'Is a referral needed?'),
-      ];
+  // Fallback starters, shown when no context-aware starter applies.
+  static String get starterGeneralDangerSigns =>
+      getTranslatedString('PatientAi.starter1', 'Any danger signs to check?');
+  static String get starterGeneralThisVisit =>
+      getTranslatedString('PatientAi.starter2', 'What should I do this visit?');
+  static String get starterGeneralReferral =>
+      getTranslatedString('PatientAi.starter3', 'Is a referral needed?');
 
   // Dynamic context-aware starters
   static String get starterFollowUpsOverdue => getTranslatedString(

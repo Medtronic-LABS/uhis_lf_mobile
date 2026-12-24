@@ -30,6 +30,7 @@ import 'assistant_models.dart';
 import 'assistant_repository.dart';
 import '../../core/analytics/analytics.dart';
 import '../../core/analytics/analytics_events.dart';
+import '../../core/analytics/assistant_analytics.dart';
 
 /// Everything the patient-scoped assistant needs: identity for the action
 /// routines, a one-line context chip, a 2-line clinical summary, and the
@@ -79,7 +80,7 @@ class PatientAiContext {
 
   /// Up to 4 context-aware starter questions derived from [apiContext].
   /// Shown as chips in the intro state before the first message.
-  List<String> get suggestedStarters {
+  List<AssistantStarter> get suggestedStarters {
     final ctx = apiContext;
     final progs = (ctx['activeProgrammes'] as List?)?.cast<String>() ?? [];
     final isPregnant = ctx['isPregnant'] == true;
@@ -87,60 +88,60 @@ class PatientAiContext {
     final followUps = (ctx['openFollowUps'] as List?) ?? [];
     final vitals = ctx['recentVitals'] as Map?;
     final visits = ctx['visitCount'] as int? ?? 0;
-
-    final questions = <String>[];
-
-    // Overdue follow-up — highest priority
-    if (followUps.isNotEmpty) {
-      questions.add(PatientAiStrings.starterFollowUpsOverdue);
-    }
-
-    // Danger signs from risk reasons
-    if (riskReasons.isNotEmpty) {
-      questions.add(PatientAiStrings.starterDangerSigns);
-    }
-
-    // Programme-specific visit questions
-    if (progs.contains('anc') && isPregnant) {
-      questions.add(PatientAiStrings.starterAncProgress);
-    }
-    if (progs.contains('ncd')) {
-      questions.add(PatientAiStrings.starterBpDiabetes);
-    }
-    if (progs.contains('epi')) {
-      questions.add(PatientAiStrings.starterVaccines);
-    }
-    if (progs.contains('tb')) {
-      questions.add(PatientAiStrings.starterTb);
-    }
-    if (progs.contains('pnc')) {
-      questions.add(PatientAiStrings.starterPnc);
-    }
-
-    // Abnormal vitals
     final sbp = vitals?['bloodPressureSystolic'] as num?;
-    if (sbp != null && sbp >= 140) {
-      questions.add(PatientAiStrings.starterHighBp);
-    }
 
-    // Visit history
-    if (visits > 0) {
-      questions.add(PatientAiStrings.starterLastVisit);
-    }
-
-    // Referral question — always useful if high risk
-    if (riskReasons.length >= 3) {
-      questions.add(PatientAiStrings.starterReferral);
-    }
+    final starters = <AssistantStarter>[
+      // Overdue follow-up — highest priority
+      if (followUps.isNotEmpty)
+        AssistantStarter(AssistantStarterId.followUpsOverdue,
+            PatientAiStrings.starterFollowUpsOverdue),
+      // Danger signs from risk reasons
+      if (riskReasons.isNotEmpty)
+        AssistantStarter(AssistantStarterId.dangerSigns,
+            PatientAiStrings.starterDangerSigns),
+      // Programme-specific visit questions
+      if (progs.contains('anc') && isPregnant)
+        AssistantStarter(AssistantStarterId.ancProgress,
+            PatientAiStrings.starterAncProgress),
+      if (progs.contains('ncd'))
+        AssistantStarter(AssistantStarterId.bpDiabetes,
+            PatientAiStrings.starterBpDiabetes),
+      if (progs.contains('epi'))
+        AssistantStarter(
+            AssistantStarterId.vaccines, PatientAiStrings.starterVaccines),
+      if (progs.contains('tb'))
+        AssistantStarter(AssistantStarterId.tb, PatientAiStrings.starterTb),
+      if (progs.contains('pnc'))
+        AssistantStarter(AssistantStarterId.pnc, PatientAiStrings.starterPnc),
+      // Abnormal vitals
+      if (sbp != null && sbp >= 140)
+        AssistantStarter(
+            AssistantStarterId.highBp, PatientAiStrings.starterHighBp),
+      // Visit history
+      if (visits > 0)
+        AssistantStarter(
+            AssistantStarterId.lastVisit, PatientAiStrings.starterLastVisit),
+      // Referral question — always useful if high risk
+      if (riskReasons.length >= 3)
+        AssistantStarter(
+            AssistantStarterId.referral, PatientAiStrings.starterReferral),
+    ];
 
     // Fallback if nothing fired
-    if (questions.isEmpty) {
-      return PatientAiStrings.starters;
+    if (starters.isEmpty) {
+      return [
+        AssistantStarter(AssistantStarterId.generalDangerSigns,
+            PatientAiStrings.starterGeneralDangerSigns),
+        AssistantStarter(AssistantStarterId.generalThisVisit,
+            PatientAiStrings.starterGeneralThisVisit),
+        AssistantStarter(AssistantStarterId.generalReferral,
+            PatientAiStrings.starterGeneralReferral),
+      ];
     }
 
     // Dedupe and cap at 4
     final seen = <String>{};
-    return questions.where(seen.add).take(4).toList();
+    return starters.where((s) => seen.add(s.text)).take(4).toList();
   }
 }
 
@@ -179,9 +180,19 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
   bool _speechAvail = false;
   bool _listening = false;
 
+  // GA (LEAP-152): ids, counts and timings, never the text.
+  final _ga = GaAssistant(source: AnalyticsValue.patientProfile);
+
+  /// Computed once so the chips shown match what GA reports as shown.
+  late final List<AssistantStarter> _starters = widget.ctx.suggestedStarters;
+
   @override
   void initState() {
     super.initState();
+    _ga
+      ..opened()
+      ..suggestionsShown([for (final s in _starters) s.id]);
+    _input.addListener(() => _ga.inputChanged(_input.text));
     final ctx = widget.ctx.apiContext;
     debugPrint(
       '[PatientAI] context loaded — '
@@ -201,7 +212,8 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
     _speech
         .initialize(
           onStatus: _onSpeechStatus,
-          onError: (_) {
+          onError: (e) {
+            _ga.voiceError(e.errorMsg);
             if (mounted) _setListening(false);
           },
         )
@@ -211,7 +223,13 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
   }
 
   void _onSpeechStatus(String status) {
-    if (status == 'done' || status == 'notListening') _setListening(false);
+    if (status == SpeechToText.notListeningStatus) _ga.voiceRecordingEnded();
+    // The plugin sends `done` only after the final result.
+    if (status == SpeechToText.doneStatus) _ga.voiceTranscriptionDone();
+    if (status == SpeechToText.doneStatus ||
+        status == SpeechToText.notListeningStatus) {
+      _setListening(false);
+    }
   }
 
   void _setListening(bool value) {
@@ -221,10 +239,11 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
 
   void _startListening() {
     if (!_speechAvail || _listening) return;
+    _ga.voiceStarted();
     _speech.listen(
       onResult: (r) {
         final words = r.recognizedWords;
-        if (words.isNotEmpty) _gaInputFromVoice = true;
+        _ga.voiceResult(words, isFinal: r.finalResult);
         _input.text = words;
         _input.selection =
             TextSelection.fromPosition(TextPosition(offset: words.length));
@@ -237,38 +256,9 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
   }
 
   Future<void> _stopListening() async {
+    _ga.voiceRecordingEnded();
     await _speech.stop();
     _setListening(false);
-  }
-
-  // ── GA (LEAP-152): question counts and timings, never the text ─────────
-  final int _gaOpenedAt = DateTime.now().millisecondsSinceEpoch;
-  int _gaQuestions = 0;
-  int _gaAnswered = 0;
-  int _gaFailed = 0;
-  int _gaTotalResponseMs = 0;
-
-  /// Speech filled the input since the last send, so the next send counts
-  /// as `voice` even if the SK edited the words.
-  bool _gaInputFromVoice = false;
-
-  void _gaAnswer({
-    required bool ok,
-    required int responseMs,
-    String? failureReason,
-  }) {
-    if (ok) {
-      _gaAnswered++;
-      _gaTotalResponseMs += responseMs;
-    } else {
-      _gaFailed++;
-    }
-    Analytics.event(AnalyticsEvent.assistantAnswered, {
-      AnalyticsParam.result:
-          ok ? AnalyticsValue.success : AnalyticsValue.failed,
-      AnalyticsParam.failureReason: failureReason,
-      AnalyticsParam.responseMs: responseMs,
-    });
   }
 
   static String _gaFailureReason(Object e) {
@@ -285,29 +275,21 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
   @override
   void dispose() {
     debugPrint('[_PatientAiSheetState] dispose');
-    Analytics.event(AnalyticsEvent.assistantClosed, {
-      AnalyticsParam.durationMs:
-          DateTime.now().millisecondsSinceEpoch - _gaOpenedAt,
-      AnalyticsParam.questions: _gaQuestions,
-      AnalyticsParam.answered: _gaAnswered,
-      AnalyticsParam.failed: _gaFailed,
-      AnalyticsParam.totalResponseMs: _gaTotalResponseMs,
-    });
+    _ga.closed();
     _speech.stop();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  /// [source] is set by the suggested-question chips and the retry button;
-  /// typed and voice sends leave it null (GA `assistant_asked.source`).
-  Future<void> _send(String question, {String? source}) async {
+  /// [source] is set by the suggested-question chips (with [suggestionId])
+  /// and the retry button; typed and voice sends leave it null and GA works
+  /// out which it was (`assistant_asked.source`).
+  Future<void> _send(String question,
+      {String? source, String? suggestionId}) async {
     debugPrint('[_PatientAiSheetState] _send question=$question');
     final q = question.trim();
     if (q.isEmpty || _loading) return;
-    final gaSource = source ??
-        (_gaInputFromVoice ? AnalyticsValue.voice : AnalyticsValue.typed);
-    _gaInputFromVoice = false;
     // Snapshot prior turns before appending this question — the backend
     // gets what led up to this question, not the question itself twice.
     final history = _recentHistory();
@@ -321,17 +303,24 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
     final telemetry = _telemetryOrNull();
     final content = _assistantContentOrNull();
     final appLanguage = AppLocale.isBangla ? 'bn' : 'en';
-    // One correlator per question, shared by the non-PHI telemetry event and
-    // the gated question/answer content so the server can join them.
+    // One correlator per question, shared by the non-PHI telemetry event,
+    // the gated question/answer content and GA (`question_id`) so the server
+    // and reports can join them.
     final correlator = const Uuid().v4();
     final stopwatch = Stopwatch()..start();
-    _gaQuestions++;
-    Analytics.event(AnalyticsEvent.assistantAsked, {
-      AnalyticsParam.source: gaSource,
-      // A retry re-sends after a failure; it is not the SK repeating.
-      AnalyticsParam.askedAgain:
-          gaSource != AnalyticsValue.retry && askedAgain,
-    });
+    _ga.asked(
+      questionId: correlator,
+      text: q,
+      askedAgain: askedAgain,
+      source: source,
+      suggestionId: suggestionId,
+    );
+    // Sent while the mic is still on: cancel (not stop, which delivers a
+    // final result) so no late speech result refills the cleared box.
+    if (_listening) {
+      unawaited(_speech.cancel());
+      _setListening(false);
+    }
     _input.clear();
     setState(() {
       _error = null;
@@ -350,7 +339,11 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
             history: history,
           );
       stopwatch.stop();
-      _gaAnswer(ok: true, responseMs: stopwatch.elapsedMilliseconds);
+      _ga.answered(
+        questionId: correlator,
+        ok: true,
+        responseMs: stopwatch.elapsedMilliseconds,
+      );
       // Fire-and-forget, non-PHI usage telemetry (LEAP-47). No question/answer
       // text — that is PHI and must never enter a telemetry event.
       unawaited(telemetry
@@ -385,7 +378,8 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
       });
       _input.clear();
     } on AssistantException catch (e) {
-      _gaAnswer(
+      _ga.answered(
+        questionId: correlator,
         ok: false,
         responseMs: stopwatch.elapsedMilliseconds,
         failureReason: _gaFailureReason(e),
@@ -397,7 +391,8 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
       });
       _input.clear();
     } on Object catch (e) {
-      _gaAnswer(
+      _ga.answered(
+        questionId: correlator,
         ok: false,
         responseMs: stopwatch.elapsedMilliseconds,
         failureReason: _gaFailureReason(e),
@@ -634,11 +629,11 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: widget.ctx.suggestedStarters
+          children: _starters
               .map((s) => ActionChip(
-                    label: Text(s),
-                    onPressed: () =>
-                        _send(s, source: AnalyticsValue.suggested),
+                    label: Text(s.text),
+                    onPressed: () => _send(s.text,
+                        source: AnalyticsValue.suggested, suggestionId: s.id),
                   ))
               .toList(),
         ),
