@@ -38,6 +38,17 @@ Future<bool> castCounsellingVote(
     AnalyticsParam.vote: cast,
     AnalyticsParam.ratingRequired: required,
   });
+  // Empty for a helpful rating.
+  void logReasons(CounsellingRating rating) {
+    for (final reason in rating.reasons ?? const <String>[]) {
+      Analytics.event(AnalyticsEvent.helpfulnessReason, {
+        AnalyticsParam.visitId: GaVisit.currentId,
+        AnalyticsParam.helpfulnessReason: reason,
+        AnalyticsParam.ratingRequired: required,
+      });
+    }
+  }
+
   Future<CounsellingRating?> askRating() => block.ask(
     () => showCounsellingRatingSheet(
       context,
@@ -60,6 +71,7 @@ Future<bool> castCounsellingVote(
     final rating = await askRating();
     if (rating == null) return false;
     logVote(rating.vote);
+    logReasons(rating);
     unawaited(recorder.record(rating.vote, reasons: rating.reasons));
     return true;
   }
@@ -72,6 +84,7 @@ Future<bool> castCounsellingVote(
     return true;
   }
   if (rating.vote != down) logVote(rating.vote);
+  logReasons(rating);
   unawaited(recorder.record(rating.vote, reasons: rating.reasons));
   return true;
 }

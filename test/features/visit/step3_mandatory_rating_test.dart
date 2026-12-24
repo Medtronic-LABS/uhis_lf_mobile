@@ -154,6 +154,17 @@ List<Object?> _required(_CapturingSink sink) => [
       params[AnalyticsParam.ratingRequired],
 ];
 
+/// Parameters of each `helpfulness_reason`, in order.
+List<Map<String, Object>> _reasonEvents(_CapturingSink sink) => [
+  for (final (name, params) in sink.events)
+    if (name == AnalyticsEvent.helpfulnessReason) params,
+];
+
+List<Object?> _reasonCodes(_CapturingSink sink) => [
+  for (final params in _reasonEvents(sink))
+    params[AnalyticsParam.helpfulnessReason],
+];
+
 FakeRatingGate _due() => FakeRatingGate(isDue: () async => true);
 
 final _thumbUp = find.byIcon(Icons.thumb_up_alt_outlined);
@@ -802,5 +813,50 @@ void main() {
 
     expect(_required(sink), ['false']);
     await _expectBackLeaves(tester);
+  });
+
+  testWidgets('each submitted reason is logged, in canonical order', (
+    tester,
+  ) async {
+    final sink = _capture();
+    await _pumpDue(tester);
+    await _tap(tester, _thumbDown);
+    await _tap(tester, _chip(NabaStrings.reasonOther));
+    await _tap(tester, _chip(NabaStrings.reasonTooLong));
+    expect(_reasonEvents(sink), isEmpty);
+
+    await _tap(tester, _submit);
+
+    expect(_reasonCodes(sink), [
+      VisitContentHelpfulnessReason.tooLong,
+      VisitContentHelpfulnessReason.other,
+    ]);
+    expect(
+      _reasonEvents(sink).map((p) => p[AnalyticsParam.ratingRequired]),
+      ['true', 'true'],
+    );
+  });
+
+  testWidgets('voluntary dislike logs its reasons as not required', (
+    tester,
+  ) async {
+    final sink = _capture();
+    await pumpVisitFlowAtStep3(tester, planSource: _source());
+
+    await _tap(tester, _thumbDown);
+    await _submitReason(tester);
+
+    expect(_reasonCodes(sink), [VisitContentHelpfulnessReason.tooLong]);
+    expect(_reasonEvents(sink).single[AnalyticsParam.ratingRequired], 'false');
+  });
+
+  testWidgets('a helpful rating logs no reason', (tester) async {
+    final sink = _capture();
+    await _pumpDue(tester);
+    await _tap(tester, _save);
+
+    await _rateUp(tester);
+
+    expect(_reasonEvents(sink), isEmpty);
   });
 }

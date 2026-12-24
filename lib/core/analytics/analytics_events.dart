@@ -76,6 +76,9 @@ abstract final class AnalyticsEvent {
   /// Step 3 referral facility dropdown changed (facility never sent).
   static const referralFacilityChanged = 'referral_facility_changed';
   static const helpfulVote = 'helpful_vote';
+
+  /// One per reason submitted with a Not helpful vote (fixed codes only).
+  static const helpfulnessReason = 'helpfulness_reason';
   /// Whether Step 3 requires a counselling rating, and why.
   static const ratingGate = 'rating_gate';
   static const messageShared = 'message_shared';
@@ -230,6 +233,9 @@ abstract final class AnalyticsParam {
   static const vote = 'vote';
   static const reason = 'reason';
   static const ratingRequired = 'rating_required';
+
+  /// Why the message was unhelpful. [reason] belongs to `rating_gate`.
+  static const helpfulnessReason = 'helpfulness_reason';
   static const channel = 'channel';
   static const launched = 'launched';
 }

@@ -153,6 +153,10 @@ this app release, or the reasons are silently lost.
 The reasons are not put on the `helpful_vote` analytics event: a voluntary vote is logged before they are
 known. Changing a voluntary down to Helpful logs a second event.
 
+Submitting a Not helpful rating logs one `helpfulness_reason` event per selected code, with the visit
+id and whether the rating was required, so each reason can be counted. Closing the sheet logs none.
+Submitting again (after tapping the inline thumbs-down again) logs the reasons again, as it does the vote.
+
 A vote the device could not store shows "Could not save feedback". The SK still carries on.
 
 ## Ways out of Step 3
