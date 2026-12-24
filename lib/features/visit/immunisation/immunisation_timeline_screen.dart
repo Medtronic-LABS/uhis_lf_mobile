@@ -16,6 +16,7 @@ import '../../../core/db/immunisation_dao.dart';
 import '../../../core/db/patient_dao.dart';
 import '../../../core/models/patient.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/busy_sheet_guard.dart';
 import '../../patient/member_detail_repository.dart';
 import '../assessment_repository.dart';
 import '../forms/childhood_visit.dart';
@@ -699,13 +700,8 @@ class _ImmunisationTimelineScreenState
 
   Future<void> _showUpdateSheet(
       VaccineMilestone milestone, String patientName) async {
-    await showModalBottomSheet<void>(
+    await showBusyGuardedSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) {
         DateTime? patientDob;
         final dobStr = _patient?.dob ?? widget.dob;
@@ -812,13 +808,8 @@ class _ImmunisationTimelineScreenState
       patientDob = DateTime.tryParse(dobStr);
     }
 
-    final retake = await showModalBottomSheet<bool>(
+    final retake = await showBusyGuardedSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (_) => EpiScanReviewSheet(
         milestones: toReview,
         scanResult: result,
@@ -1881,9 +1872,9 @@ class _UpdateStatusSheetState extends State<_UpdateStatusSheet> {
       }
     }
 
-    setState(() => _saving = true);
     final immunisationDao = context.read<ImmunisationDao>();
     final assessmentRepo = context.read<AssessmentRepository>();
+    setState(() => _saving = true);
 
     try {
       final givenMs = _referring ? null : _givenDate.millisecondsSinceEpoch;
@@ -1960,11 +1951,12 @@ class _UpdateStatusSheetState extends State<_UpdateStatusSheet> {
 
       if (mounted) {
         unawaited(_emitVaccinationUpdateTelemetry());
-        Navigator.of(context).pop();
+        closeOwnSheet(context);
         widget.onRecorded();
       }
     } on Object catch (e) {
       debugPrint('[_UpdateStatusSheetState] save error: $e');
+    } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
@@ -2029,7 +2021,7 @@ class _UpdateStatusSheetState extends State<_UpdateStatusSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomPad = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
+    final sheet = Padding(
       padding: EdgeInsets.fromLTRB(0, 0, 0, bottomPad),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2088,7 +2080,8 @@ class _UpdateStatusSheetState extends State<_UpdateStatusSheet> {
                     child: const Icon(Icons.close_rounded,
                         size: 18, color: AppColors.textMuted),
                   ),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed:
+                      _saving ? null : () => Navigator.of(context).pop(),
                 ),
               ],
             ),
@@ -2134,7 +2127,9 @@ class _UpdateStatusSheetState extends State<_UpdateStatusSheet> {
                           firstDate: firstDate,
                           lastDate: DateTime.now(),
                         );
-                        if (picked != null) {
+                        // The save can start, or close the sheet, while the
+                        // picker is up.
+                        if (picked != null && mounted && !_saving) {
                           if (widget.prefilledDate != null &&
                               !epiSameCalendarDay(
                                   picked, widget.prefilledDate!)) {
@@ -2196,10 +2191,13 @@ class _UpdateStatusSheetState extends State<_UpdateStatusSheet> {
                         style: const TextStyle(
                             fontSize: 13, color: AppColors.textMuted),
                       ),
-                      onChanged: (id) => setState(() {
-                        _selectedFacilityId = id;
-                        _facilityError = null;
-                      }),
+                      onChanged: (id) {
+                        if (_saving) return;
+                        setState(() {
+                          _selectedFacilityId = id;
+                          _facilityError = null;
+                        });
+                      },
                       decoration: InputDecoration(
                         errorText: _facilityError,
                         contentPadding: const EdgeInsets.symmetric(
@@ -2297,7 +2295,8 @@ class _UpdateStatusSheetState extends State<_UpdateStatusSheet> {
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed:
+                            _saving ? null : () => Navigator.of(context).pop(),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.textMuted,
                           side: const BorderSide(color: Color(0xFFD1D5DB)),
@@ -2350,6 +2349,7 @@ class _UpdateStatusSheetState extends State<_UpdateStatusSheet> {
         ],
       ),
     );
+    return BusySheetGuard(busy: _saving, child: sheet);
   }
 }
 

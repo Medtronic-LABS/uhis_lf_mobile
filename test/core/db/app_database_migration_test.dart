@@ -51,4 +51,56 @@ void main() {
 
     await db.close();
   });
+
+  Future<Database> visitContentDb(String columns) async {
+    final db = await databaseFactory.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    addTearDown(db.close);
+    await db.execute(
+      'CREATE TABLE ${AppDatabase.tableVisitContentTelemetry} ($columns)',
+    );
+    await db.insert(AppDatabase.tableVisitContentTelemetry, {
+      'id': 'vc1',
+      'helpfulness_vote': 'down',
+    });
+    return db;
+  }
+
+  for (final (from, columns) in [
+    (65, 'id TEXT PRIMARY KEY, helpfulness_vote TEXT'),
+    // A developer build of v66 had a single-reason column.
+    (
+      66,
+      'id TEXT PRIMARY KEY, helpfulness_vote TEXT, helpfulness_reason TEXT',
+    ),
+  ]) {
+    test('onUpgrade from v$from adds the thumbs-down reasons column', () async {
+      final db = await visitContentDb(columns);
+
+      await AppDatabase.onUpgrade(db, from, AppDatabase.schemaVersion);
+      // A second run (column already there) is harmless.
+      await AppDatabase.onUpgrade(db, from, AppDatabase.schemaVersion);
+
+      final row =
+          (await db.query(AppDatabase.tableVisitContentTelemetry)).single;
+      expect(row, containsPair('helpfulness_vote', 'down'));
+      expect(row, containsPair('helpfulness_reasons', null));
+    });
+  }
+
+  test('onUpgrade to v67 does not swallow a failed ALTER TABLE', () async {
+    // No visit_content_telemetry table, so the column cannot be added.
+    final db = await databaseFactory.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    addTearDown(db.close);
+
+    await expectLater(
+      AppDatabase.onUpgrade(db, 66, AppDatabase.schemaVersion),
+      throwsA(isA<DatabaseException>()),
+    );
+  });
 }

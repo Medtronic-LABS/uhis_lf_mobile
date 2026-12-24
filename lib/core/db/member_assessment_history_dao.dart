@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/json_read.dart';
 import 'app_database.dart';
 import 'local_assessment_dao.dart' show AssessmentSyncStatus;
+import 'patient_dao.dart';
 
 /// Local mirror of Spice [MemberAssessmentHistoryEntity] — single source for KPI
 /// dashboard counts (not for the offline upload queue).
@@ -482,6 +483,101 @@ class MemberAssessmentHistoryDao {
         '(${List.filled(medicalReviewServices.length, '?').join(',')})',
     whereArgs: medicalReviewServices,
   );
+
+  /// Services that are not a visit by the SK.
+  static const _nonVisitServices = ['enrollment', ...medicalReviewServices];
+
+  /// The history rows that count as the practitioner's visits, joined to
+  /// their member. Bind [_ownVisitsArgs].
+  ///
+  /// Only rows stamped with the practitioner: unstamped ones can be other
+  /// workers' visits copied from the village cache.
+  static final String _ownVisitsSource =
+      'FROM $tableName h '
+      'LEFT JOIN ${AppDatabase.tableMembers} m ON m.id = h.member_id '
+      "WHERE LOWER(TRIM(COALESCE(h.service_provided, ''))) NOT IN "
+      '(${List.filled(_nonVisitServices.length, '?').join(',')}) '
+      'AND h.practitioner_id = ?';
+
+  static List<Object> _ownVisitsArgs(String practitionerId) => [
+    ..._nonVisitServices,
+    practitionerId,
+  ];
+
+  /// The practitioner's visits, synced or not. One visit is one member on one
+  /// local date, however many services or copies of a row it has.
+  Future<int> countOwnVisits({required String practitionerId}) async {
+    // The member's current FHIR id comes first, so a member registered
+    // offline is the same member before and after the server assigns it.
+    final rows = await _db.db.rawQuery('''
+SELECT COUNT(*) AS c FROM (
+  SELECT DISTINCT
+    COALESCE(NULLIF(TRIM(m.fhir_id), ''),
+             NULLIF(TRIM(h.member_fhir_id), ''),
+             'local:' || h.member_id) AS member_key,
+    date(datetime(h.visit_date, 'localtime')) AS visit_day
+  $_ownVisitsSource
+)
+WHERE member_key IS NOT NULL AND visit_day IS NOT NULL
+''', _ownVisitsArgs(practitionerId));
+    return Sqflite.firstIntValue(rows) ?? 0;
+  }
+
+  /// Whether the practitioner has a visit dated today for [patientId], which
+  /// is whatever id the visit was opened with.
+  ///
+  /// The id is resolved to one member the way the app opens a patient
+  /// ([PatientDao.localIdByAnyId]), and rows are matched on either of that member's
+  /// ids, so this counts the same member as [countOwnVisits].
+  Future<bool> hasOwnVisitToday({
+    required String practitionerId,
+    required String patientId,
+  }) async {
+    if (patientId.isEmpty) return false;
+    final member = await _memberFor(patientId);
+    // A member not on the device is only known by the id on its rows.
+    final memberMatch = member == null
+        ? 'TRIM(h.member_fhir_id) = ?'
+        : "(h.member_id = ? OR TRIM(h.member_fhir_id) = NULLIF(?, ''))";
+    final rows = await _db.db.rawQuery(
+      '''
+SELECT 1 $_ownVisitsSource
+  AND date(datetime(h.visit_date, 'localtime')) = date('now', 'localtime')
+  AND $memberMatch
+LIMIT 1
+''',
+      [
+        ..._ownVisitsArgs(practitionerId),
+        if (member == null) patientId else ...[member.id, member.fhirId],
+      ],
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// The local and FHIR ids of the member [patientId] stands for, or null
+  /// when no member on the device does.
+  Future<({int id, String fhirId})?> _memberFor(String patientId) async {
+    final localId = await PatientDao(_db).localIdByAnyId(patientId);
+    // An id that matches two members resolves to none on purpose: only rows
+    // naming it as their FHIR id then match.
+    if (localId == null) return null;
+    final rows = await _db.db.query(
+      AppDatabase.tableMembers,
+      columns: ['id', 'fhir_id'],
+      where: 'id = ?',
+      whereArgs: [localId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return (
+      id: rows.first['id'] as int,
+      fhirId: (rows.first['fhir_id'] as String?)?.trim() ?? '',
+    );
+  }
+
+  /// Whether an assessment saved on this device carries [visitId].
+  Future<bool> isSavedOnDevice(String visitId) async =>
+      (await DeviceVisitIds.load(_db.db)).contains(visitId);
 
   /// Earliest visit date the duplicate clean-up touches. Same value Spice
   /// Android passes from `LandingActivity`:

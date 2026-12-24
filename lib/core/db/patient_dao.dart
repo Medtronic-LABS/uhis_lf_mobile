@@ -47,6 +47,20 @@ class PatientVisitTimingPatch {
   final bool clearNextDueAt;
 }
 
+/// How [PatientDao.byAnyId] matched an id; [column] is the `members` column.
+enum _IdMatch {
+  patientKey(''),
+  patientServerId(''),
+  memberKey('id'),
+  memberPatientId('patient_id'),
+  memberFhirId('fhir_id'),
+  memberReferenceId('reference_id');
+
+  const _IdMatch(this.column);
+
+  final String column;
+}
+
 /// Data-access for the `patients` table and the joined
 /// `patient_programmes` row. The single home for worklist SQL — callers
 /// never compose raw queries against patient storage.
@@ -197,10 +211,73 @@ class PatientDao {
   /// (or without) a `patients` row after a partial sync — when a member is
   /// found but the patient row is missing, this self-heals by bridging.
   Future<Patient?> byAnyId(String id) async {
+    final match = await _matchAnyId(id);
+    if (match == null) return null;
+
+    final (:localId, :patient, :via, :memberRow) = match;
+    switch (via) {
+      case _IdMatch.patientKey:
+        return patient;
+      case _IdMatch.patientServerId:
+        debugPrint(
+          '[PatientDao] byAnyId: "$id" resolved via patients.patient_id',
+        );
+        return patient;
+      case _IdMatch.memberKey:
+        final healed = await _ensurePatientFromMemberRow(memberRow!);
+        if (healed != null) {
+          debugPrint('[PatientDao] byAnyId: "$id" resolved via members.id');
+        }
+        return healed;
+      case _IdMatch.memberPatientId:
+      case _IdMatch.memberFhirId:
+      case _IdMatch.memberReferenceId:
+        if (patient != null) {
+          debugPrint(
+            '[PatientDao] byAnyId: "$id" resolved via '
+            'members.${via.column} → $localId',
+          );
+          return patient;
+        }
+        final healed = await _ensurePatientFromMemberRow(memberRow!);
+        if (healed != null) {
+          debugPrint(
+            '[PatientDao] byAnyId: "$id" healed patients row via '
+            'members.${via.column} → $localId',
+          );
+        }
+        return healed;
+    }
+  }
+
+  /// The local member PK [id] stands for, resolved as [byAnyId] does, but
+  /// without writing or logging anything. Null when [id] matches nothing, or
+  /// only matches more than one member.
+  Future<String?> localIdByAnyId(String id) async =>
+      (await _matchAnyId(id))?.localId;
+
+  /// The read-only lookup behind [byAnyId]. [patient] is the stored row, or
+  /// null when only the `members` row exists.
+  Future<
+    ({
+      String localId,
+      Patient? patient,
+      _IdMatch via,
+      Map<String, Object?>? memberRow,
+    })?
+  >
+  _matchAnyId(String id) async {
     if (id.isEmpty) return null;
 
     final direct = await byId(id);
-    if (direct != null) return direct;
+    if (direct != null) {
+      return (
+        localId: direct.id,
+        patient: direct,
+        via: _IdMatch.patientKey,
+        memberRow: null,
+      );
+    }
 
     final byServerId = await _db.db.query(
       AppDatabase.tablePatients,
@@ -209,32 +286,28 @@ class PatientDao {
       limit: 1,
     );
     if (byServerId.isNotEmpty) {
-      debugPrint('[PatientDao] byAnyId: "$id" resolved via patients.patient_id');
-      return Patient.fromDb(byServerId.first);
-    }
-
-    // Direct members.id (household chips / Start Visit often pass this).
-    final byMemberPk = await _db.db.query(
-      AppDatabase.tableMembers,
-      where: 'id = ?',
-      whereArgs: [id],
-      limit: 1,
-    );
-    if (byMemberPk.length == 1) {
-      final healed = await _ensurePatientFromMemberRow(byMemberPk.first);
-      if (healed != null) {
-        debugPrint('[PatientDao] byAnyId: "$id" resolved via members.id');
-        return healed;
-      }
+      final patient = Patient.fromDb(byServerId.first);
+      return (
+        localId: patient.id,
+        patient: patient,
+        via: _IdMatch.patientServerId,
+        memberRow: null,
+      );
     }
 
     // Probed one column at a time, most-specific first: a single OR query
     // could match a different member on a lower-priority column and silently
-    // open the wrong patient's visit.
-    for (final column in const ['patient_id', 'fhir_id', 'reference_id']) {
+    // open the wrong patient's visit. `members.id` comes first: household
+    // chips / Start Visit often pass it.
+    for (final via in const [
+      _IdMatch.memberKey,
+      _IdMatch.memberPatientId,
+      _IdMatch.memberFhirId,
+      _IdMatch.memberReferenceId,
+    ]) {
       final memberRows = await _db.db.query(
         AppDatabase.tableMembers,
-        where: '$column = ?',
+        where: '${via.column} = ?',
         whereArgs: [id],
         limit: 2,
       );
@@ -244,21 +317,12 @@ class PatientDao {
       final localId = memberRows.first['id']?.toString();
       if (localId == null || localId.isEmpty) continue;
 
-      final existing = await byId(localId);
-      if (existing != null) {
-        debugPrint(
-          '[PatientDao] byAnyId: "$id" resolved via members.$column → $localId',
-        );
-        return existing;
-      }
-
-      final healed = await _ensurePatientFromMemberRow(memberRows.first);
-      if (healed != null) {
-        debugPrint(
-          '[PatientDao] byAnyId: "$id" healed patients row via members.$column → $localId',
-        );
-        return healed;
-      }
+      return (
+        localId: localId,
+        patient: await byId(localId),
+        via: via,
+        memberRow: memberRows.first,
+      );
     }
     return null;
   }
