@@ -23,6 +23,7 @@ class HouseholdMember {
     this.nidScanned = false,
     this.guardianId,
     this.guardianFhirId,
+    this.qrCode,
   });
 
   final String? id;
@@ -50,6 +51,9 @@ class HouseholdMember {
   /// Spice `HouseholdMemberEntity.guardianFhirId` — FHIR id of guardian.
   final String? guardianFhirId;
 
+  /// Optional QR code the SK assigned (Spice `qr_code`).
+  final String? qrCode;
+
   HouseholdMember copyWith({
     String? id,
     String? name,
@@ -68,6 +72,7 @@ class HouseholdMember {
     bool? nidScanned,
     String? guardianId,
     String? guardianFhirId,
+    String? qrCode,
   }) {
     return HouseholdMember(
       id: id ?? this.id,
@@ -87,6 +92,7 @@ class HouseholdMember {
       nidScanned: nidScanned ?? this.nidScanned,
       guardianId: guardianId ?? this.guardianId,
       guardianFhirId: guardianFhirId ?? this.guardianFhirId,
+      qrCode: qrCode ?? this.qrCode,
     );
   }
 
@@ -109,6 +115,7 @@ class HouseholdMember {
       'nidScanned': nidScanned,
       'guardianId': guardianId,
       'guardianFhirId': guardianFhirId,
+      'qrCode': qrCode,
     };
   }
 
@@ -131,6 +138,7 @@ class HouseholdMember {
       nidScanned: json['nidScanned'] as bool? ?? false,
       guardianId: json['guardianId'] as String?,
       guardianFhirId: json['guardianFhirId'] as String?,
+      qrCode: json['qrCode'] as String?,
     );
   }
 }
@@ -151,6 +159,7 @@ class HouseholdHeadInfo extends HouseholdMember {
     super.villageId,
     super.nidScanned,
     super.id,
+    super.qrCode,
   }) : super(relationshipToHead: 'Head');
 
   @override
@@ -172,6 +181,7 @@ class HouseholdHeadInfo extends HouseholdMember {
     bool? nidScanned,
     String? guardianId,
     String? guardianFhirId,
+    String? qrCode,
   }) {
     return HouseholdHeadInfo(
       id: id ?? this.id,
@@ -188,6 +198,7 @@ class HouseholdHeadInfo extends HouseholdMember {
       disabilityStatus: disabilityStatus ?? this.disabilityStatus,
       villageId: villageId ?? this.villageId,
       nidScanned: nidScanned ?? this.nidScanned,
+      qrCode: qrCode ?? this.qrCode,
     );
   }
 }

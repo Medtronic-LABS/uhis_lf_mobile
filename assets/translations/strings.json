@@ -8519,6 +8519,30 @@
     "bn": "নাম",
     "en": "Name"
   },
+  "memberQrAlreadyUsed": {
+    "bn": "অবৈধ QR কোড। স্ক্যান করা QR কোডটি ইতোমধ্যে অন্য একজন ব্যক্তির সাথে সংযুক্ত রয়েছে।",
+    "en": "Invalid QR Code. The scanned QR Code is already associated with a different individual."
+  },
+  "memberQrHint": {
+    "bn": "ঐচ্ছিক — এই সদস্যের সাথে একটি QR কার্ড যুক্ত করুন",
+    "en": "Optional — link a QR card to this member"
+  },
+  "memberQrLabel": {
+    "bn": "QR কোড স্ক্যান করুন",
+    "en": "Scan QR Code"
+  },
+  "memberQrLinked": {
+    "bn": "QR কোড সফলভাবে লিঙ্ক করা হয়েছে৷",
+    "en": "QR code linked successfully"
+  },
+  "memberQrRescan": {
+    "bn": "আবার স্ক্যান করুন",
+    "en": "Rescan"
+  },
+  "memberQrScanHint": {
+    "bn": "ক্যামেরাটি QR কোডের দিকে ধরুন",
+    "en": "Point the camera at the QR code"
+  },
   "memberVillageHint": {
     "bn": "বহিরাগত সদস্যদের জন্য",
     "en": "For external members"

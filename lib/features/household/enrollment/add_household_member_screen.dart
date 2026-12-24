@@ -34,11 +34,13 @@ import 'enrollment_repository.dart';
 import 'household_wire_builder.dart';
 import 'nid_ocr_service.dart';
 import 'patient_lookup_repository.dart';
+import 'qr_scan_screen.dart';
 import 'models/household_enrollment_models.dart';
 import 'widgets/enrollment_input_field.dart';
 import 'widgets/enrollment_segmented_buttons.dart';
 import 'widgets/enrollment_dropdown.dart';
 import 'widgets/enrollment_sticky_bar.dart';
+import 'widgets/member_qr_field.dart';
 
 /// Screen for adding a new household member.
 ///
@@ -226,6 +228,11 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   String? _maritalStatus;
   String? _disabilityStatus;
   bool _nidScanned = false;
+
+  /// Optional QR code linked to this member (LEAP-306).
+  String? _qrCode;
+  String? _qrError;
+  bool _qrScanning = false;
   String? _idType;
   String? _ageSummary;
 
@@ -931,6 +938,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       nidScanned: _nidScanned,
       guardianId: _needsGuardian ? _guardianId : null,
       guardianFhirId: _needsGuardian ? _guardianFhirIdFor(_guardianId) : null,
+      qrCode: _qrCode,
     );
 
     if (widget.isStandalone) {
@@ -946,6 +954,31 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         ),
       );
       context.pop();
+    }
+  }
+
+  /// Opens the scanner and links the code unless another member holds it
+  /// (Spice `validateQRCodeLocally`). In a new household the members added
+  /// so far are not in the members table yet, so they are checked too.
+  Future<void> _scanQr(EnrollmentController controller) async {
+    setState(() => _qrScanning = true);
+    try {
+      final code = (await scanQrCode(context))?.trim();
+      if (!mounted || code == null || code.isEmpty) return;
+      final takenOnPhone =
+          await context.read<MemberDao>().isQrCodeTaken(code);
+      final takenInBatch =
+          !widget.isStandalone && controller.qrCodeInBatch(code);
+      if (!mounted) return;
+      final taken = takenOnPhone || takenInBatch;
+      // Spice showErrorQRScanned drops the code (resultHashMap.remove), so a
+      // rescan that hits a taken code leaves the member with none linked.
+      setState(() {
+        _qrCode = taken ? null : code;
+        _qrError = taken ? EnrollmentStrings.memberQrAlreadyUsed : null;
+      });
+    } finally {
+      if (mounted) setState(() => _qrScanning = false);
     }
   }
 
@@ -1086,6 +1119,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           createdByRoleName: registrar.role,
           maritalStatus: ids.maritalStatus(member.maritalStatus),
           disability: ids.disability(member.disabilityStatus),
+          qrCode: member.qrCode,
           guardianId: member.guardianId,
           guardianFhirId: member.guardianFhirId,
           isHouseholdHead: false,
@@ -1809,6 +1843,24 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                         fontSize: 11,
                         color: AppColors.textMuted,
                       ),
+                    ),
+                    const SizedBox(height: 20),
+
+                    // ── Q10: QR code (optional) ─────────────────────────────
+                    _QuestionLabel(
+                      number: 'Q10',
+                      text: EnrollmentStrings.memberQrLabel,
+                    ),
+                    const SizedBox(height: 10),
+                    MemberQrField(
+                      qrCode: _qrCode,
+                      errorText: _qrError,
+                      scanning: _qrScanning,
+                      onScan: () => _scanQr(controller),
+                      onRemove: () => setState(() {
+                        _qrCode = null;
+                        _qrError = null;
+                      }),
                     ),
                     const SizedBox(height: 20),
 

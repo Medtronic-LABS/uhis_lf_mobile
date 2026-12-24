@@ -5477,6 +5477,21 @@ abstract final class EnrollmentStrings {
   static String get continueArrow => getTranslatedString('continueArrow', 'Continue →');
   static String get saveMemberCTA => getTranslatedString('saveMemberCTA', 'Save Member →');
 
+  // ── Member QR code (LEAP-306, Spice member_registration.json qrCard) ──
+  static String get memberQrLabel =>
+      getTranslatedString('memberQrLabel', 'Scan QR Code');
+  static String get memberQrHint => getTranslatedString(
+      'memberQrHint', 'Optional — link a QR card to this member');
+  static String get memberQrLinked =>
+      getTranslatedString('memberQrLinked', 'QR code linked successfully');
+  static String get memberQrRescan =>
+      getTranslatedString('memberQrRescan', 'Rescan');
+  static String get memberQrScanHint => getTranslatedString(
+      'memberQrScanHint', 'Point the camera at the QR code');
+  static String get memberQrAlreadyUsed => getTranslatedString(
+      'memberQrAlreadyUsed',
+      'Invalid QR Code. The scanned QR Code is already associated with a '
+          'different individual.');
   static String get nidScanButtonLabel => getTranslatedString('nidScanButtonLabel', 'Scan NID card to read number');
   static String get nidNumberLabel =>
       getTranslatedString('nidNumberLabel', 'National ID');
