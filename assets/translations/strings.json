@@ -8535,6 +8535,10 @@
     "bn": "QR কোড সফলভাবে লিঙ্ক করা হয়েছে৷",
     "en": "QR code linked successfully"
   },
+  "memberQrRequiredError": {
+    "bn": "QR কোড লিঙ্ক করা বাধ্যতামূলক",
+    "en": "Linking QR code is mandatory"
+  },
   "memberQrRescan": {
     "bn": "আবার স্ক্যান করুন",
     "en": "Rescan"

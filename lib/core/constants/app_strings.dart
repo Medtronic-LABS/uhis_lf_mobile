@@ -5484,6 +5484,8 @@ abstract final class EnrollmentStrings {
       'memberQrHint', 'Optional — link a QR card to this member');
   static String get memberQrLinked =>
       getTranslatedString('memberQrLinked', 'QR code linked successfully');
+  static String get memberQrRequiredError => getTranslatedString(
+      'memberQrRequiredError', 'Linking QR code is mandatory');
   static String get memberQrRescan =>
       getTranslatedString('memberQrRescan', 'Rescan');
   static String get memberQrScanHint => getTranslatedString(

@@ -21,6 +21,7 @@ import '../../../core/sync/sync_activity.dart';
 import 'enrollment_dob.dart';
 import 'enrollment_id_number.dart';
 import 'enrollment_mobile_number.dart';
+import 'enrollment_form_config.dart';
 import 'enrollment_option_ids.dart';
 import 'enrollment_repository.dart';
 import 'household_wire_builder.dart';
@@ -307,6 +308,10 @@ class EnrollmentController extends ChangeNotifier {
         _householdHead!.maritalStatus.isEmpty) {
       errors.add(EnrollmentStrings.maritalStatusRequiredError);
     }
+    if (EnrollmentFormConfig.qrCodeMandatory &&
+        (_householdHead!.qrCode?.trim() ?? '').isEmpty) {
+      errors.add(EnrollmentStrings.memberQrRequiredError);
+    }
     // Android member_registration.json: disability mandatory for head too.
     final headDisability = _householdHead!.disabilityStatus.trim();
     if (headDisability.isEmpty ||
@@ -374,6 +379,10 @@ class EnrollmentController extends ChangeNotifier {
     if (EnrollmentDob.needsGuardian(dob, ageYears: member.age) &&
         (member.guardianId == null || member.guardianId!.isEmpty)) {
       errors.add(CommonStrings.required);
+    }
+    if (EnrollmentFormConfig.qrCodeMandatory &&
+        (member.qrCode?.trim() ?? '').isEmpty) {
+      errors.add(EnrollmentStrings.memberQrRequiredError);
     }
 
     return errors;

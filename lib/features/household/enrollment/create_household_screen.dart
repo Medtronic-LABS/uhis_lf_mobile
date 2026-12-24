@@ -25,6 +25,7 @@ import 'widgets/enrollment_segmented_buttons.dart';
 import 'widgets/enrollment_dropdown.dart';
 import 'widgets/enrollment_sticky_bar.dart';
 import 'widgets/member_qr_field.dart';
+import 'enrollment_form_config.dart';
 
 enum _DuplicateAction { cancel, viewRecord, continueAnyway }
 
@@ -1192,7 +1193,7 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    // ── QR code (optional, LEAP-306) ─────────────────────
+                    // ── QR code (LEAP-306; EnrollmentFormConfig) ─────────
                     Text(
                       EnrollmentStrings.memberQrLabel,
                       style: const TextStyle(
@@ -1205,6 +1206,7 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
                       qrCode: _qrCode,
                       errorText: _qrError,
                       scanning: _qrScanning,
+                      mandatory: EnrollmentFormConfig.qrCodeMandatory,
                       onScan: () => _scanQr(controller),
                       onRemove: () => setState(() {
                         _qrCode = null;

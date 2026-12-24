@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/theme/app_theme.dart';
 
-/// Optional "Scan QR Code" field on the member form (Spice `QRView`).
+/// "Scan QR Code" field on the member form (Spice `QRView`).
 ///
-/// Empty: one outlined scan button. Linked: the code with Rescan and Remove.
+/// Empty: one outlined scan button. Linked: "QR code linked successfully"
+/// with Rescan and Remove. As in UHIS, the scanned value itself is not shown.
+/// [mandatory] comes from `EnrollmentFormConfig.qrCodeMandatory`; the
+/// "Optional" hint is only shown when the field is optional.
 /// The field only shows state — the screen scans and decides whether a code
 /// may be used, then passes [qrCode] / [errorText] back in.
 class MemberQrField extends StatelessWidget {
@@ -15,6 +18,7 @@ class MemberQrField extends StatelessWidget {
     required this.onRemove,
     this.errorText,
     this.scanning = false,
+    this.mandatory = false,
     super.key,
   });
 
@@ -30,6 +34,9 @@ class MemberQrField extends StatelessWidget {
   /// The scanner is open or the code is being checked.
   final bool scanning;
 
+  /// Linking a code is required (form config `isMandatory`).
+  final bool mandatory;
+
   @override
   Widget build(BuildContext context) {
     final code = qrCode;
@@ -40,7 +47,6 @@ class MemberQrField extends StatelessWidget {
       children: [
         if (linked)
           _LinkedCode(
-            code: code,
             onRescan: scanning ? null : onScan,
             onRemove: scanning ? null : onRemove,
           )
@@ -68,7 +74,7 @@ class MemberQrField extends StatelessWidget {
               color: AppColors.statusCritical,
             ),
           )
-        else
+        else if (!mandatory)
           Text(
             EnrollmentStrings.memberQrHint,
             style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
@@ -79,13 +85,8 @@ class MemberQrField extends StatelessWidget {
 }
 
 class _LinkedCode extends StatelessWidget {
-  const _LinkedCode({
-    required this.code,
-    required this.onRescan,
-    required this.onRemove,
-  });
+  const _LinkedCode({required this.onRescan, required this.onRemove});
 
-  final String code;
   final VoidCallback? onRescan;
   final VoidCallback? onRemove;
 
@@ -121,14 +122,6 @@ class _LinkedCode extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            code,
-            key: const Key('memberQrValue'),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,

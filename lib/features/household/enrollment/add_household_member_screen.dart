@@ -41,6 +41,7 @@ import 'widgets/enrollment_segmented_buttons.dart';
 import 'widgets/enrollment_dropdown.dart';
 import 'widgets/enrollment_sticky_bar.dart';
 import 'widgets/member_qr_field.dart';
+import 'enrollment_form_config.dart';
 
 /// Screen for adding a new household member.
 ///
@@ -276,7 +277,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
 
   static const _validationOrder = [
     'name', 'idType', 'idNumber', 'phoneCategory', 'mobile', 'dob', 'gender',
-    'maritalStatus', 'guardian', 'disability',
+    'maritalStatus', 'guardian', 'disability', 'qrCode',
   ];
 
   GlobalKey _key(String name) =>
@@ -890,6 +891,9 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         requiredMessage: CommonStrings.required,
       ),
       if (_disabilityStatus == null) 'disability': CommonStrings.required,
+      if (EnrollmentFormConfig.qrCodeMandatory &&
+          (_qrCode?.trim() ?? '').isEmpty)
+        'qrCode': EnrollmentStrings.memberQrRequiredError,
     };
     if (errors.isNotEmpty) {
       setState(() => _fieldErrors = errors);
@@ -976,6 +980,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       setState(() {
         _qrCode = taken ? null : code;
         _qrError = taken ? EnrollmentStrings.memberQrAlreadyUsed : null;
+        if (!taken) _fieldErrors.remove('qrCode');
       });
     } finally {
       if (mounted) setState(() => _qrScanning = false);
@@ -1846,16 +1851,18 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                     ),
                     const SizedBox(height: 20),
 
-                    // ── Q10: QR code (optional) ─────────────────────────────
+                    // ── Q10: QR code (EnrollmentFormConfig.qrCodeMandatory) ──
                     _QuestionLabel(
                       number: 'Q10',
                       text: EnrollmentStrings.memberQrLabel,
                     ),
                     const SizedBox(height: 10),
                     MemberQrField(
+                      key: _key('qrCode'),
                       qrCode: _qrCode,
-                      errorText: _qrError,
+                      errorText: _qrError ?? _fieldErrors['qrCode'],
                       scanning: _qrScanning,
+                      mandatory: EnrollmentFormConfig.qrCodeMandatory,
                       onScan: () => _scanQr(controller),
                       onRemove: () => setState(() {
                         _qrCode = null;
