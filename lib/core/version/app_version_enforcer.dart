@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../auth/auth_state.dart';
 import '../constants/app_strings.dart';
 import 'app_update_flow.dart';
 import 'app_version_service.dart';
@@ -17,7 +18,9 @@ import 'app_version_service.dart';
 Future<void> goHomeIfUpToDate(BuildContext context) async {
   if (!context.mounted) return;
   final service = context.read<AppVersionEnforcer>().service;
-  final result = await service.cachedResult();
+  final result = await service.cachedResult(
+    userName: context.read<AuthState>().username,
+  );
   if (!context.mounted) return;
   if (result is AppVersionUpdateRequired) {
     await showAppUpdateRequiredDialog(

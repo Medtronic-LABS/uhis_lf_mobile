@@ -248,23 +248,37 @@ class AuthRepository {
       throw AuthException(extractLoginErrorMessage(resp.data) ?? AuthStrings.invalidCredentials);
     }
 
+    // On web, Dio's BrowserHttpClientAdapter returns raw JSON text (String)
+    // rather than a decoded Map; decode manually when needed.
+    dynamic loginData = resp.data;
+    if (loginData is String && loginData.isNotEmpty) {
+      try { loginData = jsonDecode(loginData); } catch (_) {} // intentional: web Dio returns String instead of Map
+    }
+    // The version check below calls Frappe on this session; give it the
+    // tenant now (in memory only) so it sends `tenantId` like every other
+    // call. `_loadFromLoginResponse` sets and persists it again after.
+    final loginTenant = loginData is Map ? loginData['tenantId'] : null;
+    if (loginTenant != null) _api.setTenantId(loginTenant.toString());
+
     // Android LoginRepository parity: version gate runs after auth cookies exist
     // but before persisting the signed-in session locally.
-    final versionResult = await _appVersionService.check();
+    final versionResult = await _appVersionService.check(userName: username);
     switch (versionResult) {
       case AppVersionUpToDate():
       case AppVersionUpdateAvailable():
         break;
       case AppVersionUpdateRequired(:final minVersionLabel):
+        _api.setTenantId(null);
         await _api.clearSession();
         throw AppUpdateRequiredException(
           AppUpdateStrings.forcedUpdateMessage(minVersionLabel),
         );
       case AppVersionCheckFailed():
         // No policy reachable and none cached (LEAP-144): fail open. Blocking
-        // here would lock every SK out whenever the AI service is down; the
-        // home gate re-checks once it is reachable, and any policy seen
-        // before keeps being enforced from cache.
+        // here would lock every SK out whenever the backend is down. The
+        // home screen re-checks (AppVersionHomeGate, on open and on resume),
+        // and any policy this user saw before keeps being enforced from
+        // cache.
         debugPrint('[Auth] app-version check unavailable — continuing login');
     }
 
@@ -273,12 +287,6 @@ class AuthRepository {
     // Persist hash for offline password verification (Spice Android parity).
     await _storage.write(key: _kOfflinePasswordHash, value: hashedPwd);
     // Extract profile directly from login response — no separate profile call.
-    // On web, Dio's BrowserHttpClientAdapter returns raw JSON text (String)
-    // rather than a decoded Map; decode manually when needed.
-    dynamic loginData = resp.data;
-    if (loginData is String && loginData.isNotEmpty) {
-      try { loginData = jsonDecode(loginData); } catch (_) {} // intentional: web Dio returns String instead of Map
-    }
     if (loginData is Map) {
       await _loadFromLoginResponse(loginData);
     }
