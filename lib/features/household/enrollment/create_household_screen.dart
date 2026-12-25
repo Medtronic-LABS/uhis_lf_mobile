@@ -18,11 +18,14 @@ import 'enrollment_controller.dart';
 import 'enrollment_dob.dart';
 import 'enrollment_id_number.dart';
 import 'enrollment_mobile_number.dart';
+import 'qr_scan_screen.dart';
 import 'widgets/enrollment_section_header.dart';
 import 'widgets/enrollment_input_field.dart';
 import 'widgets/enrollment_segmented_buttons.dart';
 import 'widgets/enrollment_dropdown.dart';
 import 'widgets/enrollment_sticky_bar.dart';
+import 'widgets/member_qr_field.dart';
+import 'enrollment_form_config.dart';
 
 enum _DuplicateAction { cancel, viewRecord, continueAnyway }
 
@@ -131,6 +134,11 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
   String? _maritalStatus;
   String? _disabilityStatus;
   bool _prefilledFromScan = false;
+
+  /// Optional QR code linked to the head (LEAP-306).
+  String? _qrCode;
+  String? _qrError;
+  bool _qrScanning = false;
 
   // GA (LEAP-152): form open time and whether scanned details were cleared.
   final int _gaOpenedAtMs = DateTime.now().millisecondsSinceEpoch;
@@ -425,6 +433,28 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
     );
   }
 
+  /// Opens the scanner and links the code to the head unless another member
+  /// holds it (Spice `validateQRCodeLocally`). Same rule as the add-member
+  /// form: a taken code is dropped, so nothing stays linked.
+  Future<void> _scanQr(EnrollmentController controller) async {
+    setState(() => _qrScanning = true);
+    try {
+      final code = (await scanQrCode(context))?.trim();
+      if (!mounted || code == null || code.isEmpty) return;
+      final takenOnPhone =
+          await context.read<MemberDao>().isQrCodeTaken(code);
+      final taken = takenOnPhone ||
+          controller.qrCodeInBatch(code, includeHead: false);
+      if (!mounted) return;
+      setState(() {
+        _qrCode = taken ? null : code;
+        _qrError = taken ? EnrollmentStrings.memberQrAlreadyUsed : null;
+      });
+    } finally {
+      if (mounted) setState(() => _qrScanning = false);
+    }
+  }
+
   Future<void> _handleSubmit(EnrollmentController controller) async {
     final errors = _runValidation();
     if (errors.isNotEmpty) {
@@ -489,6 +519,7 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
       maritalStatus: _maritalStatus ?? '',
       disabilityStatus: _disabilityStatus!,
       nidScanned: widget.fromNidScan && _prefilledFromScan,
+      qrCode: _qrCode,
     );
 
     final controllerErrors = [
@@ -1159,6 +1190,28 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
                         fontSize: 11,
                         color: AppColors.textMuted,
                       ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // ── QR code (LEAP-306; EnrollmentFormConfig) ─────────
+                    Text(
+                      EnrollmentStrings.memberQrLabel,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    MemberQrField(
+                      qrCode: _qrCode,
+                      errorText: _qrError,
+                      scanning: _qrScanning,
+                      mandatory: EnrollmentFormConfig.qrCodeMandatory,
+                      onScan: () => _scanQr(controller),
+                      onRemove: () => setState(() {
+                        _qrCode = null;
+                        _qrError = null;
+                      }),
                     ),
                     const SizedBox(height: 8),
                   ],

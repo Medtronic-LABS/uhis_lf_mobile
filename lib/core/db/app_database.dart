@@ -24,7 +24,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 65;
+  static const int schemaVersion = 66;
   static const String _fileName = 'uhis_offline.db';
 
   static const String tableHouseholds = 'households';
@@ -226,6 +226,7 @@ class AppDatabase {
         mother_reference_id TEXT,
         marital_status TEXT,
         disability TEXT,
+        qr_code TEXT,
         guardian_id TEXT,
         guardian_fhir_id TEXT,
         latitude REAL,
@@ -2624,6 +2625,18 @@ class AppDatabase {
       try {
         await db.execute(
           'ALTER TABLE $tablePregnancyDetail ADD COLUMN pnc_visit_no INTEGER',
+        );
+      } catch (_) {
+        /* column already present */
+      }
+    }
+    if (from < 66) {
+      // v66 — member QR code (Spice HouseholdMemberEntity.qr_code), assigned
+      // optionally when the SK adds a member. Pulled rows fill it on the next
+      // member sync; nothing to backfill.
+      try {
+        await db.execute(
+          'ALTER TABLE $tableMembers ADD COLUMN qr_code TEXT',
         );
       } catch (_) {
         /* column already present */

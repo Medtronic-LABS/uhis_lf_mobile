@@ -41,6 +41,7 @@ class HouseholdMemberEntity {
     this.motherReferenceId,
     this.maritalStatus,
     this.disability,
+    this.qrCode,
     this.guardianId,
     this.guardianFhirId,
     this.latitude,
@@ -95,6 +96,9 @@ class HouseholdMemberEntity {
   final String? motherReferenceId;
   final String? maritalStatus;
   final String? disability;
+
+  /// QR code the SK assigned (Spice `qr_code`). Optional.
+  final String? qrCode;
   final String? guardianId;
   final String? guardianFhirId;
   final double? latitude;
@@ -142,6 +146,7 @@ class HouseholdMemberEntity {
       'mother_reference_id': motherReferenceId,
       'marital_status': maritalStatus,
       'disability': disability,
+      'qr_code': qrCode,
       'guardian_id': guardianId,
       'guardian_fhir_id': guardianFhirId,
       'latitude': latitude,
@@ -194,6 +199,7 @@ class HouseholdMemberEntity {
     String? motherReferenceId,
     String? maritalStatus,
     String? disability,
+    String? qrCode,
     String? guardianId,
     String? guardianFhirId,
     double? latitude,
@@ -241,6 +247,7 @@ class HouseholdMemberEntity {
       motherReferenceId: motherReferenceId ?? this.motherReferenceId,
       maritalStatus: maritalStatus ?? this.maritalStatus,
       disability: disability ?? this.disability,
+      qrCode: qrCode ?? this.qrCode,
       guardianId: guardianId ?? this.guardianId,
       guardianFhirId: guardianFhirId ?? this.guardianFhirId,
       latitude: latitude ?? this.latitude,
@@ -304,6 +311,7 @@ class HouseholdMemberEntity {
       motherReferenceId: row['mother_reference_id'] as String?,
       maritalStatus: row['marital_status'] as String?,
       disability: row['disability'] as String?,
+      qrCode: row['qr_code'] as String?,
       guardianId: row['guardian_id'] as String?,
       guardianFhirId: row['guardian_fhir_id'] as String?,
       latitude: (row['latitude'] as num?)?.toDouble(),
@@ -402,6 +410,7 @@ class HouseholdMemberEntity {
           str('motherReferenceId') ?? str('mother_reference_id'),
       maritalStatus: str('maritalStatus') ?? str('marital_status'),
       disability: str('disability'),
+      qrCode: str('qrCode') ?? str('qr_code'),
       guardianId: str('guardianId') ?? str('guardian_id'),
       guardianFhirId: str('guardianFhirId') ?? str('guardian_fhir_id'),
       latitude: (json['latitude'] as num?)?.toDouble(),
@@ -667,6 +676,9 @@ class MemberDao {
             keepStoredIfMissing(entity.villageName, existing.villageName),
         subVillageName:
             keepStoredIfMissing(entity.subVillageName, existing.subVillageName),
+        // A server row without the QR (an older server, or a pull that raced
+        // the push) must not wipe the one the SK assigned on this phone.
+        qrCode: keepStoredIfMissing(entity.qrCode, existing.qrCode),
       );
       await tx.update(
         AppDatabase.tableMembers,
@@ -963,6 +975,26 @@ class MemberDao {
     );
     if (rows.isNotEmpty) return HouseholdMemberEntity.fromDb(rows.first);
     return getByFhirId(id);
+  }
+
+  /// Whether another member on this phone already holds [qrCode].
+  ///
+  /// Spice `MemberDAO.getMemberByQRCode`: the check is local only, and
+  /// [excludeMemberId] (the member being edited) is skipped so its own code
+  /// is not reported as taken.
+  Future<bool> isQrCodeTaken(String qrCode, {String? excludeMemberId}) async {
+    final code = qrCode.trim();
+    if (code.isEmpty) return false;
+    final exclude = excludeMemberId == null || excludeMemberId.isEmpty
+        ? null
+        : (int.tryParse(excludeMemberId) ?? excludeMemberId);
+    final rows = await _db.db.rawQuery(
+      'SELECT 1 FROM ${AppDatabase.tableMembers} '
+      'WHERE qr_code = ?${exclude == null ? '' : ' AND id != ?'} '
+      'LIMIT 1',
+      [code, ?exclude],
+    );
+    return rows.isNotEmpty;
   }
 
   /// Get member by patient ID (LOCAL query, no network).

@@ -268,6 +268,39 @@ void main() {
     expect(wire.containsKey('provenance'), isFalse);
   });
 
+  group('member QR code (LEAP-306)', () {
+    HouseholdMemberEntity memberWithQr(String? qr) => HouseholdMemberEntity(
+          id: '11',
+          referenceId: '11',
+          name: 'Rahima',
+          gender: 'female',
+          dob: '1995-03-02',
+          villageId: '5',
+          isActive: true,
+          qrCode: qr,
+        );
+
+    test('sends qrCode when the member has one', () {
+      final wire = builder.member(
+        memberWithQr(' QR-123 '),
+        provenance: provenance,
+        nestedUnderHousehold: false,
+      );
+      expect(wire['qrCode'], 'QR-123');
+    });
+
+    test('leaves qrCode out when none is linked', () {
+      for (final qr in [null, '', '  ']) {
+        final wire = builder.member(
+          memberWithQr(qr),
+          provenance: provenance,
+          nestedUnderHousehold: false,
+        );
+        expect(wire.containsKey('qrCode'), isFalse, reason: 'qr=$qr');
+      }
+    });
+  });
+
   test('legacy household with village == sub-village sends village only', () {
     final hh = HouseholdEntity(
       id: '3',
