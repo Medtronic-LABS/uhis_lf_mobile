@@ -667,6 +667,9 @@ class MemberDao {
             keepStoredIfMissing(entity.villageName, existing.villageName),
         subVillageName:
             keepStoredIfMissing(entity.subVillageName, existing.subVillageName),
+        // LEAP-304: a member's created_at feeds the household "Last Visit";
+        // a pull without createdAt must not blank it.
+        createdAt: existing.createdAt ?? entity.createdAt,
       );
       await tx.update(
         AppDatabase.tableMembers,

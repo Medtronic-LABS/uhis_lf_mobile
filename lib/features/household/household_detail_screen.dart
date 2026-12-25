@@ -12,6 +12,7 @@ import '../../core/analytics/analytics_events.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/db/app_database.dart';
 import '../../core/db/assessment_dao.dart';
+import '../../core/db/household_dao.dart';
 import '../../core/db/local_assessment_dao.dart';
 import '../../core/db/member_dao.dart';
 import '../../core/db/patient_dao.dart';
@@ -31,6 +32,7 @@ import 'enrollment/widgets/enrollment_sticky_bar.dart';
 import '../visit/widgets/mission_queue_card.dart';
 import '../../core/i18n/app_date_format.dart';
 import '../../core/rmnch/deceased_reason.dart';
+import 'household_last_activity.dart';
 import 'member_assessment_lookup.dart';
 import 'member_deceased_dialog.dart';
 
@@ -478,6 +480,7 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
     final hierarchy = context.read<UserHierarchyService>();
     final memberDao = context.read<MemberDao>();
     final patientDao = context.read<PatientDao>();
+    final householdDao = context.read<HouseholdDao>();
     await hierarchy.prefetch();
 
     // Resolve village name using household field first, then member sub-village
@@ -510,6 +513,14 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
         if (lastVisitAt == null || dt.isAfter(lastVisitAt)) lastVisitAt = dt;
       }
     }
+
+    final householdId = _household.id;
+    lastVisitAt = householdLastActivity(
+      lastVisit: lastVisitAt,
+      recordCreatedMs: householdId == null
+          ? null
+          : await _recordCreatedMs(householdDao, householdId),
+    );
 
     ConsoleLog.banner('[HouseholdDetail] _enrichMeta'
         ' village=$villageName ssName=$ssName lastVisit=$lastVisitAt');
@@ -570,7 +581,11 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
           LocalAssessmentDao(context.read<AppDatabase>());
       final hierarchy = context.read<UserHierarchyService>();
       final repo = context.read<DashboardRepository>();
+      final householdDao = context.read<HouseholdDao>();
       await _timed('hierarchy prefetch', hierarchy.prefetch());
+      // Household / member registration time, for the last-activity date.
+      final recordCreatedMs =
+          await _recordCreatedMs(householdDao, householdId);
 
       // `householdId` is the local household PK for every in-app entry point,
       // but the Patient Context strip can hand us a server id — resolve both.
@@ -600,7 +615,10 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
         );
         final ssName = _resolveSsName(
             localMembers.first.shasthyaShebikaId, hierarchy);
-        final lastVisitAt = _householdLastVisit(enriched);
+        final lastVisitAt = householdLastActivity(
+          lastVisit: _householdLastVisit(enriched),
+          recordCreatedMs: recordCreatedMs,
+        );
         final derivedName = _deriveHouseholdName(
           existingName: _household.name,
           members: enriched,
@@ -636,6 +654,9 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
       // enrichment as the local-cache path — otherwise a household with no
       // local cache yet (first sync) would silently show an unbadged,
       // service-history-less roster with no indication anything is missing.
+      // `getHouseholdById` reads the same local household row (by local PK)
+      // that `recordCreatedMs` was read from above, so the registration date
+      // is already covered here; nothing is written in between.
       final householdData = await _timed(
           'API getHouseholdById', repo.getHouseholdById(householdId));
 
@@ -652,7 +673,10 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
             ? _resolveSsName(
                 localMembers.firstOrNull?.shasthyaShebikaId, hierarchy)
             : null;
-        final lastVisitAt = _householdLastVisit(enriched);
+        final lastVisitAt = householdLastActivity(
+          lastVisit: _householdLastVisit(enriched),
+          recordCreatedMs: recordCreatedMs,
+        );
         final derivedName = _deriveHouseholdName(
           existingName: updated.name,
           members: enriched,
@@ -821,6 +845,17 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
         ?.where((ss) => ss.id == shebikaId)
         .firstOrNull
         ?.name;
+  }
+
+  /// When the household or its newest member was registered; null if the
+  /// read fails, so the date falls back to the visit date alone.
+  Future<int?> _recordCreatedMs(HouseholdDao dao, String householdId) async {
+    try {
+      return await dao.lastRecordCreatedMs(householdId);
+    } catch (e) {
+      debugPrint('[HouseholdDetail] registration time lookup failed: $e');
+      return null;
+    }
   }
 
   DateTime? _householdLastVisit(List<HouseholdMemberData> members) {
