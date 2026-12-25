@@ -1163,7 +1163,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
         syncedVisits: visits.synced,
       );
       debugPrint(
-        '[NcdGap] patientId=$patientId device=${visits.device.length} '
+        '[NcdGap] device=${visits.device.length} '
         'synced=${visits.synced.length} last=${gap.lastVisitAt} '
         'locked=${gap.locked} daily=${gap.dailyLimitReached}',
       );
@@ -1195,6 +1195,22 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
         _scheduleNcdRecheck();
       },
     );
+  }
+
+  /// Re-evaluates the NCD lock against the clock now and returns whether it
+  /// still holds. Called when the SK taps the locked NCD card: Android pauses
+  /// the recheck [Timer] while the phone sleeps, so it can fire late.
+  bool _recheckNcdLock() {
+    final gap = NcdServiceGap.evaluate(
+      deviceVisits: _ncdVisits.device,
+      syncedVisits: _ncdVisits.synced,
+    );
+    if (gap.locked != _ncdServiceGap.locked ||
+        gap.unlocksAt != _ncdServiceGap.unlocksAt) {
+      setState(() => _ncdServiceGap = gap);
+      _scheduleNcdRecheck();
+    }
+    return gap.locked;
   }
 
   /// Shows the ANC-blocked dialog, relocated here from
@@ -1449,6 +1465,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
                         isDelivery: _isDelivery,
                         ancRevisitStatus: _ancRevisitStatus,
                         ncdServiceGap: _ncdServiceGap,
+                        recheckNcdLock: _recheckNcdLock,
                         openPregnancyEpisode: _openPregnancyEpisode,
                         onProgrammeToggle: (programme, selected) {
                           setState(() {
@@ -2570,6 +2587,7 @@ class _InlineServiceSelector extends StatelessWidget {
     required this.isDelivery,
     this.ancRevisitStatus = _AncRevisitStatus.unknown,
     this.ncdServiceGap = NcdServiceGap.open,
+    this.recheckNcdLock,
     this.openPregnancyEpisode,
     required this.onProgrammeToggle,
     required this.onPWToggle,
@@ -2596,6 +2614,10 @@ class _InlineServiceSelector extends StatelessWidget {
 
   /// Locks the NCD card inside Spice's 2-hour gap / 2-per-day cap.
   final NcdServiceGap ncdServiceGap;
+
+  /// Re-checks the NCD lock against the clock on a tap of the locked card;
+  /// returns whether it still holds.
+  final bool Function()? recheckNcdLock;
 
   /// RMNCH-relevant open episode (Spice `memberPregnancyDetail`) — stale /
   /// lapsed pregnancies are nulled so Step 1 matches Spice Assessment menus.
@@ -2826,7 +2848,11 @@ class _InlineServiceSelector extends StatelessWidget {
       return;
     }
     final alreadySelected = _isCardSelected(card);
-    if (_isLocked(card) && !alreadySelected) {
+    var locked = _isLocked(card);
+    if (locked && card.programme == Programme.ncd && recheckNcdLock != null) {
+      locked = recheckNcdLock!();
+    }
+    if (locked && !alreadySelected) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
