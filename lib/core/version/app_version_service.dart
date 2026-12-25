@@ -99,12 +99,15 @@ class AppVersionPolicy {
   }
 
   Map<String, Object?> toJson() => {
-        'minAppVersionCode': minAppVersionCode,
-        'minAppVersionLabel': minAppVersionLabel,
-        'latestAppVersionCode': latestAppVersionCode,
-        'latestAppVersionLabel': latestAppVersionLabel,
-        'versionCheckExempt': versionCheckExempt,
-      };
+    'minAppVersionCode': minAppVersionCode,
+    'minAppVersionLabel': minAppVersionLabel,
+    'latestAppVersionCode': latestAppVersionCode,
+    'latestAppVersionLabel': latestAppVersionLabel,
+    'versionCheckExempt': versionCheckExempt,
+  };
+
+  /// Neither code is set (Frappe sends 0 for a blank field).
+  bool get isUnset => minAppVersionCode <= 0 && latestAppVersionCode <= 0;
 
   /// Decision for an installed build. An unknown build code (`<= 0`, i.e.
   /// package info failed to load) is treated as up to date rather than
@@ -132,9 +135,13 @@ class AppVersionPolicy {
 
 /// Persists the last policy the server returned so the force-update gate
 /// still holds on PIN/biometric unlock while offline.
+///
+/// Kept per user: Frappe applies a User App Control override (e.g. a lower
+/// minimum for an exempt QA login) to that user's response, so one user's
+/// policy must not decide for the next user on a shared phone.
 abstract interface class AppVersionPolicyStore {
-  Future<AppVersionPolicy?> read();
-  Future<void> write(AppVersionPolicy policy);
+  Future<AppVersionPolicy?> read(String? userName);
+  Future<void> write(String? userName, AppVersionPolicy policy);
 }
 
 class SecureAppVersionPolicyStore implements AppVersionPolicyStore {
@@ -144,13 +151,24 @@ class SecureAppVersionPolicyStore implements AppVersionPolicyStore {
     ),
   ]);
 
-  static const String _key = 'app_version_policy_v1';
+  /// Device-wide policy cached by builds before LEAP-258 (LEAP-144 backend
+  /// policy, never per user). Read only as a fallback, never written.
+  static const String _legacyKey = 'app_version_policy_v1';
+  static const String _keyPrefix = 'app_version_policy_v2:';
   final FlutterSecureStorage _storage;
 
+  static String? _keyFor(String? userName) {
+    final u = userName?.trim().toLowerCase() ?? '';
+    return u.isEmpty ? null : '$_keyPrefix$u';
+  }
+
   @override
-  Future<AppVersionPolicy?> read() async {
+  Future<AppVersionPolicy?> read(String? userName) async {
     try {
-      final raw = await _storage.read(key: _key);
+      final key = _keyFor(userName);
+      final raw =
+          (key == null ? null : await _storage.read(key: key)) ??
+          await _storage.read(key: _legacyKey);
       if (raw == null || raw.isEmpty) return null;
       return AppVersionPolicy.fromJson(jsonDecode(raw));
     } catch (e) {
@@ -160,9 +178,11 @@ class SecureAppVersionPolicyStore implements AppVersionPolicyStore {
   }
 
   @override
-  Future<void> write(AppVersionPolicy policy) async {
+  Future<void> write(String? userName, AppVersionPolicy policy) async {
+    final key = _keyFor(userName);
+    if (key == null) return;
     try {
-      await _storage.write(key: _key, value: jsonEncode(policy.toJson()));
+      await _storage.write(key: key, value: jsonEncode(policy.toJson()));
     } catch (e) {
       debugPrint('[AppVersion] could not cache policy: $e');
     }
@@ -172,9 +192,11 @@ class SecureAppVersionPolicyStore implements AppVersionPolicyStore {
 /// Checks the running app version against the backend's minimum/latest.
 ///
 /// Flow (LEAP-144):
-/// - [check] fetches the policy, caches it, and evaluates it. If the fetch
-///   fails it falls back to the cached policy, so a device that has ever seen
-///   a minimum version keeps enforcing it offline.
+/// - [check] fetches the policy, caches it for that user, and evaluates it.
+///   If the fetch fails it falls back to the user's cached policy, so a
+///   device that has ever seen a minimum version keeps enforcing it offline.
+///   A response with both codes unset (0) does not replace a cached policy:
+///   an admin lifts a block by setting the minimum to 1, not by clearing it.
 /// - [cachedResult] evaluates the cached policy only — used on unlock so the
 ///   gate never waits on the network.
 /// - With neither a fresh nor a cached policy the result is
@@ -188,13 +210,13 @@ class AppVersionService {
     FrappeClient? controlsClient,
     int Function()? installedVersionCode,
     Duration timeout = const Duration(seconds: 10),
-  })  : _api = api,
-        _controlsOverride = controlsClient,
-        _store = store,
-        _fetchOverride = fetchPolicy,
-        _installedVersionCode =
-            installedVersionCode ?? (() => AppVersionInfo.current.versionCode),
-        _timeout = timeout;
+  }) : _api = api,
+       _controlsOverride = controlsClient,
+       _store = store,
+       _fetchOverride = fetchPolicy,
+       _installedVersionCode =
+           installedVersionCode ?? (() => AppVersionInfo.current.versionCode),
+       _timeout = timeout;
 
   final ApiClient _api;
   final FrappeClient? _controlsOverride;
@@ -203,7 +225,8 @@ class AppVersionService {
   /// check runs right after login, so the token is already there. Built on
   /// first use: a malformed base URL then fails the check (fail-open / cache)
   /// instead of throwing while the app starts.
-  late final FrappeClient _controls = _controlsOverride ??
+  late final FrappeClient _controls =
+      _controlsOverride ??
       buildFrappeAiClient(_api, baseUrl: AppConfig.spiceNextCoreApiBaseUrl);
   final AppVersionPolicyStore _store;
   final Future<AppVersionPolicy?> Function()? _fetchOverride;
@@ -241,21 +264,32 @@ class AppVersionService {
     return '$b$path';
   }
 
-  /// Fetches, caches and evaluates the policy; falls back to the cache.
-  Future<AppVersionCheckResult> check() async {
+  /// Fetches, caches and evaluates [userName]'s policy; falls back to their
+  /// cached one.
+  Future<AppVersionCheckResult> check({required String? userName}) async {
     final fresh = await _fetchSafely();
-    if (fresh != null) await _store.write(fresh);
-    final policy = fresh ?? await _store.read();
+    AppVersionPolicy? policy;
+    if (fresh != null && !fresh.isUnset) {
+      await _store.write(userName, fresh);
+      policy = fresh;
+    } else {
+      // Fetch failed, or both codes blank: keep enforcing what was saved.
+      policy = await _store.read(userName) ?? fresh;
+    }
     if (policy == null) {
-      debugPrint('[AppVersion] no policy available (fetch failed, none cached)');
+      debugPrint(
+        '[AppVersion] no policy available (fetch failed, none cached)',
+      );
       return const AppVersionCheckFailed();
     }
     return _record(policy.evaluate(_installedVersionCode()));
   }
 
-  /// Evaluates the last cached policy without touching the network.
-  Future<AppVersionCheckResult> cachedResult() async {
-    final policy = await _store.read();
+  /// Evaluates [userName]'s cached policy without touching the network.
+  Future<AppVersionCheckResult> cachedResult({
+    required String? userName,
+  }) async {
+    final policy = await _store.read(userName);
     if (policy == null) return const AppVersionUpToDate();
     return policy.evaluate(_installedVersionCode());
   }
@@ -267,8 +301,10 @@ class AppVersionService {
     } else {
       _optionalUpdatePending = false;
     }
-    debugPrint('[AppVersion] installed=${_installedVersionCode()} → '
-        '${result.runtimeType}');
+    debugPrint(
+      '[AppVersion] installed=${_installedVersionCode()} → '
+      '${result.runtimeType}',
+    );
     return result;
   }
 
@@ -289,8 +325,10 @@ class AppVersionService {
       const {},
       receiveTimeout: _timeout,
     );
-    ConsoleLog.step('[PayloadDebug] app-version → '
-        'min=${body['minAppVersionCode']} latest=${body['latestAppVersionCode']}');
+    ConsoleLog.step(
+      '[PayloadDebug] app-version → '
+      'min=${body['minAppVersionCode']} latest=${body['latestAppVersionCode']}',
+    );
     return AppVersionPolicy.fromControls(body);
   }
 }

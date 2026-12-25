@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
+import '../auth/auth_state.dart';
 import '../constants/app_strings.dart';
 import 'app_update_flow.dart';
 import 'app_version_enforcer.dart';
@@ -57,7 +58,9 @@ class _AppVersionHomeGateState extends State<AppVersionHomeGate>
     _lastCheck = DateTime.now();
     try {
       final service = context.read<AppVersionEnforcer>().service;
-      final result = await service.check();
+      final result = await service.check(
+        userName: context.read<AuthState>().username,
+      );
       if (!mounted) return;
       switch (result) {
         case AppVersionUpdateRequired(:final minVersionLabel):

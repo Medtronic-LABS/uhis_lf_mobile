@@ -8,14 +8,25 @@ import 'package:uhis_next/core/api/endpoints.dart';
 import 'package:uhis_next/core/api/frappe_client.dart';
 import 'package:uhis_next/core/version/app_version_service.dart';
 
+const _user = 'sk1';
+
+/// Per-user, like [SecureAppVersionPolicyStore]; [policy] is [_user]'s.
 class _MemoryStore implements AppVersionPolicyStore {
-  AppVersionPolicy? policy;
+  final Map<String?, AppVersionPolicy> byUser = {};
+  int writes = 0;
+
+  AppVersionPolicy? get policy => byUser[_user];
+  set policy(AppVersionPolicy? p) =>
+      p == null ? byUser.remove(_user) : byUser[_user] = p;
 
   @override
-  Future<AppVersionPolicy?> read() async => policy;
+  Future<AppVersionPolicy?> read(String? userName) async => byUser[userName];
 
   @override
-  Future<void> write(AppVersionPolicy p) async => policy = p;
+  Future<void> write(String? userName, AppVersionPolicy p) async {
+    writes++;
+    byUser[userName] = p;
+  }
 }
 
 /// Answers every request with [body] and records the last request.
@@ -26,23 +37,26 @@ class _FakeAdapter implements HttpClientAdapter {
   RequestOptions? last;
 
   @override
-  Future<ResponseBody> fetch(RequestOptions options,
-      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
     last = options;
-    return ResponseBody.fromString(jsonEncode(body), status, headers: {
-      Headers.contentTypeHeader: [Headers.jsonContentType],
-    });
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
   }
 
   @override
   void close({bool force = false}) {}
 }
 
-AppVersionPolicy _policy({
-  int min = 7,
-  int latest = 9,
-  bool exempt = false,
-}) =>
+AppVersionPolicy _policy({int min = 7, int latest = 9, bool exempt = false}) =>
     AppVersionPolicy(
       minAppVersionCode: min,
       minAppVersionLabel: 'v1.0.$min',
@@ -62,17 +76,16 @@ void main() {
     required int installed,
     required _MemoryStore store,
     AppVersionPolicy? Function()? server,
-  }) =>
-      AppVersionService(
-        api,
-        store: store,
-        installedVersionCode: () => installed,
-        fetchPolicy: () async {
-          final p = server?.call();
-          if (p == null) throw Exception('offline');
-          return p;
-        },
-      );
+  }) => AppVersionService(
+    api,
+    store: store,
+    installedVersionCode: () => installed,
+    fetchPolicy: () async {
+      final p = server?.call();
+      if (p == null) throw Exception('offline');
+      return p;
+    },
+  );
 
   test('checkUrl points at Frappe get_controls', () {
     expect(
@@ -110,8 +123,10 @@ void main() {
 
     test('backend without the codes → null, so the cache is kept', () {
       expect(
-        AppVersionPolicy.fromControls(
-            {'minAppVersion': '1.4.0', 'latestAppVersion': '1.6.2'}),
+        AppVersionPolicy.fromControls({
+          'minAppVersion': '1.4.0',
+          'latestAppVersion': '1.6.2',
+        }),
         isNull,
       );
       expect(AppVersionPolicy.fromControls('nope'), isNull);
@@ -142,33 +157,35 @@ void main() {
       );
     }
 
-    test('POSTs get_controls with the session token and applies the policy',
-        () async {
-      final adapter = _FakeAdapter({
-        'message': {
-          'minAppVersionCode': 18,
-          'minAppVersion': '1.1.3',
-          'latestAppVersionCode': 21,
-          'latestAppVersion': '1.1.5',
-        },
-      });
-      final store = _MemoryStore();
-      final s = AppVersionService(
-        api,
-        store: store,
-        controlsClient: client(adapter),
-        installedVersionCode: () => 17,
-      );
+    test(
+      'POSTs get_controls with the session token and applies the policy',
+      () async {
+        final adapter = _FakeAdapter({
+          'message': {
+            'minAppVersionCode': 18,
+            'minAppVersion': '1.1.3',
+            'latestAppVersionCode': 21,
+            'latestAppVersion': '1.1.5',
+          },
+        });
+        final store = _MemoryStore();
+        final s = AppVersionService(
+          api,
+          store: store,
+          controlsClient: client(adapter),
+          installedVersionCode: () => 17,
+        );
 
-      final r = await s.check();
-      expect(r, isA<AppVersionUpdateRequired>());
-      expect((r as AppVersionUpdateRequired).minVersionLabel, '1.1.3');
-      expect(store.policy?.minAppVersionCode, 18);
-      expect(adapter.last?.method, 'POST');
-      expect(adapter.last?.path, Endpoints.spiceNextCoreControls);
-      expect(adapter.last?.headers['X-Auth-Token'], 'Bearer tok');
-      expect(adapter.last?.headers['tenantId'], '7');
-    });
+        final r = await s.check(userName: _user);
+        expect(r, isA<AppVersionUpdateRequired>());
+        expect((r as AppVersionUpdateRequired).minVersionLabel, '1.1.3');
+        expect(store.policy?.minAppVersionCode, 18);
+        expect(adapter.last?.method, 'POST');
+        expect(adapter.last?.path, Endpoints.spiceNextCoreControls);
+        expect(adapter.last?.headers['X-Auth-Token'], 'Bearer tok');
+        expect(adapter.last?.headers['tenantId'], '7');
+      },
+    );
 
     test('server error falls back to the cached policy', () async {
       final store = _MemoryStore()..policy = _policy();
@@ -178,7 +195,7 @@ void main() {
         controlsClient: client(_FakeAdapter({'exc': 'boom'}, status: 500)),
         installedVersionCode: () => 6,
       );
-      expect(await s.check(), isA<AppVersionUpdateRequired>());
+      expect(await s.check(userName: _user), isA<AppVersionUpdateRequired>());
     });
   });
 
@@ -240,7 +257,7 @@ void main() {
       final store = _MemoryStore();
       final s = service(installed: 6, store: store, server: _policy);
 
-      expect(await s.check(), isA<AppVersionUpdateRequired>());
+      expect(await s.check(userName: _user), isA<AppVersionUpdateRequired>());
       expect(store.policy?.minAppVersionCode, 7);
     });
 
@@ -248,18 +265,88 @@ void main() {
       final store = _MemoryStore()..policy = _policy();
       final s = service(installed: 6, store: store);
 
-      expect(await s.check(), isA<AppVersionUpdateRequired>());
+      expect(await s.check(userName: _user), isA<AppVersionUpdateRequired>());
+    });
+
+    // Review on #801: Frappe applies a user's override to their response, so
+    // an exempt login's policy must not decide for the next user.
+    test("one user's policy is not used for another user", () async {
+      final store = _MemoryStore();
+      final exempt = service(
+        installed: 6,
+        store: store,
+        server: () => _policy(min: 1, latest: 1),
+      );
+      await exempt.check(userName: 'qa');
+      final offline = service(installed: 6, store: store);
+      expect(
+        await offline.check(userName: _user),
+        isA<AppVersionCheckFailed>(),
+      );
+      expect(
+        await offline.cachedResult(userName: _user),
+        isA<AppVersionUpToDate>(),
+      );
+      store.policy = _policy();
+      expect(
+        await offline.cachedResult(userName: _user),
+        isA<AppVersionUpdateRequired>(),
+      );
+      expect(
+        await offline.cachedResult(userName: 'qa'),
+        isA<AppVersionUpToDate>(),
+      );
+    });
+
+    test(
+      'both codes 0 keeps the saved policy and does not overwrite it',
+      () async {
+        final store = _MemoryStore()..policy = _policy();
+        final s = service(
+          installed: 6,
+          store: store,
+          server: () => _policy(min: 0, latest: 0),
+        );
+        expect(await s.check(userName: _user), isA<AppVersionUpdateRequired>());
+        expect(store.policy?.minAppVersionCode, 7);
+        expect(store.writes, 0);
+      },
+    );
+
+    test(
+      'both codes 0 with nothing saved → up to date, nothing saved',
+      () async {
+        final store = _MemoryStore();
+        final s = service(
+          installed: 6,
+          store: store,
+          server: () => _policy(min: 0, latest: 0),
+        );
+        expect(await s.check(userName: _user), isA<AppVersionUpToDate>());
+        expect(store.writes, 0);
+      },
+    );
+
+    test('a minimum of 1 lifts a saved block', () async {
+      final store = _MemoryStore()..policy = _policy();
+      final s = service(
+        installed: 6,
+        store: store,
+        server: () => _policy(min: 1, latest: 0),
+      );
+      expect(await s.check(userName: _user), isA<AppVersionUpToDate>());
+      expect(store.policy?.minAppVersionCode, 1);
     });
 
     test('offline with nothing cached → check failed', () async {
       final s = service(installed: 6, store: _MemoryStore());
-      expect(await s.check(), isA<AppVersionCheckFailed>());
+      expect(await s.check(userName: _user), isA<AppVersionCheckFailed>());
     });
 
     test('optional update sets the one-time prompt flag', () async {
       final s = service(installed: 8, store: _MemoryStore(), server: _policy);
 
-      await s.check();
+      await s.check(userName: _user);
       expect(AppVersionService.needsOptionalPrompt, isTrue);
       expect(AppVersionService.optionalUpdateLabel, 'v1.0.9');
 
@@ -283,14 +370,17 @@ void main() {
           return _policy();
         },
       );
-      expect(await s.cachedResult(), isA<AppVersionUpToDate>());
+      expect(await s.cachedResult(userName: _user), isA<AppVersionUpToDate>());
       expect(fetched, isFalse);
     });
 
     test('enforces a cached minimum without the network', () async {
       final store = _MemoryStore()..policy = _policy();
       final s = service(installed: 6, store: store);
-      expect(await s.cachedResult(), isA<AppVersionUpdateRequired>());
+      expect(
+        await s.cachedResult(userName: _user),
+        isA<AppVersionUpdateRequired>(),
+      );
     });
   });
 }

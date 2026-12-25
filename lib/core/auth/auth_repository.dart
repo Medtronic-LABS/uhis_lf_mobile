@@ -262,22 +262,23 @@ class AuthRepository {
 
     // Android LoginRepository parity: version gate runs after auth cookies exist
     // but before persisting the signed-in session locally.
-    final versionResult = await _appVersionService.check();
+    final versionResult = await _appVersionService.check(userName: username);
     switch (versionResult) {
       case AppVersionUpToDate():
       case AppVersionUpdateAvailable():
         break;
       case AppVersionUpdateRequired(:final minVersionLabel):
+        _api.setTenantId(null);
         await _api.clearSession();
         throw AppUpdateRequiredException(
           AppUpdateStrings.forcedUpdateMessage(minVersionLabel),
         );
       case AppVersionCheckFailed():
         // No policy reachable and none cached (LEAP-144): fail open. Blocking
-        // here would lock every SK out whenever the backend is down. This
-        // login is the only place the policy is fetched, so it is enforced
-        // from the next online login; any policy seen before keeps being
-        // enforced from cache.
+        // here would lock every SK out whenever the backend is down. The
+        // home screen re-checks (AppVersionHomeGate, on open and on resume),
+        // and any policy this user saw before keeps being enforced from
+        // cache.
         debugPrint('[Auth] app-version check unavailable — continuing login');
     }
 
