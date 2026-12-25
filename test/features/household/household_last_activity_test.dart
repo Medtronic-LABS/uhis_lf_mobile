@@ -129,6 +129,42 @@ void main() {
       );
     });
 
+    // Review on #831: a pull merges the server row over a stamped one, and
+    // the server row has no createdAt.
+    test('a pull after push keeps the household registration time', () async {
+      final hhId = await household();
+      await households.updateFhirId(
+          localId: hhId, fhirId: 'hh-fhir-1', syncStatus: 'Success');
+      await households.insertOrUpdateFromBE(const HouseholdEntity(
+        id: '0',
+        fhirId: 'hh-fhir-1',
+        householdNo: 'HH1',
+        villageId: '5',
+        syncStatus: 'Success',
+      ));
+      expect(await households.lastRecordCreatedMs(hhId), createdMs);
+    });
+
+    test('a pull after push keeps a member\'s added time', () async {
+      final hhId = await household(fhirId: 'hh-fhir-2');
+      final added = DateTime(2026, 12, 26, 10, 0);
+      final memberId = await member(hhId, added, householdFhirId: 'hh-fhir-2');
+      await members.updateFhirId(
+          localId: memberId, fhirId: 'm-fhir-2', syncStatus: 'Success');
+      await members.insertOrUpdateFromBE(const HouseholdMemberEntity(
+        id: '0',
+        fhirId: 'm-fhir-2',
+        name: 'M',
+        householdFhirId: 'hh-fhir-2',
+        villageId: '5',
+        syncStatus: 'Success',
+      ));
+      expect(
+        await households.lastRecordCreatedMs(hhId),
+        added.millisecondsSinceEpoch,
+      );
+    });
+
     test('is null for an unknown household', () async {
       expect(await households.lastRecordCreatedMs('999'), isNull);
     });

@@ -747,6 +747,10 @@ class HouseholdDao {
             entity.disabilityPersonsCount ?? existing.disabilityPersonsCount,
         // Where the row came from never changes with a pull.
         registeredOnDevice: existing.registeredOnDevice,
+        // LEAP-304: created_at is the household's "Last Visit" when it has
+        // no visit. A pulled row usually has no createdAt, and toDb() always
+        // writes the column, so keep the time this phone stored.
+        createdAt: existing.createdAt ?? entity.createdAt,
       );
       await tx.update(
         AppDatabase.tableHouseholds,
