@@ -7,6 +7,8 @@ import '../../../../core/theme/app_theme.dart';
 ///
 /// Empty: one outlined scan button. Linked: "QR code linked successfully"
 /// with Rescan and Remove. As in UHIS, the scanned value itself is not shown.
+/// Without [onRemove] (member edit) the code can only be replaced, as in
+/// Spice: no Remove, and a "Scan New QR Code?" link in place of Rescan.
 /// [mandatory] comes from `EnrollmentFormConfig.qrCodeMandatory`; the
 /// "Optional" hint is only shown when the field is optional.
 /// The field only shows state — the screen scans and decides whether a code
@@ -15,7 +17,7 @@ class MemberQrField extends StatelessWidget {
   const MemberQrField({
     required this.qrCode,
     required this.onScan,
-    required this.onRemove,
+    this.onRemove,
     this.errorText,
     this.scanning = false,
     this.mandatory = false,
@@ -25,7 +27,9 @@ class MemberQrField extends StatelessWidget {
   /// The linked code, or null when none is assigned.
   final String? qrCode;
   final VoidCallback onScan;
-  final VoidCallback onRemove;
+
+  /// Null hides Remove, so a linked code can be replaced but not unlinked.
+  final VoidCallback? onRemove;
 
   /// Shown under the field, e.g. when the scanned code belongs to someone
   /// else.
@@ -49,6 +53,7 @@ class MemberQrField extends StatelessWidget {
           _LinkedCode(
             onRescan: scanning ? null : onScan,
             onRemove: scanning ? null : onRemove,
+            canRemove: onRemove != null,
           )
         else
           OutlinedButton.icon(
@@ -85,10 +90,15 @@ class MemberQrField extends StatelessWidget {
 }
 
 class _LinkedCode extends StatelessWidget {
-  const _LinkedCode({required this.onRescan, required this.onRemove});
+  const _LinkedCode({
+    required this.onRescan,
+    required this.onRemove,
+    required this.canRemove,
+  });
 
   final VoidCallback? onRescan;
   final VoidCallback? onRemove;
+  final bool canRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -123,19 +133,29 @@ class _LinkedCode extends StatelessWidget {
               ),
             ],
           ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: onRemove,
-                child: Text(CommonStrings.remove),
-              ),
-              TextButton(
+          if (canRemove)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: onRemove,
+                  child: Text(CommonStrings.remove),
+                ),
+                TextButton(
+                  onPressed: onRescan,
+                  child: Text(EnrollmentStrings.memberQrRescan),
+                ),
+              ],
+            )
+          else
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const Key('memberQrScanNew'),
                 onPressed: onRescan,
-                child: Text(EnrollmentStrings.memberQrRescan),
+                child: Text(EnrollmentStrings.memberQrScanNew),
               ),
-            ],
-          ),
+            ),
         ],
       ),
     );

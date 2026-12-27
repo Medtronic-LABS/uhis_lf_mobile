@@ -432,11 +432,29 @@ class HouseholdDao {
     return localId;
   }
 
+  /// The current txn_id of each row in [ids], by local id.
+  Future<Map<String, String?>> txnIdsFor(List<String> ids) async {
+    if (ids.isEmpty) return {};
+    final rows = await _db.db.query(
+      AppDatabase.tableHouseholds,
+      columns: ['id', 'txn_id'],
+      where: 'id IN (${List.filled(ids.length, '?').join(',')})',
+      whereArgs: [for (final id in ids) int.tryParse(id) ?? id],
+    );
+    return {
+      for (final r in rows) r['id'].toString(): r['txn_id'] as String?,
+    };
+  }
+
   /// Stamp FHIR id after offline-sync/status Success (Spice `updateFhirId`).
+  ///
+  /// With [sentTxnId], a row edited since the push (its txn_id moved on)
+  /// stays queued, as in [MemberDao.updateFhirId].
   Future<void> updateFhirId({
     required String localId,
     required String? fhirId,
     required String syncStatus,
+    String? sentTxnId,
   }) async {
     await _db.db.rawUpdate(
       '''
@@ -444,7 +462,11 @@ class HouseholdDao {
       SET fhir_id = ?,
           sync_status = CASE
             WHEN sync_status IN ('InProgress', 'NetworkError', 'NotSynced', 'Pending')
+              AND (? IS NULL OR txn_id IS ?)
             THEN ?
+            -- Edited since it was sent and still marked as in flight: the
+            -- edit has yet to go out.
+            WHEN sync_status = 'InProgress' THEN 'NotSynced'
             ELSE sync_status
           END,
           updated_at = ?
@@ -452,6 +474,8 @@ class HouseholdDao {
       ''',
       [
         fhirId,
+        sentTxnId,
+        sentTxnId,
         syncStatus,
         DateTime.now().millisecondsSinceEpoch,
         int.tryParse(localId) ?? localId,
@@ -723,6 +747,56 @@ class HouseholdDao {
     return localId;
   }
 
+  /// Applies an edit of the household head to the household: its name
+  /// follows the head's name (Spice HouseholdMemberRepository.registerMember)
+  /// and the stored head phone follows the head's phone.
+  ///
+  /// Queued for sync only when the server takes the household as a create
+  /// or this phone registered it, the same rule as
+  /// [queueUndercountedHouseholds]: the server's household update blanks any
+  /// field it is not sent, and a pulled row does not hold them all. A pulled
+  /// household is renamed on this phone only, so a later pull can bring back
+  /// the server's name. A household whose push is in flight is queued too:
+  /// the rename gives it a new txn_id, so that push's result leaves it
+  /// queued (see [updateFhirId]). Returns false when nothing changed.
+  Future<bool> applyHeadEdit({
+    required String householdId,
+    required String? headName,
+    required String? headPhone,
+  }) async {
+    final name = headName?.trim() ?? '';
+    final phone = headPhone?.trim() ?? '';
+    final sets = [
+      if (name.isNotEmpty) 'name = ?',
+      if (phone.isNotEmpty) 'head_phone_number = ?',
+    ];
+    if (sets.isEmpty) return false;
+    final changed = [
+      if (name.isNotEmpty) 'name IS NOT ?',
+      if (phone.isNotEmpty) 'head_phone_number IS NOT ?',
+    ];
+    const queueable =
+        "(fhir_id IS NULL OR fhir_id = '' OR registered_on_device = 1)";
+    final values = [
+      if (name.isNotEmpty) name,
+      if (phone.isNotEmpty) phone,
+    ];
+    final rows = await _db.db.rawUpdate(
+      'UPDATE ${AppDatabase.tableHouseholds} SET ${sets.join(', ')}, '
+      "sync_status = CASE WHEN $queueable THEN 'NotSynced' "
+      'ELSE sync_status END, '
+      'updated_at = ? '
+      'WHERE id = ? AND (${changed.join(' OR ')})',
+      [
+        ...values,
+        DateTime.now().millisecondsSinceEpoch,
+        int.tryParse(householdId) ?? householdId,
+        ...values,
+      ],
+    );
+    return rows > 0;
+  }
+
   /// Legacy bulk upsert — prefer [upsertManyFromBE] for sync.
   Future<void> upsertMany(List<HouseholdEntity> households) async {
     await upsertManyFromBE(households);
@@ -858,6 +932,30 @@ class HouseholdDao {
         ...ids.map((id) => int.tryParse(id) ?? id),
       ],
     );
+  }
+
+  /// Mark rows InProgress once the server accepted the push that carried
+  /// them, but only rows whose txn_id is still the one sent ([sent], local
+  /// id → txn_id). A row edited while the push was being sent keeps its
+  /// NotSynced, so the next push sends the edit. A row with no fhir_id is
+  /// marked anyway: re-sending it early would be a second create, and the
+  /// poll's updateFhirId still leaves it queued once its fhir_id lands.
+  Future<void> markInProgressIfUnchanged(Map<String, String?> sent) async {
+    if (sent.isEmpty) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    await _db.db.transaction((tx) async {
+      final batch = tx.batch();
+      for (final MapEntry(key: id, value: txn) in sent.entries) {
+        batch.rawUpdate(
+          'UPDATE ${AppDatabase.tableHouseholds} '
+          "SET sync_status = 'InProgress', updated_at = ? "
+          'WHERE id = ? '
+          "AND (txn_id IS ? OR fhir_id IS NULL OR fhir_id = '')",
+          [nowMs, int.tryParse(id) ?? id, txn],
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   /// Reclaim rows left InProgress after a killed push (age-gated).

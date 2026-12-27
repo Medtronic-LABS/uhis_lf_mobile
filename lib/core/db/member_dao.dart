@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'app_database.dart';
+import 'member_edit.dart';
 import 'merge_values.dart';
 
 /// Entity representing a household member stored locally.
@@ -490,16 +491,37 @@ class MemberDao {
     return localId;
   }
 
+  /// The current txn_id of each row in [ids], by local id.
+  Future<Map<String, String?>> txnIdsFor(List<String> ids) async {
+    if (ids.isEmpty) return {};
+    final rows = await _db.db.query(
+      AppDatabase.tableMembers,
+      columns: ['id', 'txn_id'],
+      where: 'id IN (${List.filled(ids.length, '?').join(',')})',
+      whereArgs: [for (final id in ids) int.tryParse(id) ?? id],
+    );
+    return {
+      for (final r in rows) r['id'].toString(): r['txn_id'] as String?,
+    };
+  }
+
   /// Stamp FHIR id after offline-sync/status Success.
   ///
   /// Also mirrors the server id into [AppDatabase.tablePatients].patient_id
   /// (keyed by the same local member PK as [AppDatabase.tablePatients].id).
   /// Enrollment creates that row without patient_id; until this runs, only
   /// members.fhir_id is populated after the status poll.
+  ///
+  /// [sentTxnId] is the txn_id the push carried. When the row's txn_id has
+  /// moved on since (it was edited while the push was in flight), the
+  /// server's result is about the old data: the fhir_id is still stamped,
+  /// but the row stays queued (InProgress goes back to NotSynced) so the
+  /// edit goes out with the next push.
   Future<void> updateFhirId({
     required String localId,
     required String? fhirId,
     required String syncStatus,
+    String? sentTxnId,
   }) async {
     final pk = int.tryParse(localId) ?? localId;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -510,13 +532,17 @@ class MemberDao {
         SET fhir_id = ?,
             sync_status = CASE
               WHEN sync_status IN ('InProgress', 'NetworkError', 'NotSynced', 'Pending')
+                AND (? IS NULL OR txn_id IS ?)
               THEN ?
+              -- Edited since it was sent and still marked as in flight: the
+              -- edit has yet to go out.
+              WHEN sync_status = 'InProgress' THEN 'NotSynced'
               ELSE sync_status
             END,
             updated_at = ?
         WHERE id = ?
         ''',
-        [fhirId, syncStatus, nowMs, pk],
+        [fhirId, sentTxnId, sentTxnId, syncStatus, nowMs, pk],
       );
       if (fhirId != null && fhirId.isNotEmpty) {
         await tx.rawUpdate(
@@ -629,8 +655,18 @@ class MemberDao {
     final existingUnstamped = existing != null &&
         (existing.fhirId == null || existing.fhirId!.isEmpty);
 
+    // A synced member edited on this phone (edit, deceased) and not pushed
+    // yet: keep the local row as it is (Spice MemberDAO.insertOrUpdateFromBE
+    // skips a NotSynced row). Marking it Success would drop the edit, and
+    // taking the server's fields would undo it.
     if (existing != null &&
-        (existing.syncStatus == 'NotSynced' || existingUnstamped)) {
+        !existingUnstamped &&
+        _localEditStatuses.contains(existing.syncStatus)) {
+      await _fillServerPatientId(tx, existing, entity, index);
+      return existing.id;
+    }
+
+    if (existing != null && existingUnstamped) {
       if (fhir != null && fhir.isNotEmpty) {
         await tx.rawUpdate(
           '''
@@ -780,6 +816,79 @@ class MemberDao {
     );
   }
 
+  /// Saves an edit of a saved member ([MemberEdit.changesFrom] its current
+  /// row) and queues it for sync. Returns false, writing nothing, when the
+  /// member is gone or nothing changed.
+  ///
+  /// The txnId trigger gives the row a new txnId, so the server takes the
+  /// edit as new (Spice registerMember sets a fresh txnId on update).
+  Future<bool> updateFromEdit(String id, MemberEdit edit) async {
+    final before = await getById(id);
+    if (before == null) return false;
+    final changes = edit.changesFrom(before);
+    if (changes.isEmpty) return false;
+    await _db.db.update(
+      AppDatabase.tableMembers,
+      {
+        ...changes,
+        'sync_status': 'NotSynced',
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [int.tryParse(id) ?? id],
+    );
+    return true;
+  }
+
+  /// Copies the household head's new [phone] to the active members whose
+  /// phone category is "Household head", and queues each for sync (Spice
+  /// `updatePhoneNumberForMembersByCategory`). The head's own row is left
+  /// out. Returns how many members changed.
+  Future<int> copyHeadPhoneToMembers({
+    required String householdId,
+    required String headMemberId,
+    required String? phone,
+  }) {
+    const match = 'household_id = ? AND id != ? AND is_active = 1 '
+        // 'Head of Household' covers rows saved before v62 stored option ids.
+        "AND phone_number_category IN ('household_head', 'Head of Household') "
+        'AND phone IS NOT ?';
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final args = [
+      int.tryParse(householdId) ?? householdId,
+      int.tryParse(headMemberId) ?? headMemberId,
+      phone,
+    ];
+    return _db.db.transaction((tx) async {
+      // Patient rows share the member's local PK; update them first, while
+      // the members still match, so the patient list shows the new phone.
+      await tx.rawUpdate(
+        'UPDATE ${AppDatabase.tablePatients} SET phone = ?, updated_at = ? '
+        'WHERE id IN (SELECT id FROM ${AppDatabase.tableMembers} '
+        'WHERE $match)',
+        [phone, nowMs, ...args],
+      );
+      return tx.rawUpdate(
+        'UPDATE ${AppDatabase.tableMembers} '
+        "SET phone = ?, sync_status = 'NotSynced', updated_at = ? "
+        'WHERE $match',
+        [phone, nowMs, ...args],
+      );
+    });
+  }
+
+  /// Sync statuses of a row with a local change. A pull leaves these rows
+  /// alone: their change hasn't reached the server yet, or is on its way
+  /// (a stuck InProgress row is reopened by [resetStuckInProgress]).
+  /// Failed is not here: the server rejected that
+  /// change, so the pull brings back the server's copy, as in Spice.
+  static const _localEditStatuses = {
+    'NotSynced',
+    'NetworkError',
+    'Pending',
+    'InProgress',
+  };
+
   static const _pendingStatuses = ['NotSynced', 'NetworkError', 'Pending'];
 
   /// [includeFailed] mirrors `LocalAssessmentDao`'s Manual/Initial-sync
@@ -906,6 +1015,30 @@ class MemberDao {
         ...ids.map((id) => int.tryParse(id) ?? id),
       ],
     );
+  }
+
+  /// Mark rows InProgress once the server accepted the push that carried
+  /// them, but only rows whose txn_id is still the one sent ([sent], local
+  /// id → txn_id). A row edited while the push was being sent keeps its
+  /// NotSynced, so the next push sends the edit. A row with no fhir_id is
+  /// marked anyway: re-sending it early would be a second create, and the
+  /// poll's updateFhirId still leaves it queued once its fhir_id lands.
+  Future<void> markInProgressIfUnchanged(Map<String, String?> sent) async {
+    if (sent.isEmpty) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    await _db.db.transaction((tx) async {
+      final batch = tx.batch();
+      for (final MapEntry(key: id, value: txn) in sent.entries) {
+        batch.rawUpdate(
+          'UPDATE ${AppDatabase.tableMembers} '
+          "SET sync_status = 'InProgress', updated_at = ? "
+          'WHERE id = ? '
+          "AND (txn_id IS ? OR fhir_id IS NULL OR fhir_id = '')",
+          [nowMs, int.tryParse(id) ?? id, txn],
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   /// Reclaim rows left InProgress after a killed push (age-gated).

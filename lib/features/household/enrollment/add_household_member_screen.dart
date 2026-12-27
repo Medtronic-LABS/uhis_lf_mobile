@@ -13,6 +13,7 @@ import '../../../core/auth/auth_repository.dart';
 import '../../../core/auth/user_hierarchy_service.dart';
 import '../../../core/db/household_dao.dart';
 import '../../../core/db/member_dao.dart';
+import '../../../core/db/member_edit.dart';
 import '../../../core/db/patient_dao.dart';
 import '../../../core/db/roster_revision.dart';
 import '../../../core/debug/console_log.dart';
@@ -23,6 +24,7 @@ import '../../../core/analytics/analytics.dart';
 import '../../../core/analytics/analytics_events.dart';
 import '../../../core/analytics/enrollment_analytics.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/sync/offline_push_service.dart';
 import '../../../core/sync/offline_sync_service.dart';
 import 'enrollment_controller.dart';
 import 'enrollment_dob.dart';
@@ -84,6 +86,7 @@ class AddHouseholdMemberScreen extends StatefulWidget {
     this.existingHeadName,
     this.existingHeadPhoneNumber,
     this.gaSource,
+    this.editMemberId,
   });
 
   /// When non-null, the screen operates in standalone mode: submits the member
@@ -120,7 +123,14 @@ class AddHouseholdMemberScreen extends StatefulWidget {
   /// (members_list / household_detail / select_household / add_guardian).
   final String? gaSource;
 
-  bool get isStandalone => existingHouseholdId != null;
+  /// Local id of a saved member to edit. The form opens filled with the
+  /// member's details, gender and date of birth locked (Spice member edit),
+  /// and Save updates that row instead of adding a member.
+  final String? editMemberId;
+
+  bool get isEdit => editMemberId != null;
+
+  bool get isStandalone => existingHouseholdId != null || isEdit;
 
   @override
   State<AddHouseholdMemberScreen> createState() =>
@@ -236,6 +246,10 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   bool _qrScanning = false;
   String? _idType;
   String? _ageSummary;
+
+  /// The saved member being edited ([AddHouseholdMemberScreen.isEdit]);
+  /// null until it has loaded.
+  HouseholdMemberEntity? _editing;
 
   /// Selected guardian member id (local PK in standalone, client UUID in batch).
   /// Spice stores Long `guardianId` — never a display name.
@@ -387,11 +401,16 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     // "Head of Household" phone-category option can autofill it.
     // Spice MemberRegistrationFragment: request location when the form opens,
     // not only at save — otherwise Geolocator may never surface a dialog.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(LocationService.ensurePermission());
-    });
+    if (!widget.isEdit) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(LocationService.ensurePermission());
+      });
+    }
 
-    if (widget.isStandalone) {
+    if (widget.isEdit) {
+      _seedStandaloneHeader();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _initEdit());
+    } else if (widget.isStandalone) {
       _seedStandaloneHeader();
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadHouseholdMembers());
     } else {
@@ -453,11 +472,14 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       // Age unknown from DOB alone falls through as ineligible (matches SQL
       // requiring a DOB older than 10 years).
       if (!EnrollmentDob.isEligibleGuardian(dob)) continue;
-      options.add(_GuardianOption(
-        id: e.id,
-        name: name,
-        fhirId: e.fhirId,
-      ));
+      // A member is never their own guardian.
+      if (e.id != widget.editMemberId) {
+        options.add(_GuardianOption(
+          id: e.id,
+          name: name,
+          fhirId: e.fhirId,
+        ));
+      }
       if (e.isHouseholdHead) {
         headName = name;
         final phone = e.phone?.trim();
@@ -490,10 +512,101 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     });
   }
 
+  // "+ Add Guardian" leaves this form for a blank one, which would drop
+  // an edit in progress, so it is offered only when adding.
   List<String> get _guardianDropdownIds => [
         ..._guardianOptions.map((o) => o.id),
-        _addGuardianOptionId,
+        if (!widget.isEdit) _addGuardianOptionId,
       ];
+
+  /// Loads the member being edited, then the household's guardians, and
+  /// fills the form with what is saved. Leaves if the member is gone.
+  Future<void> _initEdit() async {
+    final member =
+        await context.read<MemberDao>().getById(widget.editMemberId!);
+    if (!mounted) return;
+    if (member == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(MemberEditStrings.notFound)),
+      );
+      context.pop(false);
+      return;
+    }
+    await _loadHouseholdMembers();
+    if (!mounted) return;
+    setState(() {
+      _editing = member;
+      _fillFrom(member);
+    });
+  }
+
+  /// Puts a saved member's values into the form. The row stores option ids
+  /// (EnrollmentOptionIds); the form shows its own option labels.
+  void _fillFrom(HouseholdMemberEntity m) {
+    final ids = EnrollmentOptionIds.fromFormConfig();
+    _nameCtrl.text = m.name?.trim() ?? '';
+    // Save sends 'NID' for National ID, so map back the same way.
+    _idType = _formOption(
+      EnrollmentStrings.idTypesV2,
+      m.idType,
+      (o) => ids.idType(o == EnrollmentIdNumber.nationalId ? 'NID' : o),
+    );
+    _brnCtrl.text = m.nationalId?.trim() ?? '';
+    _phoneCategory = _formOption(
+      EnrollmentStrings.phoneCategoryOptions,
+      m.phoneNumberCategory,
+      ids.phoneNumberCategory,
+    );
+    _mobileCtrl.text = m.phone?.trim() ?? '';
+    // Before the answers that depend on age: it clears the ones the age
+    // hides, as it does when a date is picked.
+    _applyDateOfBirth(EnrollmentDob.parse(m.dob));
+    _gender = _formOption(
+      EnrollmentStrings.gendersMember,
+      m.gender,
+      ids.gender,
+    );
+    _maritalStatus = _needsMaritalStatus
+        ? _formOption(
+            EnrollmentStrings.maritalStatusesV2,
+            m.maritalStatus,
+            ids.maritalStatus,
+          )
+        : null;
+    _disabilityStatus = _formOption(
+      EnrollmentStrings.disabilityStatusesV2,
+      m.disability,
+      ids.disability,
+    );
+    // Stored as a local id, or only the server id for a pulled member.
+    _guardianId = _needsGuardian
+        ? _guardianOptions
+            .where((o) =>
+                o.id == m.guardianId ||
+                (_notBlank(o.fhirId) && o.fhirId == m.guardianFhirId))
+            .firstOrNull
+            ?.id
+        : null;
+    final qr = m.qrCode?.trim();
+    _qrCode = _notBlank(qr) ? qr : null;
+  }
+
+  static bool _notBlank(String? v) => v != null && v.trim().isNotEmpty;
+
+  /// The form option whose label or option id is [stored] (any case), or
+  /// null when none is, so the SK picks one again.
+  static String? _formOption(
+    List<String> options,
+    String? stored,
+    String? Function(String?) toId,
+  ) {
+    final want = stored?.trim().toLowerCase();
+    if (want == null || want.isEmpty) return null;
+    for (final o in options) {
+      if (o.toLowerCase() == want || toId(o)?.toLowerCase() == want) return o;
+    }
+    return null;
+  }
 
   String _guardianOptionLabel(String id) {
     if (id == _addGuardianOptionId) return EnrollmentStrings.addGuardian;
@@ -775,6 +888,9 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   /// looks up only a complete NID (10, 13 or 17 digits) — not every keystroke
   /// from the 10th on.
   void _onIdNumberChanged(String value) {
+    // The server's copy of an edited member is this member: a lookup would
+    // only offer to load their own older details over the edit.
+    if (widget.isEdit) return;
     final nid = value.trim();
     if (_existingPatient != null && nid != _matchedNid) _dropMatch();
     if (_idType == EnrollmentIdNumber.nationalId &&
@@ -857,7 +973,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
 
   Future<void> _handleSaveMember(EnrollmentController controller) async {
     debugPrint('[_AddHouseholdMemberScreenState] _handleSaveMember name=${_nameCtrl.text} gender=$_gender maritalStatus=$_maritalStatus');
-    if (widget.isStandalone) {
+    if (widget.isEdit && _editing == null) return;
+    if (widget.isStandalone && !widget.isEdit) {
       await LocationService.ensurePermission();
       if (!mounted) return;
     }
@@ -906,7 +1023,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     if (nid.isNotEmpty) {
       final existing =
           await context.read<MemberDao>().getByNationalId(nid);
-      if (existing != null && mounted) {
+      // Editing keeps the member's own NID without asking.
+      if (existing != null && existing.id != widget.editMemberId && mounted) {
         ConsoleLog.warn(
             '[Enrollment] possible duplicate, existing FHIR id: ${existing.fhirId}');
         final action = await _showDuplicateDialog(
@@ -945,7 +1063,9 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       qrCode: _qrCode,
     );
 
-    if (widget.isStandalone) {
+    if (widget.isEdit) {
+      await _submitEdit(member);
+    } else if (widget.isStandalone) {
       await _submitStandalone(member);
     } else {
       controller.addMember(member);
@@ -969,21 +1089,114 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     try {
       final code = (await scanQrCode(context))?.trim();
       if (!mounted || code == null || code.isEmpty) return;
-      final takenOnPhone =
-          await context.read<MemberDao>().isQrCodeTaken(code);
+      // An edited member may rescan their own card.
+      final takenOnPhone = await context
+          .read<MemberDao>()
+          .isQrCodeTaken(code, excludeMemberId: widget.editMemberId);
       final takenInBatch =
           !widget.isStandalone && controller.qrCodeInBatch(code);
       if (!mounted) return;
       final taken = takenOnPhone || takenInBatch;
       // Spice showErrorQRScanned drops the code (resultHashMap.remove), so a
       // rescan that hits a taken code leaves the member with none linked.
+      // On edit the card can only be replaced, never removed: a taken code
+      // keeps the member's current card and only shows the error.
       setState(() {
-        _qrCode = taken ? null : code;
+        if (!taken) {
+          _qrCode = code;
+        } else if (!widget.isEdit) {
+          _qrCode = null;
+        }
         _qrError = taken ? EnrollmentStrings.memberQrAlreadyUsed : null;
         if (!taken) _fieldErrors.remove('qrCode');
       });
     } finally {
       if (mounted) setState(() => _qrScanning = false);
+    }
+  }
+
+  /// Saves the edit over the member's row and queues it for sync (Spice
+  /// HouseholdMemberRepository.registerMember with an entity). Nothing
+  /// changed → nothing is saved or synced. An edited household head also
+  /// renames the household and passes a new phone to the members whose
+  /// phone category is "Household head".
+  Future<void> _submitEdit(HouseholdMember member) async {
+    final before = _editing!;
+    setState(() => _submitting = true);
+    try {
+      final memberDao = context.read<MemberDao>();
+      final patientDao = context.read<PatientDao>();
+      final hhDao = context.read<HouseholdDao>();
+      final push = context.read<OfflinePushService>();
+      final ids = EnrollmentOptionIds.fromFormConfig();
+      final name = member.name.trim();
+      final phone = member.mobileNumber?.trim();
+
+      final saved = await memberDao.updateFromEdit(
+        before.id,
+        MemberEdit(
+          name: name,
+          phone: phone,
+          phoneNumberCategory:
+              ids.phoneNumberCategory(member.phoneNumberCategory),
+          idType: ids.idType(member.idType),
+          nationalId: member.idNumber,
+          maritalStatus: ids.maritalStatus(member.maritalStatus),
+          disability: ids.disability(member.disabilityStatus),
+          guardianId: member.guardianId,
+          guardianFhirId: member.guardianFhirId,
+          qrCode: member.qrCode,
+        ),
+      );
+      if (!mounted) return;
+      if (!saved) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(MemberEditStrings.noChanges)),
+        );
+        context.pop(false);
+        return;
+      }
+
+      await patientDao.updateFromMemberEdit(
+        before.id,
+        name: name,
+        phone: phone,
+        nationalId: member.idNumber,
+      );
+      final householdId = before.householdId;
+      if (before.isHouseholdHead && _notBlank(householdId)) {
+        if ((before.phone?.trim() ?? '') != (phone ?? '')) {
+          await memberDao.copyHeadPhoneToMembers(
+            householdId: householdId!,
+            headMemberId: before.id,
+            phone: phone,
+          );
+        }
+        await hhDao.applyHeadEdit(
+          householdId: householdId!,
+          headName: name,
+          headPhone: phone,
+        );
+      }
+      bumpRosterRevision();
+      // Same as marking a member deceased: push now, and Offline Sync
+      // retries whatever this cannot send.
+      if (!OfflinePushService.isPushInFlight) {
+        unawaited(push.pushAll(syncMode: 'ManualSync'));
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(MemberEditStrings.updated)),
+      );
+      context.pop(true);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(MemberEditStrings.updateFailed(e))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
@@ -1289,7 +1502,9 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
               onPressed: () => Navigator.of(context).pop(),
             ),
             title: Text(
-              EnrollmentStrings.addMemberAppBar,
+              widget.isEdit
+                  ? MemberEditStrings.title
+                  : EnrollmentStrings.addMemberAppBar,
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -1362,8 +1577,10 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    // NID scan purple CTA — shown only for National ID
+                    // NID scan purple CTA — shown only for National ID, and
+                    // not on edit (a scan refills name, DOB and gender).
                     if (_idType == EnrollmentIdNumber.nationalId) ...[
+                    if (!widget.isEdit)
                     Material(
                       borderRadius: BorderRadius.circular(AppRadius.patRow),
                       child: InkWell(
@@ -1648,10 +1865,13 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                       ),
                       const SizedBox(height: 10),
                       GestureDetector(
-                        onTap: () {
-                          _clearError('dob');
-                          _selectDate();
-                        },
+                        // Locked on edit, as in Spice.
+                        onTap: widget.isEdit
+                            ? null
+                            : () {
+                                _clearError('dob');
+                                _selectDate();
+                              },
                         child: AbsorbPointer(
                           child: EnrollmentInputField(
                             key: const ValueKey('add-member-dob'),
@@ -1681,6 +1901,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                       label: EnrollmentStrings.ageLabel,
                       hint: EnrollmentStrings.ageHint,
                       controller: _ageCtrl,
+                      readOnly: widget.isEdit,
                       keyboardType: TextInputType.number,
                       labelSuffix: _ageUnit.isNotEmpty
                           ? Text(
@@ -1714,18 +1935,36 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                       text: EnrollmentStrings.genderLabel,
                     ),
                     const SizedBox(height: 10),
-                    EnrollmentSegmentedButtons(
-                      label: EnrollmentStrings.genderLabel,
-                      options: EnrollmentStrings.gendersMember,
-                      selectedValue: _gender,
-                      optionLabel: EnrollmentStrings.optionDisplay,
-                      onChanged: (v) => setState(() {
-                        _gender = v;
-                        _fieldErrors.remove('gender');
-                      }),
-                      isRequired: true,
-                      errorText: _fieldErrors['gender'],
+                    IgnorePointer(
+                      // Locked on edit, as in Spice.
+                      ignoring: widget.isEdit,
+                      child: Opacity(
+                        opacity: widget.isEdit ? 0.6 : 1,
+                        child: EnrollmentSegmentedButtons(
+                          key: const ValueKey('add-member-gender'),
+                          label: EnrollmentStrings.genderLabel,
+                          options: EnrollmentStrings.gendersMember,
+                          selectedValue: _gender,
+                          optionLabel: EnrollmentStrings.optionDisplay,
+                          onChanged: (v) => setState(() {
+                            _gender = v;
+                            _fieldErrors.remove('gender');
+                          }),
+                          isRequired: true,
+                          errorText: _fieldErrors['gender'],
+                        ),
+                      ),
                     ),
+                    if (widget.isEdit) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        MemberEditStrings.lockedHint,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 20),
 
                     // ── Q7: Marital Status — hidden for age < 14 (Spice) ──
@@ -1864,10 +2103,14 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                       scanning: _qrScanning,
                       mandatory: EnrollmentFormConfig.qrCodeMandatory,
                       onScan: () => _scanQr(controller),
-                      onRemove: () => setState(() {
-                        _qrCode = null;
-                        _qrError = null;
-                      }),
+                      // Edit follows Spice: a linked card can be replaced
+                      // by a new scan but not unlinked.
+                      onRemove: widget.isEdit
+                          ? null
+                          : () => setState(() {
+                                _qrCode = null;
+                                _qrError = null;
+                              }),
                     ),
                     const SizedBox(height: 20),
 
@@ -1881,7 +2124,9 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                   right: 0,
                   bottom: 0,
                   child: EnrollmentStickyBar(
-                    label: EnrollmentStrings.saveMemberCTA,
+                    label: widget.isEdit
+                        ? MemberEditStrings.saveCta
+                        : EnrollmentStrings.saveMemberCTA,
                     onPressed: () => _handleSaveMember(controller),
                     loading: _submitting,
                   ),
