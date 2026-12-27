@@ -467,10 +467,12 @@ class OfflinePushService extends ChangeNotifier {
       }
 
       // Accepted — mark InProgress so a concurrent Start cannot re-POST.
+      // A row edited while the request was being sent has a new txn_id and
+      // stays NotSynced, so its edit goes out with the next push.
       final hhIds = unsyncedHouseholds.map((e) => e.id).toList();
       final allMemberIds = [...nestedMemberIds, ...standaloneMemberIds];
-      await _households.updateSyncStatus(hhIds, 'InProgress');
-      await _members.updateSyncStatus(allMemberIds, 'InProgress');
+      await _households.markInProgressIfUnchanged(sentTxnIds.households);
+      await _members.markInProgressIfUnchanged(sentTxnIds.members);
       if (assessmentIds.isNotEmpty) {
         await _assessments.updateSyncStatus(
           assessmentIds,

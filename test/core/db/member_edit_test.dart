@@ -216,6 +216,23 @@ void main() {
       expect(row.fhirId, 'm-1');
     });
 
+    test('an edit made while the push is being sent is not marked sent',
+        () async {
+      final id = await members.insertLocal(member(fhirId: 'm-1'));
+      final untouched = await members.insertLocal(member(fhirId: 'm-2'));
+      final sent = {id: await txnId(id), untouched: await txnId(untouched)};
+
+      // Edited after the payload was built, before the server accepted it.
+      await members.updateFromEdit(
+        id,
+        editOf((await members.getById(id))!, name: 'Rahima Begum'),
+      );
+      await members.markInProgressIfUnchanged(sent);
+
+      expect((await members.getById(id))!.syncStatus, 'NotSynced');
+      expect((await members.getById(untouched))!.syncStatus, 'InProgress');
+    });
+
     test("the push's result still lands when nothing changed since",
         () async {
       final id = await members.insertLocal(member(syncStatus: 'NotSynced'));

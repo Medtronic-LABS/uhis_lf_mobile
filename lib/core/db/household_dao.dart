@@ -931,6 +931,27 @@ class HouseholdDao {
     );
   }
 
+  /// Mark rows InProgress once the server accepted the push that carried
+  /// them, but only rows whose txn_id is still the one sent ([sent], local
+  /// id → txn_id). A row edited while the push was being sent keeps its
+  /// NotSynced, so the next push sends the edit.
+  Future<void> markInProgressIfUnchanged(Map<String, String?> sent) async {
+    if (sent.isEmpty) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    await _db.db.transaction((tx) async {
+      final batch = tx.batch();
+      for (final MapEntry(key: id, value: txn) in sent.entries) {
+        batch.rawUpdate(
+          'UPDATE ${AppDatabase.tableHouseholds} '
+          "SET sync_status = 'InProgress', updated_at = ? "
+          'WHERE id = ? AND txn_id IS ?',
+          [nowMs, int.tryParse(id) ?? id, txn],
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
   /// Reclaim rows left InProgress after a killed push (age-gated).
   Future<int> resetStuckInProgress({
     Duration olderThan = const Duration(minutes: 15),
