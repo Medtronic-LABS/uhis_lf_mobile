@@ -70,6 +70,29 @@ class PatientDao {
     await batch.commit(noResult: true);
   }
 
+  /// Mirrors a member edit onto the member's patient row (keyed by the local
+  /// member PK, see [byAnyId]), so the worklist and patient screens show the
+  /// new name, phone and ID number before the next sync. A member with no
+  /// patient row yet is skipped; [byAnyId] builds one from the member later.
+  Future<void> updateFromMemberEdit(
+    String memberLocalId, {
+    required String? name,
+    required String? phone,
+    required String? nationalId,
+  }) async {
+    await _db.db.update(
+      AppDatabase.tablePatients,
+      {
+        'name': name,
+        'phone': phone,
+        'national_id': nationalId,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [memberLocalId],
+    );
+  }
+
   /// Copies [members.fhir_id] into [patients.patient_id] when the patient row
   /// was created locally before the server id was known (enrollment path).
   Future<int> syncServerPatientIdsFromMembers() async {

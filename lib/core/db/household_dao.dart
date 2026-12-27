@@ -723,6 +723,54 @@ class HouseholdDao {
     return localId;
   }
 
+  /// Applies an edit of the household head to the household: its name
+  /// follows the head's name (Spice HouseholdMemberRepository.registerMember)
+  /// and the stored head phone follows the head's phone.
+  ///
+  /// Queued for sync only when the server takes the household as a create
+  /// or this phone registered it, the same rule as
+  /// [queueUndercountedHouseholds]: the server's household update blanks any
+  /// field it is not sent, and a pulled row does not hold them all. A pulled
+  /// household is renamed on this phone only, so a later pull can bring back
+  /// the server's name. Returns false when nothing changed.
+  Future<bool> applyHeadEdit({
+    required String householdId,
+    required String? headName,
+    required String? headPhone,
+  }) async {
+    final name = headName?.trim() ?? '';
+    final phone = headPhone?.trim() ?? '';
+    final sets = [
+      if (name.isNotEmpty) 'name = ?',
+      if (phone.isNotEmpty) 'head_phone_number = ?',
+    ];
+    if (sets.isEmpty) return false;
+    final changed = [
+      if (name.isNotEmpty) 'name IS NOT ?',
+      if (phone.isNotEmpty) 'head_phone_number IS NOT ?',
+    ];
+    const queueable =
+        "(fhir_id IS NULL OR fhir_id = '' OR registered_on_device = 1)";
+    final values = [
+      if (name.isNotEmpty) name,
+      if (phone.isNotEmpty) phone,
+    ];
+    final rows = await _db.db.rawUpdate(
+      'UPDATE ${AppDatabase.tableHouseholds} SET ${sets.join(', ')}, '
+      "sync_status = CASE WHEN sync_status = 'InProgress' THEN sync_status "
+      "WHEN $queueable THEN 'NotSynced' ELSE sync_status END, "
+      'updated_at = ? '
+      'WHERE id = ? AND (${changed.join(' OR ')})',
+      [
+        ...values,
+        DateTime.now().millisecondsSinceEpoch,
+        int.tryParse(householdId) ?? householdId,
+        ...values,
+      ],
+    );
+    return rows > 0;
+  }
+
   /// Legacy bulk upsert — prefer [upsertManyFromBE] for sync.
   Future<void> upsertMany(List<HouseholdEntity> households) async {
     await upsertManyFromBE(households);

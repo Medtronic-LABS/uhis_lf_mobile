@@ -12,6 +12,7 @@ import '../../core/analytics/analytics_events.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/db/app_database.dart';
 import '../../core/db/assessment_dao.dart';
+import '../../core/db/household_dao.dart';
 import '../../core/db/local_assessment_dao.dart';
 import '../../core/db/member_dao.dart';
 import '../../core/db/patient_dao.dart';
@@ -33,6 +34,7 @@ import '../../core/i18n/app_date_format.dart';
 import '../../core/rmnch/deceased_reason.dart';
 import 'member_assessment_lookup.dart';
 import 'member_deceased_dialog.dart';
+import 'member_edit_entry.dart';
 
 /// Full details of a household member for display.
 class HouseholdMemberData {
@@ -602,7 +604,7 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
             localMembers.first.shasthyaShebikaId, hierarchy);
         final lastVisitAt = _householdLastVisit(enriched);
         final derivedName = _deriveHouseholdName(
-          existingName: _household.name,
+          existingName: _renamedTo ?? _household.name,
           members: enriched,
           householdId: householdId,
         );
@@ -857,6 +859,41 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
     }
   }
 
+  /// Menu → Edit Member: pick an active member, open the edit form, and
+  /// reload the roster after a save (the name or phone may have changed).
+  Future<void> _editMember() async {
+    final householdId = _household.id;
+    if (householdId == null) return;
+    final memberDao = context.read<MemberDao>();
+    var localMembers = await memberDao.getByHouseholdId(householdId);
+    if (localMembers.isEmpty) {
+      localMembers = await memberDao.getByHouseholdFhirId(householdId);
+    }
+    final active = localMembers.where((m) => m.isActive).toList();
+    if (!mounted) return;
+    final member =
+        await showSelectMemberToEditDialog(context, activeMembers: active);
+    if (member == null || !mounted) return;
+    final saved = await openMemberEdit(
+      context,
+      member: member,
+      householdName: _household.name,
+    );
+    if (!saved || !mounted) return;
+    // A head edit renames the household (MemberDao/HouseholdDao head edit).
+    if (member.isHouseholdHead) {
+      final hh = await context
+          .read<HouseholdDao>()
+          .getById(member.householdId ?? householdId);
+      final name = hh?.name?.trim();
+      if (name != null && name.isNotEmpty) _renamedTo = name;
+    }
+    if (mounted) await _fetchMembers();
+  }
+
+  /// The household's name after its head was edited on this screen.
+  String? _renamedTo;
+
   /// NID scanner first; on scan success or manual register → add-member form.
   Future<void> _addMember() async {
     final localId = _household.id ?? '';
@@ -1001,9 +1038,17 @@ class _HouseholdDetailScreenState extends State<HouseholdDetailScreen> {
             icon: const Icon(Icons.more_vert, color: Colors.white),
             color: Colors.white,
             onSelected: (value) {
+              if (value == 'edit_member') _editMember();
               if (value == 'deceased') _showMemberDeceasedDialog();
             },
             itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'edit_member',
+                child: Text(
+                  MemberEditStrings.title,
+                  style: AppTextStyles.body.copyWith(fontSize: 14),
+                ),
+              ),
               PopupMenuItem(
                 value: 'deceased',
                 child: Text(

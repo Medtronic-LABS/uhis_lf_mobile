@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'app_database.dart';
+import 'member_edit.dart';
 import 'merge_values.dart';
 
 /// Entity representing a household member stored locally.
@@ -629,8 +630,18 @@ class MemberDao {
     final existingUnstamped = existing != null &&
         (existing.fhirId == null || existing.fhirId!.isEmpty);
 
+    // A synced member edited on this phone (edit, deceased) and not pushed
+    // yet: keep the local row as it is (Spice MemberDAO.insertOrUpdateFromBE
+    // skips a NotSynced row). Marking it Success would drop the edit, and
+    // taking the server's fields would undo it.
     if (existing != null &&
-        (existing.syncStatus == 'NotSynced' || existingUnstamped)) {
+        !existingUnstamped &&
+        _localEditStatuses.contains(existing.syncStatus)) {
+      await _fillServerPatientId(tx, existing, entity, index);
+      return existing.id;
+    }
+
+    if (existing != null && existingUnstamped) {
       if (fhir != null && fhir.isNotEmpty) {
         await tx.rawUpdate(
           '''
@@ -779,6 +790,65 @@ class MemberDao {
       whereArgs: [int.tryParse(id) ?? id],
     );
   }
+
+  /// Saves an edit of a saved member ([MemberEdit.changesFrom] its current
+  /// row) and queues it for sync. Returns false, writing nothing, when the
+  /// member is gone or nothing changed.
+  ///
+  /// The txnId trigger gives the row a new txnId, so the server takes the
+  /// edit as new (Spice registerMember sets a fresh txnId on update).
+  Future<bool> updateFromEdit(String id, MemberEdit edit) async {
+    final before = await getById(id);
+    if (before == null) return false;
+    final changes = edit.changesFrom(before);
+    if (changes.isEmpty) return false;
+    await _db.db.update(
+      AppDatabase.tableMembers,
+      {
+        ...changes,
+        'sync_status': 'NotSynced',
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [int.tryParse(id) ?? id],
+    );
+    return true;
+  }
+
+  /// Copies the household head's new [phone] to the active members whose
+  /// phone category is "Household head", and queues each for sync (Spice
+  /// `updatePhoneNumberForMembersByCategory`). The head's own row is left
+  /// out. Returns how many members changed.
+  Future<int> copyHeadPhoneToMembers({
+    required String householdId,
+    required String headMemberId,
+    required String? phone,
+  }) {
+    return _db.db.rawUpdate(
+      'UPDATE ${AppDatabase.tableMembers} '
+      "SET phone = ?, sync_status = 'NotSynced', updated_at = ? "
+      'WHERE household_id = ? AND id != ? AND is_active = 1 '
+      // 'Head of Household' covers rows saved before v62 stored option ids.
+      "AND phone_number_category IN ('household_head', 'Head of Household') "
+      'AND phone IS NOT ?',
+      [
+        phone,
+        DateTime.now().millisecondsSinceEpoch,
+        int.tryParse(householdId) ?? householdId,
+        int.tryParse(headMemberId) ?? headMemberId,
+        phone,
+      ],
+    );
+  }
+
+  /// Sync statuses of a row whose local change has not reached the server.
+  static const _localEditStatuses = {
+    'NotSynced',
+    'NetworkError',
+    'Pending',
+    'InProgress',
+    'Failed',
+  };
 
   static const _pendingStatuses = ['NotSynced', 'NetworkError', 'Pending'];
 

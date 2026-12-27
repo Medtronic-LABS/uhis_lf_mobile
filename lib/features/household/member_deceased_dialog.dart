@@ -40,7 +40,7 @@ String _titleCase(String s) => s
     .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1).toLowerCase())
     .join(' ');
 
-String _memberDisplayLabel(HouseholdMemberEntity m) {
+String memberDisplayLabel(HouseholdMemberEntity m) {
   final name = _titleCase(m.name?.trim().isNotEmpty == true
       ? m.name!.trim()
       : MemberDeceasedStrings.unnamed);
@@ -396,7 +396,7 @@ class _MemberDeceasedDialogState extends State<_MemberDeceasedDialog> {
                         options: memberIds,
                         optionLabel: (id) {
                           for (final m in widget.activeMembers) {
-                            if (m.id == id) return _memberDisplayLabel(m);
+                            if (m.id == id) return memberDisplayLabel(m);
                           }
                           return id;
                         },

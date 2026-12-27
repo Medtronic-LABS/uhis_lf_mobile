@@ -24,7 +24,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 66;
+  static const int schemaVersion = 67;
   static const String _fileName = 'uhis_offline.db';
 
   static const String tableHouseholds = 'households';
@@ -2642,6 +2642,13 @@ class AppDatabase {
         /* column already present */
       }
     }
+    if (from < 67) {
+      // v67 — a member edit can change only the QR code, so qr_code joins
+      // the columns that give a member a new txnId (else the server drops
+      // the edit as already seen). The edit trigger is rebuilt with it.
+      await db.execute('DROP TRIGGER IF EXISTS trg_${tableMembers}_txn_edit');
+      await _createTxnIdTriggers(db);
+    }
   }
 
   static Future<void> _addAssessmentTxnIds(Database db) async {
@@ -2776,6 +2783,7 @@ class AppDatabase {
     'longitude',
     'id_type',
     'deceased_reason',
+    'qr_code',
   ];
 
   /// Offline-sync idempotency key (Spice UHIS-2034 `txnId`). The backend
@@ -2787,10 +2795,20 @@ class AppDatabase {
   /// never writes txn_id (see HouseholdEntity/HouseholdMemberEntity.toDb), so
   /// a copied entity cannot reuse another row's id.
   static Future<void> _createTxnIdTriggers(Database db) async {
-    for (final (table, columns) in [
+    for (final (table, wanted) in [
       (tableHouseholds, _householdTxnColumns),
       (tableMembers, _memberTxnColumns),
     ]) {
+      // Only columns the table already has: a trigger naming a missing
+      // column fails every later UPDATE of the table. An upgrade from before
+      // v66 builds this before qr_code exists; v67 rebuilds it afterwards.
+      final present = {
+        for (final c in await db.rawQuery('PRAGMA table_info($table)'))
+          c['name'] as String,
+      };
+      final columns = wanted.where(present.contains).toList();
+      // No table yet, or none of its columns: nothing to watch.
+      if (columns.isEmpty) continue;
       final changed = columns.map((c) => 'OLD.$c IS NOT NEW.$c').join(' OR ');
       await db.execute('''
         CREATE TRIGGER IF NOT EXISTS trg_${table}_txn_insert

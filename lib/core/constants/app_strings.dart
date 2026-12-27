@@ -1146,6 +1146,37 @@ abstract final class HouseholdDetailStrings {
       getTranslatedString('HouseholdDetail.memberDeceased', 'Member Deceased');
 }
 
+/// Member edit: household menu, member picker, details menu and the form
+/// (Spice `MemberEditDialogFragment`, `R.string.edit_member`).
+abstract final class MemberEditStrings {
+  MemberEditStrings._();
+
+  static String get title =>
+      getTranslatedString('MemberEdit.title', 'Edit Member');
+  static String get edit => getTranslatedString('MemberEdit.edit', 'Edit');
+  static String get selectMember =>
+      getTranslatedString('MemberEdit.selectMember', 'Select Member');
+  static String get saveCta =>
+      getTranslatedString('MemberEdit.saveCta', 'Save Changes');
+  static String get updated =>
+      getTranslatedString('MemberEdit.updated', 'Member details updated');
+  static String get noChanges =>
+      getTranslatedString('MemberEdit.noChanges', 'No changes to save');
+  static String get notFound => getTranslatedString(
+        'MemberEdit.notFound',
+        'This member is not saved on this phone yet',
+      );
+  static String get lockedHint => getTranslatedString(
+        'MemberEdit.lockedHint',
+        'Gender and date of birth cannot be changed',
+      );
+  static String updateFailed(Object error) => getTranslatedString(
+        'MemberEdit.updateFailed',
+        'Could not update member: {error}',
+        params: {'error': '$error'},
+      );
+}
+
 /// Member deceased dialog + visit guards (Spice `MemberDeceasedDialogFragment`).
 abstract final class MemberDeceasedStrings {
   MemberDeceasedStrings._();
@@ -5488,6 +5519,9 @@ abstract final class EnrollmentStrings {
       'memberQrRequiredError', 'Linking QR code is mandatory');
   static String get memberQrRescan =>
       getTranslatedString('memberQrRescan', 'Rescan');
+  /// Spice `scan_new_qr`: re-scan link on a member who already has a code.
+  static String get memberQrScanNew =>
+      getTranslatedString('memberQrScanNew', 'Scan New QR Code?');
   static String get memberQrScanHint => getTranslatedString(
       'memberQrScanHint', 'Point the camera at the QR code');
   static String get memberQrAlreadyUsed => getTranslatedString(
