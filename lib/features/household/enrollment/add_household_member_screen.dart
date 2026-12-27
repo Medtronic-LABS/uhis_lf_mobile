@@ -1099,8 +1099,14 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       final taken = takenOnPhone || takenInBatch;
       // Spice showErrorQRScanned drops the code (resultHashMap.remove), so a
       // rescan that hits a taken code leaves the member with none linked.
+      // On edit the card can only be replaced, never removed: a taken code
+      // keeps the member's current card and only shows the error.
       setState(() {
-        _qrCode = taken ? null : code;
+        if (!taken) {
+          _qrCode = code;
+        } else if (!widget.isEdit) {
+          _qrCode = null;
+        }
         _qrError = taken ? EnrollmentStrings.memberQrAlreadyUsed : null;
         if (!taken) _fieldErrors.remove('qrCode');
       });

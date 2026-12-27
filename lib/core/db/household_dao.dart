@@ -432,11 +432,29 @@ class HouseholdDao {
     return localId;
   }
 
+  /// The current txn_id of each row in [ids], by local id.
+  Future<Map<String, String?>> txnIdsFor(List<String> ids) async {
+    if (ids.isEmpty) return {};
+    final rows = await _db.db.query(
+      AppDatabase.tableHouseholds,
+      columns: ['id', 'txn_id'],
+      where: 'id IN (${List.filled(ids.length, '?').join(',')})',
+      whereArgs: [for (final id in ids) int.tryParse(id) ?? id],
+    );
+    return {
+      for (final r in rows) r['id'].toString(): r['txn_id'] as String?,
+    };
+  }
+
   /// Stamp FHIR id after offline-sync/status Success (Spice `updateFhirId`).
+  ///
+  /// With [sentTxnId], a row edited since the push (its txn_id moved on)
+  /// keeps its status, as in [MemberDao.updateFhirId].
   Future<void> updateFhirId({
     required String localId,
     required String? fhirId,
     required String syncStatus,
+    String? sentTxnId,
   }) async {
     await _db.db.rawUpdate(
       '''
@@ -444,6 +462,7 @@ class HouseholdDao {
       SET fhir_id = ?,
           sync_status = CASE
             WHEN sync_status IN ('InProgress', 'NetworkError', 'NotSynced', 'Pending')
+              AND (? IS NULL OR txn_id IS ?)
             THEN ?
             ELSE sync_status
           END,
@@ -452,6 +471,8 @@ class HouseholdDao {
       ''',
       [
         fhirId,
+        sentTxnId,
+        sentTxnId,
         syncStatus,
         DateTime.now().millisecondsSinceEpoch,
         int.tryParse(localId) ?? localId,
@@ -732,7 +753,9 @@ class HouseholdDao {
   /// [queueUndercountedHouseholds]: the server's household update blanks any
   /// field it is not sent, and a pulled row does not hold them all. A pulled
   /// household is renamed on this phone only, so a later pull can bring back
-  /// the server's name. Returns false when nothing changed.
+  /// the server's name. A household whose push is in flight is queued too:
+  /// the rename gives it a new txn_id, so that push's result leaves it
+  /// queued (see [updateFhirId]). Returns false when nothing changed.
   Future<bool> applyHeadEdit({
     required String householdId,
     required String? headName,
@@ -757,8 +780,8 @@ class HouseholdDao {
     ];
     final rows = await _db.db.rawUpdate(
       'UPDATE ${AppDatabase.tableHouseholds} SET ${sets.join(', ')}, '
-      "sync_status = CASE WHEN sync_status = 'InProgress' THEN sync_status "
-      "WHEN $queueable THEN 'NotSynced' ELSE sync_status END, "
+      "sync_status = CASE WHEN $queueable THEN 'NotSynced' "
+      'ELSE sync_status END, '
       'updated_at = ? '
       'WHERE id = ? AND (${changed.join(' OR ')})',
       [

@@ -118,6 +118,11 @@ class EnrollmentRepository extends ApiRepository {
     int maxAttempts = 4,
     Duration delayBetween = const Duration(seconds: 10),
   }) async {
+    // The rows' txn_ids as this request carried them (polling starts as soon
+    // as the create is accepted), so a row edited during the poll keeps its
+    // status (MemberDao.updateFhirId).
+    final hhTxn = await householdDao?.txnIdsFor(householdIds) ?? {};
+    final memberTxn = await memberDao?.txnIdsFor(memberIds) ?? {};
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
       if (attempt > 1) await Future<void>.delayed(delayBetween);
 
@@ -178,12 +183,14 @@ class EnrollmentRepository extends ApiRepository {
               localId: refId,
               fhirId: status == 'Success' ? fhirId : null,
               syncStatus: status,
+              sentTxnId: hhTxn[refId],
             );
           } else if (typeLower.contains('member') && memberDao != null) {
             await memberDao.updateFhirId(
               localId: refId,
               fhirId: status == 'Success' ? fhirId : null,
               syncStatus: status,
+              sentTxnId: memberTxn[refId],
             );
           }
         }

@@ -231,6 +231,9 @@ class OfflinePushService extends ChangeNotifier {
           await _households.getUnsynced(includeFailed: includeFailed);
       final nestedMemberIds = <String>[];
       final householdPayloads = <Map<String, dynamic>>[];
+      // The txn_id each row went out with, so the status poll can tell a row
+      // edited while this push was in flight (see MemberDao.updateFhirId).
+      final sentTxnIds = _SentTxnIds();
 
       final userId = await _auth.userId() ?? 0;
       final userFhirId = await _auth.userFhirId() ?? '';
@@ -250,6 +253,7 @@ class OfflinePushService extends ChangeNotifier {
       final provenance = ProvanceDto.fromMap(provenanceJson);
 
       for (final hh in unsyncedHouseholds) {
+        sentTxnIds.households[hh.id] = hh.txnId;
         final nested = await _members.getUnsyncedForHousehold(
           hh.id,
           excludeIds: nestedMemberIds,
@@ -257,6 +261,7 @@ class OfflinePushService extends ChangeNotifier {
         );
         for (final m in nested) {
           nestedMemberIds.add(m.id);
+          sentTxnIds.members[m.id] = m.txnId;
         }
         householdPayloads.add(
           wire.householdWithMembers(
@@ -273,6 +278,9 @@ class OfflinePushService extends ChangeNotifier {
         includeFailed: includeFailed,
       );
       final standaloneMemberIds = otherMembers.map((m) => m.id).toList();
+      for (final m in otherMembers) {
+        sentTxnIds.members[m.id] = m.txnId;
+      }
 
       // Resolve household FHIR for wire `householdId` when missing on the row.
       final standalonePayloads = <Map<String, dynamic>>[];
@@ -484,6 +492,7 @@ class OfflinePushService extends ChangeNotifier {
         requestId: requestId,
         deviceId: deviceId,
         userId: userId,
+        sentTxnIds: sentTxnIds,
       );
       final poll = outcome.overall;
 
@@ -610,6 +619,7 @@ class OfflinePushService extends ChangeNotifier {
     required String requestId,
     required String deviceId,
     required int userId,
+    required _SentTxnIds sentTxnIds,
     int maxAttempts = 4,
     Duration delayBetween = const Duration(seconds: 8),
   }) async {
@@ -695,12 +705,14 @@ class OfflinePushService extends ChangeNotifier {
                 localId: refId,
                 fhirId: status == 'Success' ? fhirId : null,
                 syncStatus: status,
+                sentTxnId: sentTxnIds.households[refId],
               );
             case 'HouseholdMember':
               await _members.updateFhirId(
                 localId: refId,
                 fhirId: status == 'Success' ? fhirId : null,
                 syncStatus: status,
+                sentTxnId: sentTxnIds.members[refId],
               );
             case 'Assessment':
               final reference = int.tryParse(refId);
@@ -816,4 +828,11 @@ class OfflinePushService extends ChangeNotifier {
       } catch (_) {}
     }
   }
+}
+
+/// The txn_id each household and member row carried in one push, by local
+/// id.
+class _SentTxnIds {
+  final households = <String, String?>{};
+  final members = <String, String?>{};
 }

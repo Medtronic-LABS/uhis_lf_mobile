@@ -514,6 +514,9 @@ class AssessmentRepository extends ChangeNotifier {
     // Live-birth babies registered after pregnancy outcome ride this array.
     var householdMemberPayloads = <Map<String, dynamic>>[];
     var pushedMemberIds = <String>[];
+    // txn_id each pushed member carried; a member edited while this push is
+    // in flight keeps its status (MemberDao.updateFhirId).
+    var pushedMemberTxnIds = <String, String?>{};
     if (_memberDao != null) {
       try {
         final includeFailedMembers =
@@ -536,6 +539,7 @@ class AssessmentRepository extends ChangeNotifier {
               )
               .toList();
           pushedMemberIds = pendingMembers.map((m) => m.id).toList();
+          pushedMemberTxnIds = {for (final m in pendingMembers) m.id: m.txnId};
           debugPrint(
               '[AssessmentSync] attaching ${householdMemberPayloads.length} '
               'pending household member(s)');
@@ -667,6 +671,7 @@ class AssessmentRepository extends ChangeNotifier {
                       ? poll.memberFhirIdByReference[memberId]
                       : null,
                   syncStatus: reported,
+                  sentTxnId: pushedMemberTxnIds[memberId],
                 );
                 stamped++;
               }

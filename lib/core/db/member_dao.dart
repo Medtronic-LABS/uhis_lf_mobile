@@ -491,16 +491,36 @@ class MemberDao {
     return localId;
   }
 
+  /// The current txn_id of each row in [ids], by local id.
+  Future<Map<String, String?>> txnIdsFor(List<String> ids) async {
+    if (ids.isEmpty) return {};
+    final rows = await _db.db.query(
+      AppDatabase.tableMembers,
+      columns: ['id', 'txn_id'],
+      where: 'id IN (${List.filled(ids.length, '?').join(',')})',
+      whereArgs: [for (final id in ids) int.tryParse(id) ?? id],
+    );
+    return {
+      for (final r in rows) r['id'].toString(): r['txn_id'] as String?,
+    };
+  }
+
   /// Stamp FHIR id after offline-sync/status Success.
   ///
   /// Also mirrors the server id into [AppDatabase.tablePatients].patient_id
   /// (keyed by the same local member PK as [AppDatabase.tablePatients].id).
   /// Enrollment creates that row without patient_id; until this runs, only
   /// members.fhir_id is populated after the status poll.
+  ///
+  /// [sentTxnId] is the txn_id the push carried. When the row's txn_id has
+  /// moved on since (it was edited while the push was in flight), the
+  /// server's result is about the old data: the fhir_id is still stamped,
+  /// but the row keeps its status so the edit goes out with the next push.
   Future<void> updateFhirId({
     required String localId,
     required String? fhirId,
     required String syncStatus,
+    String? sentTxnId,
   }) async {
     final pk = int.tryParse(localId) ?? localId;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -511,13 +531,14 @@ class MemberDao {
         SET fhir_id = ?,
             sync_status = CASE
               WHEN sync_status IN ('InProgress', 'NetworkError', 'NotSynced', 'Pending')
+                AND (? IS NULL OR txn_id IS ?)
               THEN ?
               ELSE sync_status
             END,
             updated_at = ?
         WHERE id = ?
         ''',
-        [fhirId, syncStatus, nowMs, pk],
+        [fhirId, sentTxnId, sentTxnId, syncStatus, nowMs, pk],
       );
       if (fhirId != null && fhirId.isNotEmpty) {
         await tx.rawUpdate(
@@ -824,30 +845,44 @@ class MemberDao {
     required String headMemberId,
     required String? phone,
   }) {
-    return _db.db.rawUpdate(
-      'UPDATE ${AppDatabase.tableMembers} '
-      "SET phone = ?, sync_status = 'NotSynced', updated_at = ? "
-      'WHERE household_id = ? AND id != ? AND is_active = 1 '
-      // 'Head of Household' covers rows saved before v62 stored option ids.
-      "AND phone_number_category IN ('household_head', 'Head of Household') "
-      'AND phone IS NOT ?',
-      [
-        phone,
-        DateTime.now().millisecondsSinceEpoch,
-        int.tryParse(householdId) ?? householdId,
-        int.tryParse(headMemberId) ?? headMemberId,
-        phone,
-      ],
-    );
+    const match = 'household_id = ? AND id != ? AND is_active = 1 '
+        // 'Head of Household' covers rows saved before v62 stored option ids.
+        "AND phone_number_category IN ('household_head', 'Head of Household') "
+        'AND phone IS NOT ?';
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final args = [
+      int.tryParse(householdId) ?? householdId,
+      int.tryParse(headMemberId) ?? headMemberId,
+      phone,
+    ];
+    return _db.db.transaction((tx) async {
+      // Patient rows share the member's local PK; update them first, while
+      // the members still match, so the patient list shows the new phone.
+      await tx.rawUpdate(
+        'UPDATE ${AppDatabase.tablePatients} SET phone = ?, updated_at = ? '
+        'WHERE id IN (SELECT id FROM ${AppDatabase.tableMembers} '
+        'WHERE $match)',
+        [phone, nowMs, ...args],
+      );
+      return tx.rawUpdate(
+        'UPDATE ${AppDatabase.tableMembers} '
+        "SET phone = ?, sync_status = 'NotSynced', updated_at = ? "
+        'WHERE $match',
+        [phone, nowMs, ...args],
+      );
+    });
   }
 
-  /// Sync statuses of a row whose local change has not reached the server.
+  /// Sync statuses of a row with a local change. A pull leaves these rows
+  /// alone: their change hasn't reached the server yet, or is on its way
+  /// (a stuck InProgress row is reopened by [resetStuckInProgress]).
+  /// Failed is not here: the server rejected that
+  /// change, so the pull brings back the server's copy, as in Spice.
   static const _localEditStatuses = {
     'NotSynced',
     'NetworkError',
     'Pending',
     'InProgress',
-    'Failed',
   };
 
   static const _pendingStatuses = ['NotSynced', 'NetworkError', 'Pending'];

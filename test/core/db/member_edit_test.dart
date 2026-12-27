@@ -192,6 +192,60 @@ void main() {
       expect((await members.getById(id))!.name, 'From server');
     });
 
+    test('an edit made while its push is in flight is pushed again',
+        () async {
+      final id = await members.insertLocal(member(fhirId: 'm-1'));
+      final sent = await txnId(id);
+      await members.updateSyncStatus([id], 'InProgress');
+
+      // The SK fixes a typo before the push's status poll answers.
+      await members.updateFromEdit(
+        id,
+        editOf((await members.getById(id))!, name: 'Rahima Begum'),
+      );
+      await members.updateFhirId(
+        localId: id,
+        fhirId: 'm-1',
+        syncStatus: 'Success',
+        sentTxnId: sent,
+      );
+
+      final row = await members.getById(id);
+      expect(row!.name, 'Rahima Begum');
+      expect(row.syncStatus, 'NotSynced');
+      expect(row.fhirId, 'm-1');
+    });
+
+    test("the push's result still lands when nothing changed since",
+        () async {
+      final id = await members.insertLocal(member(syncStatus: 'NotSynced'));
+      final sent = await txnId(id);
+      await members.updateSyncStatus([id], 'InProgress');
+
+      await members.updateFhirId(
+        localId: id,
+        fhirId: 'm-1',
+        syncStatus: 'Success',
+        sentTxnId: sent,
+      );
+
+      final row = await members.getById(id);
+      expect(row!.syncStatus, 'Success');
+      expect(row.fhirId, 'm-1');
+    });
+
+    test('a pull brings back the server copy of a failed change', () async {
+      final id = await members.insertLocal(
+        member(fhirId: 'm-1', name: 'Rejected', syncStatus: 'Failed'),
+      );
+
+      await members.insertOrUpdateFromBE(
+        member(fhirId: 'm-1', name: 'From server'),
+      );
+
+      expect((await members.getById(id))!.name, 'From server');
+    });
+
     test("the head's new phone reaches members on the head's number",
         () async {
       final head = await members.insertLocal(
@@ -212,6 +266,15 @@ void main() {
         member(householdId: '2', phoneCategory: 'household_head'),
       );
 
+      // Patient rows share the member's local PK.
+      for (final id in [onHead, ownPhone]) {
+        await raw.insert(AppDatabase.tablePatients, {
+          'id': id,
+          'name': 'Rahima',
+          'phone': '01711111111',
+        });
+      }
+
       final changed = await members.copyHeadPhoneToMembers(
         householdId: '1',
         headMemberId: head,
@@ -219,6 +282,15 @@ void main() {
       );
 
       expect(changed, 1);
+      Future<String?> patientPhone(String id) async => (await raw.query(
+            AppDatabase.tablePatients,
+            columns: ['phone'],
+            where: 'id = ?',
+            whereArgs: [id],
+          ))
+              .first['phone'] as String?;
+      expect(await patientPhone(onHead), '01799999999');
+      expect(await patientPhone(ownPhone), '01711111111');
       final updated = await members.getById(onHead);
       expect(updated!.phone, '01799999999');
       expect(updated.syncStatus, 'NotSynced');
@@ -269,6 +341,30 @@ void main() {
         final hh = await households.getById(id);
         expect(hh!.name, 'Rahima Begum');
         expect(hh.syncStatus, 'Success');
+      });
+
+      test('a rename during its push is pushed again', () async {
+        final id = await household(fhirId: 'h-1', registeredOnDevice: true);
+        final sent = (await households.getById(id))!.txnId;
+        await households.updateSyncStatus([id], 'InProgress');
+
+        await households.applyHeadEdit(
+          householdId: id,
+          headName: 'Rahima Begum',
+          headPhone: '01711111111',
+        );
+        expect((await households.getById(id))!.syncStatus, 'NotSynced');
+
+        await households.updateFhirId(
+          localId: id,
+          fhirId: 'h-1',
+          syncStatus: 'Success',
+          sentTxnId: sent,
+        );
+
+        final hh = await households.getById(id);
+        expect(hh!.name, 'Rahima Begum');
+        expect(hh.syncStatus, 'NotSynced');
       });
 
       test('nothing changed → false', () async {

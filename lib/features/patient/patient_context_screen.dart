@@ -457,13 +457,29 @@ class _PatientContextScreenState
 
   Future<void> _loadEditableMember() async {
     final dao = context.read<MemberDao>();
-    // The local id from the household screen is exact; the route id may be
-    // a server id, which _resolveMemberEntity tries after it.
+    // Local and server ids are both plain integers, and search passes a
+    // server id as `id` when the member isn't on this phone. So a row is only
+    // taken when it is the patient shown: lists open a member by its server
+    // patient id, or by its local id while it has none.
+    final route = widget.patientId;
+    bool isShown(HouseholdMemberEntity m) =>
+        m.patientId == route ||
+        m.fhirId == route ||
+        (m.id == route && (m.patientId ?? '').isEmpty);
     final localId = widget.memberData?['id']?.toString();
-    final member = (localId == null || localId.isEmpty
-            ? null
-            : await dao.getById(localId)) ??
-        await _resolveMemberEntity(dao);
+    HouseholdMemberEntity? member;
+    for (final lookup in [
+      if (localId != null && localId.isNotEmpty) () => dao.getById(localId),
+      () => dao.getByPatientId(route),
+      () => dao.getByFhirId(route),
+      () => dao.getById(route),
+    ]) {
+      final m = await lookup();
+      if (m != null && isShown(m)) {
+        member = m;
+        break;
+      }
+    }
     if (!mounted) return;
     setState(() {
       _editableMember = member != null && member.isActive ? member : null;
