@@ -233,6 +233,31 @@ void main() {
       expect((await members.getById(untouched))!.syncStatus, 'InProgress');
     });
 
+    test('a new member edited mid-send is still marked InProgress',
+        () async {
+      // No fhir_id yet: sending it again early would be a second create.
+      final id = await members.insertLocal(member(syncStatus: 'NotSynced'));
+      final sent = {id: await txnId(id)};
+
+      await members.updateFromEdit(
+        id,
+        editOf((await members.getById(id))!, name: 'Rahima Begum'),
+      );
+      await members.markInProgressIfUnchanged(sent);
+      expect((await members.getById(id))!.syncStatus, 'InProgress');
+
+      // The create lands: the fhir_id is stamped and the edit stays queued.
+      await members.updateFhirId(
+        localId: id,
+        fhirId: 'm-1',
+        syncStatus: 'Success',
+        sentTxnId: sent[id],
+      );
+      final row = await members.getById(id);
+      expect(row!.fhirId, 'm-1');
+      expect(row.syncStatus, 'NotSynced');
+    });
+
     test("the push's result still lands when nothing changed since",
         () async {
       final id = await members.insertLocal(member(syncStatus: 'NotSynced'));

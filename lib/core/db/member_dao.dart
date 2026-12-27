@@ -515,7 +515,8 @@ class MemberDao {
   /// [sentTxnId] is the txn_id the push carried. When the row's txn_id has
   /// moved on since (it was edited while the push was in flight), the
   /// server's result is about the old data: the fhir_id is still stamped,
-  /// but the row keeps its status so the edit goes out with the next push.
+  /// but the row stays queued (InProgress goes back to NotSynced) so the
+  /// edit goes out with the next push.
   Future<void> updateFhirId({
     required String localId,
     required String? fhirId,
@@ -533,6 +534,9 @@ class MemberDao {
               WHEN sync_status IN ('InProgress', 'NetworkError', 'NotSynced', 'Pending')
                 AND (? IS NULL OR txn_id IS ?)
               THEN ?
+              -- Edited since it was sent and still marked as in flight: the
+              -- edit has yet to go out.
+              WHEN sync_status = 'InProgress' THEN 'NotSynced'
               ELSE sync_status
             END,
             updated_at = ?
@@ -1016,7 +1020,9 @@ class MemberDao {
   /// Mark rows InProgress once the server accepted the push that carried
   /// them, but only rows whose txn_id is still the one sent ([sent], local
   /// id → txn_id). A row edited while the push was being sent keeps its
-  /// NotSynced, so the next push sends the edit.
+  /// NotSynced, so the next push sends the edit. A row with no fhir_id is
+  /// marked anyway: re-sending it early would be a second create, and the
+  /// poll's updateFhirId still leaves it queued once its fhir_id lands.
   Future<void> markInProgressIfUnchanged(Map<String, String?> sent) async {
     if (sent.isEmpty) return;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -1026,7 +1032,8 @@ class MemberDao {
         batch.rawUpdate(
           'UPDATE ${AppDatabase.tableMembers} '
           "SET sync_status = 'InProgress', updated_at = ? "
-          'WHERE id = ? AND txn_id IS ?',
+          'WHERE id = ? '
+          "AND (txn_id IS ? OR fhir_id IS NULL OR fhir_id = '')",
           [nowMs, int.tryParse(id) ?? id, txn],
         );
       }

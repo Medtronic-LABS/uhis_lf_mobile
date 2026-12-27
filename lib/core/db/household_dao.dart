@@ -449,7 +449,7 @@ class HouseholdDao {
   /// Stamp FHIR id after offline-sync/status Success (Spice `updateFhirId`).
   ///
   /// With [sentTxnId], a row edited since the push (its txn_id moved on)
-  /// keeps its status, as in [MemberDao.updateFhirId].
+  /// stays queued, as in [MemberDao.updateFhirId].
   Future<void> updateFhirId({
     required String localId,
     required String? fhirId,
@@ -464,6 +464,9 @@ class HouseholdDao {
             WHEN sync_status IN ('InProgress', 'NetworkError', 'NotSynced', 'Pending')
               AND (? IS NULL OR txn_id IS ?)
             THEN ?
+            -- Edited since it was sent and still marked as in flight: the
+            -- edit has yet to go out.
+            WHEN sync_status = 'InProgress' THEN 'NotSynced'
             ELSE sync_status
           END,
           updated_at = ?
@@ -934,7 +937,9 @@ class HouseholdDao {
   /// Mark rows InProgress once the server accepted the push that carried
   /// them, but only rows whose txn_id is still the one sent ([sent], local
   /// id → txn_id). A row edited while the push was being sent keeps its
-  /// NotSynced, so the next push sends the edit.
+  /// NotSynced, so the next push sends the edit. A row with no fhir_id is
+  /// marked anyway: re-sending it early would be a second create, and the
+  /// poll's updateFhirId still leaves it queued once its fhir_id lands.
   Future<void> markInProgressIfUnchanged(Map<String, String?> sent) async {
     if (sent.isEmpty) return;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -944,7 +949,8 @@ class HouseholdDao {
         batch.rawUpdate(
           'UPDATE ${AppDatabase.tableHouseholds} '
           "SET sync_status = 'InProgress', updated_at = ? "
-          'WHERE id = ? AND txn_id IS ?',
+          'WHERE id = ? '
+          "AND (txn_id IS ? OR fhir_id IS NULL OR fhir_id = '')",
           [nowMs, int.tryParse(id) ?? id, txn],
         );
       }
