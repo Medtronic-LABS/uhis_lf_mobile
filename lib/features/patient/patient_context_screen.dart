@@ -53,6 +53,7 @@ import '../visit/forms/form_config.dart';
 import '../visit/forms/rmnch_referral_facility.dart';
 import '../household/member_assessment_lookup.dart';
 import '../household/member_edit_entry.dart';
+import 'member_shown.dart';
 import '../visit/triage/patient_context_builder.dart';
 import '../visit/forms/anc_existing_illness.dart';
 import '../visit/forms/delivery_facility_type.dart';
@@ -457,15 +458,11 @@ class _PatientContextScreenState
 
   Future<void> _loadEditableMember() async {
     final dao = context.read<MemberDao>();
-    // Local and server ids are both plain integers, and search passes a
-    // server id as `id` when the member isn't on this phone. So a row is only
-    // taken when it is the patient shown: lists open a member by its server
-    // patient id, or by its local id while it has none.
+    // A row is only taken when it is the patient shown: see [isMemberShown].
     final route = widget.patientId;
+    final callerPatientId = widget.memberData?['patientId']?.toString();
     bool isShown(HouseholdMemberEntity m) =>
-        m.patientId == route ||
-        m.fhirId == route ||
-        (m.id == route && (m.patientId ?? '').isEmpty);
+        isMemberShown(m, route, callerPatientId: callerPatientId);
     final localId = widget.memberData?['id']?.toString();
     HouseholdMemberEntity? member;
     for (final lookup in [

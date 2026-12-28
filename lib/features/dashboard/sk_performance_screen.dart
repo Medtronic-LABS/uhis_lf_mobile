@@ -267,8 +267,15 @@ class _SkPerformanceScreenState extends State<SkPerformanceScreen>
                       AnalyticsParam.source: AnalyticsValue.performance,
                       AnalyticsParam.position: i + 1,
                     });
-                    final pid = items[i].patient.id;
-                    if (pid.isNotEmpty) context.push('/patients/$pid');
+                    final patient = items[i].patient;
+                    // Local id with its patient id, as the Members list
+                    // opens a member, so the page offers Edit (LEAP-325).
+                    if (patient.id.isNotEmpty) {
+                      context.push('/patients/${patient.id}', extra: {
+                        'id': patient.id,
+                        'patientId': patient.patientId,
+                      });
+                    }
                   },
                 ),
               );
