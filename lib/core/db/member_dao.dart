@@ -712,6 +712,9 @@ class MemberDao {
             keepStoredIfMissing(entity.villageName, existing.villageName),
         subVillageName:
             keepStoredIfMissing(entity.subVillageName, existing.subVillageName),
+        // LEAP-304: a member's created_at feeds the household "Last Visit";
+        // a pull without createdAt must not blank it.
+        createdAt: existing.createdAt ?? entity.createdAt,
         // A server row without the QR (an older server, or a pull that raced
         // the push) must not wipe the one the SK assigned on this phone.
         qrCode: keepStoredIfMissing(entity.qrCode, existing.qrCode),
