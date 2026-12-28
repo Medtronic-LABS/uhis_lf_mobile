@@ -53,7 +53,10 @@ abstract final class ProgrammeGridSync {
     required bool isPostpartum,
     bool isMale = false,
   }) {
-    return enrolled.where((p) {
+    // Paused programmes go through Programme.withoutPaused, the single
+    // switch: Cataract enrolment seeds Eye Care, TB / Nutrition seed
+    // nothing. Un-pausing one seeds it again with no change here.
+    return Programme.withoutPaused(enrolled.where((p) {
       switch (p) {
         case Programme.anc:
         case Programme.pw:
@@ -70,21 +73,15 @@ abstract final class ProgrammeGridSync {
           return true;
         // Other non-maternal programmes are always applicable when enrolled.
         case Programme.ncd:
-        case Programme.cataract:
         case Programme.eyeCare:
         case Programme.epi:
         case Programme.imci:
-          return true;
-        // Excluded from selection regardless of enrolment — see
-        // ServiceSelectionResolver.excludedFromSelection, the belt-and-
-        // suspenders resolver-level filter this mirrors at the seed source.
-        // tb: formType/manifest exists but form content isn't aligned yet.
-        // nutrition: no formType exists yet (GAP 12).
+        case Programme.cataract:
         case Programme.tb:
         case Programme.nutrition:
-          return false;
+          return true;
       }
-    }).toSet();
+    }));
   }
 
   /// Programmes a selected symptom's catalogue tag set should contribute to
@@ -100,6 +97,9 @@ abstract final class ProgrammeGridSync {
   /// When [isMale] is true, also drops [maternalProgrammes] so ANC-tagged
   /// adult symptoms (chest pain, headache, …) cannot silently open ANC/PNC
   /// forms for male patients.
+  ///
+  /// Paused programmes go to their fallback ([Programme.withoutPaused]):
+  /// "Gradual vision loss", tagged only cataract, selects Eye Care.
   static Set<Programme> catalogProgrammesFor(
     Set<Programme> symptomProgrammes, {
     required bool isChildVisitEligible,
@@ -108,7 +108,10 @@ abstract final class ProgrammeGridSync {
     final withoutChild = isChildVisitEligible
         ? Set<Programme>.from(symptomProgrammes)
         : symptomProgrammes.difference({Programme.imci, Programme.epi});
-    return withoutMaternalIfMale(withoutChild, isMale: isMale);
+    return withoutMaternalIfMale(
+      Programme.withoutPaused(withoutChild),
+      isMale: isMale,
+    );
   }
 
   /// Drops [Programme.pnc] unless the patient is postpartum, on a PO visit,

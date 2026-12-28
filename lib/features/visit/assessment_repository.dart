@@ -514,6 +514,9 @@ class AssessmentRepository extends ChangeNotifier {
     // Live-birth babies registered after pregnancy outcome ride this array.
     var householdMemberPayloads = <Map<String, dynamic>>[];
     var pushedMemberIds = <String>[];
+    // txn_id each pushed member carried; a member edited while this push is
+    // in flight keeps its status (MemberDao.updateFhirId).
+    var pushedMemberTxnIds = <String, String?>{};
     if (_memberDao != null) {
       try {
         final includeFailedMembers =
@@ -536,6 +539,7 @@ class AssessmentRepository extends ChangeNotifier {
               )
               .toList();
           pushedMemberIds = pendingMembers.map((m) => m.id).toList();
+          pushedMemberTxnIds = {for (final m in pendingMembers) m.id: m.txnId};
           debugPrint(
               '[AssessmentSync] attaching ${householdMemberPayloads.length} '
               'pending household member(s)');
@@ -667,6 +671,7 @@ class AssessmentRepository extends ChangeNotifier {
                       ? poll.memberFhirIdByReference[memberId]
                       : null,
                   syncStatus: reported,
+                  sentTxnId: pushedMemberTxnIds[memberId],
                 );
                 stamped++;
               }
@@ -775,6 +780,35 @@ class AssessmentRepository extends ChangeNotifier {
         .where((r) => _isNcdKind(r.kind?.toUpperCase() ?? ''))
         .length;
     return localCount + historyCount;
+  }
+
+  /// When each NCD visit for [patientId] happened — the input to the Step 1
+  /// NCD lock (`NcdServiceGap`, LEAP-309).
+  ///
+  /// `device` are visits saved on this device (`local_assessments`, kept
+  /// after upload), `synced` the server history. A visit can be in both, so
+  /// the two are returned apart for the caller to compare, not add.
+  ///
+  /// Only plain NCD visits count, matching Spice's `ncd` service: unlike
+  /// [_isNcdKind], NCD medical-review rows do not lock the card.
+  Future<({List<DateTime> device, List<DateTime> synced})> ncdVisitTimes(
+    String patientId, {
+    String? alsoId,
+    Iterable<String>? extraIds,
+  }) async {
+    final ids = _idsFor(patientId, alsoId, extraIds: extraIds);
+    if (ids.isEmpty) return (device: <DateTime>[], synced: <DateTime>[]);
+    bool isNcd(String? kind) => kind?.trim().toUpperCase() == 'NCD';
+    final device = [
+      for (final r in await _localRows(ids))
+        if (isNcd(r.assessmentType) && r.createdAt != null) r.createdAt!,
+    ];
+    final synced = [
+      for (final r in await _historyRows(ids))
+        if (isNcd(r.kind) && r.occurredAt != null)
+          DateTime.fromMillisecondsSinceEpoch(r.occurredAt!),
+    ];
+    return (device: device, synced: synced);
   }
 
   /// Number of childhood visits already recorded for [patientId], across this

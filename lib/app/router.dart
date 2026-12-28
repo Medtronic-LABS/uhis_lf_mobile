@@ -389,6 +389,26 @@ GoRouter buildRouter(AuthState auth) {
               );
             },
           ),
+          // Member edit: from the household menu or member details.
+          GoRoute(
+            path: '/household/enrollment/edit-member',
+            pageBuilder: (context, state) {
+              final extra = state.extra is Map<String, dynamic>
+                  ? state.extra as Map<String, dynamic>
+                  : const <String, dynamic>{};
+              final memberId = extra['memberId'] as String? ?? '';
+              final householdId = extra['householdId'] as String?;
+              return MaterialPage(
+                key: ValueKey('edit-member-$memberId'),
+                child: AddHouseholdMemberScreen(
+                  editMemberId: memberId,
+                  existingHouseholdId: householdId,
+                  existingHouseholdReferenceId: householdId,
+                  existingHouseholdName: extra['householdName'] as String?,
+                ),
+              );
+            },
+          ),
           GoRoute(
             path: '/household/enrollment/link-member',
             pageBuilder: (context, state) {
@@ -430,8 +450,8 @@ GoRouter buildRouter(AuthState auth) {
         ],
       ),
 
-      // Informed consent — push before /household/enrollment/create
-      // Returns bool: true = consented, false/null = declined.
+      // Household Terms and Conditions (LEAP-302), pushed before every Add
+      // Household path. Accept pops true; Back pops null (not accepted).
       GoRoute(
         path: '/household/enrollment/consent',
         name: 'enrollment-consent',

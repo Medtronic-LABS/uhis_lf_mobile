@@ -335,7 +335,54 @@ void main() {
       expect(hierarchy.skProfile?.supervisorId, 31);
     });
   });
+
+  // LEAP-302: the household Terms and Conditions come with user-data and
+  // must survive a restart offline, like the village lists.
+  group('household consent', () {
+    Map<String, dynamic> withConsent() => {
+          ...entity('V'),
+          'consentForm': {
+            'household': '<p>EN ##LOGGEDIN_USER_NAME##</p>',
+            'householdCulture': '<p>BN</p>',
+          },
+        };
+
+    test('is read from user-data and kept in the disk copy', () async {
+      final auth = _FakeAuth()
+        ..saveGate.complete()
+        ..storeSaves = true;
+      final api = await ApiClient.create();
+      api.dio.httpClientAdapter = _JsonAdapter({'entity': withConsent()});
+      final online = UserHierarchyService(api, auth);
+
+      await online.prefetch().timeout(const Duration(seconds: 5));
+      expect(online.householdConsent.english, contains('EN'));
+      expect(online.householdConsent.bangla, '<p>BN</p>');
+      expect(auth.saved.last['consentForm'], {
+        'household': '<p>EN ##LOGGEDIN_USER_NAME##</p>',
+        'householdCulture': '<p>BN</p>',
+      });
+
+      // Next start, offline: the same text comes back from disk.
+      final offline = UserHierarchyService(await ApiClient.create(), auth);
+      await offline.loadCachedOnly();
+      expect(offline.householdConsent.bangla, '<p>BN</p>');
+    });
+
+    test('is cleared on sign-out', () async {
+      final auth = _FakeAuth()..saveGate.complete();
+      final api = await ApiClient.create();
+      api.dio.httpClientAdapter = _JsonAdapter({'entity': withConsent()});
+      final hierarchy = UserHierarchyService(api, auth);
+      await hierarchy.prefetch().timeout(const Duration(seconds: 5));
+
+      hierarchy.invalidate();
+      expect(hierarchy.householdConsent.english, isNull);
+      expect(hierarchy.householdConsent.bangla, isNull);
+    });
+  });
 }
+
 
 class _FakeAuth implements AuthRepository {
   _FakeAuth({this.currentUser = 7});

@@ -21,6 +21,7 @@ import '../../../core/sync/sync_activity.dart';
 import 'enrollment_dob.dart';
 import 'enrollment_id_number.dart';
 import 'enrollment_mobile_number.dart';
+import 'enrollment_form_config.dart';
 import 'enrollment_option_ids.dart';
 import 'enrollment_repository.dart';
 import 'household_wire_builder.dart';
@@ -178,6 +179,7 @@ class EnrollmentController extends ChangeNotifier {
     required String maritalStatus,
     required String disabilityStatus,
     bool? nidScanned,
+    String? qrCode,
   }) {
     _householdHead = HouseholdHeadInfo(
       // Stable client key so a later infant can select this head as guardian
@@ -195,8 +197,22 @@ class EnrollmentController extends ChangeNotifier {
       maritalStatus: maritalStatus,
       disabilityStatus: disabilityStatus,
       nidScanned: nidScanned ?? false,
+      qrCode: qrCode,
     );
     notifyListeners();
+  }
+
+  /// Whether a member of this enrollment, not yet saved, already holds
+  /// [qrCode]. The members table cannot see them until Submit.
+  /// [includeHead] is false on the head form, which is re-entering the
+  /// head and must not clash with its own earlier code.
+  bool qrCodeInBatch(String qrCode, {bool includeHead = true}) {
+    final code = qrCode.trim();
+    if (code.isEmpty) return false;
+    return [
+      if (includeHead) _householdHead?.qrCode,
+      ..._members.map((m) => m.qrCode),
+    ].any((c) => c?.trim() == code);
   }
 
   /// Add a member to the household.
@@ -292,6 +308,10 @@ class EnrollmentController extends ChangeNotifier {
         _householdHead!.maritalStatus.isEmpty) {
       errors.add(EnrollmentStrings.maritalStatusRequiredError);
     }
+    if (EnrollmentFormConfig.qrCodeMandatory &&
+        (_householdHead!.qrCode?.trim() ?? '').isEmpty) {
+      errors.add(EnrollmentStrings.memberQrRequiredError);
+    }
     // Android member_registration.json: disability mandatory for head too.
     final headDisability = _householdHead!.disabilityStatus.trim();
     if (headDisability.isEmpty ||
@@ -359,6 +379,10 @@ class EnrollmentController extends ChangeNotifier {
     if (EnrollmentDob.needsGuardian(dob, ageYears: member.age) &&
         (member.guardianId == null || member.guardianId!.isEmpty)) {
       errors.add(CommonStrings.required);
+    }
+    if (EnrollmentFormConfig.qrCodeMandatory &&
+        (member.qrCode?.trim() ?? '').isEmpty) {
+      errors.add(EnrollmentStrings.memberQrRequiredError);
     }
 
     return errors;
@@ -689,6 +713,7 @@ class EnrollmentController extends ChangeNotifier {
           createdByRoleName: registrar.role,
           maritalStatus: _ids.maritalStatus(m.maritalStatus),
           disability: _ids.disability(m.disabilityStatus),
+          qrCode: _nonEmpty(m.qrCode),
           guardianId: resolvedGuardianId,
           guardianFhirId: m.guardianFhirId,
           isHouseholdHead: i == 0,
@@ -766,6 +791,7 @@ class EnrollmentController extends ChangeNotifier {
         nidScanned: m.nidScanned,
         guardianId: resolvedGuardian,
         guardianFhirId: m.guardianFhirId,
+        qrCode: m.qrCode,
       );
     }
 

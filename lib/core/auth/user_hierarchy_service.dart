@@ -10,6 +10,7 @@ import '../db/health_facility_dao.dart';
 import '../db/ss_linked_village_dao.dart';
 import '../analytics/analytics.dart';
 import 'auth_repository.dart';
+import 'household_consent.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Models — all fields nullable-safe; fromJson handles missing/wrong types.
@@ -369,6 +370,7 @@ class UserHierarchyService extends ChangeNotifier {
   SkProfile? _skProfile;
   List<int> _workflowIds = const [];
   HealthFacilityRef? _defaultFacility;
+  HouseholdConsent _householdConsent = HouseholdConsent.none;
   FeatureFlags _featureFlags = FeatureFlags.defaults;
   ShukheeControls _shukheeControls = ShukheeControls.defaults;
   String? _error;
@@ -407,6 +409,10 @@ class UserHierarchyService extends ChangeNotifier {
   SkProfile? get skProfile => _skProfile;
   List<int> get workflowIds => _workflowIds;
   HealthFacilityRef? get defaultFacility => _defaultFacility;
+
+  /// The household Terms and Conditions (LEAP-302), [HouseholdConsent.none]
+  /// until user-data or this user's disk copy has loaded.
+  HouseholdConsent get householdConsent => _householdConsent;
   FeatureFlags get featureFlags => _featureFlags;
   ShukheeControls get shukheeControls => _shukheeControls;
   bool get loading => _inflightFetch != null;
@@ -653,6 +659,7 @@ class UserHierarchyService extends ChangeNotifier {
     final facility = facRaw is Map
         ? HealthFacilityRef.fromJson(Map<String, dynamic>.from(facRaw))
         : null;
+    final consent = HouseholdConsent.fromJson(entity['consentForm']);
 
     _ssWorkers = ssWorkers;
     _villages = villages;
@@ -660,6 +667,7 @@ class UserHierarchyService extends ChangeNotifier {
     if (skProfile != null) _skProfile = skProfile;
     _workflowIds = workflowIds;
     if (facility != null) _defaultFacility = facility;
+    _householdConsent = consent;
   }
 
 
@@ -793,6 +801,7 @@ class UserHierarchyService extends ChangeNotifier {
       if (_skProfile != null) 'skProfile': _skProfile!.toJson(),
       if (_defaultFacility != null)
         'defaultFacility': _defaultFacility!.toJson(),
+      'consentForm': _householdConsent.toJson(),
       _ownerKey: owner,
     };
     _freshCacheSaved = true; // set before the write: see [_adoptLegacyCache]
@@ -894,6 +903,7 @@ class UserHierarchyService extends ChangeNotifier {
     _skProfile = null;
     _workflowIds = const [];
     _defaultFacility = null;
+    _householdConsent = HouseholdConsent.none;
     _featureFlags = FeatureFlags.defaults;
     _shukheeControls = ShukheeControls.defaults;
     _error = null;
