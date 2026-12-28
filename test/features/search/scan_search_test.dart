@@ -4,7 +4,7 @@ import 'package:uhis_next/core/db/app_database.dart';
 import 'package:uhis_next/core/db/member_dao.dart';
 import 'package:uhis_next/features/search/scan_search.dart';
 
-/// LEAP-300 — scan to search: NID first, then QR card, this phone only.
+/// LEAP-300 — scan to search: QR card first, then NID, this phone only.
 void main() {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
@@ -82,9 +82,22 @@ void main() {
     expect(names(o), ['Karim']);
   });
 
-  test('a code is tried as an NID first, then as a QR card', () async {
+  test("a QR card equal to another member's NID opens the card's owner",
+      () async {
     await add('By NID', nid: '1234567890');
     await add('By QR', qr: '1234567890');
+
+    final o = await searchScannedCard(
+      members,
+      const ScannedCard(code: '1234567890'),
+    );
+
+    expect(o.match, ScanMatch.qr);
+    expect(names(o), ['By QR']);
+  });
+
+  test('a code linked to no QR card is tried as an NID', () async {
+    await add('By NID', nid: '1234567890');
 
     final o = await searchScannedCard(
       members,
@@ -146,11 +159,25 @@ void main() {
     test('an NID card barcode is shown as an NID', () async {
       final o = await searchScannedCard(
         members,
-        const ScannedCard(code: 'NID: 5555555555\nName: RAHIMA BEGUM'),
+        const ScannedCard(
+          code: 'NID: 5555555555\nName: RAHIMA BEGUM',
+          nidBarcode: true,
+        ),
       );
 
       expect(o.match, ScanMatch.nid);
       expect(o.nid, '5555555555');
+    });
+
+    test('a QR card holding an NID-like number is shown as a QR card',
+        () async {
+      final o = await searchScannedCard(
+        members,
+        const ScannedCard(code: 'LF-CARD 5555555555'),
+      );
+
+      expect(o.match, ScanMatch.qr);
+      expect(o.nid, isNull);
     });
 
     test('a bare number is shown as a QR card', () async {

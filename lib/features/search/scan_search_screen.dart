@@ -116,11 +116,17 @@ class _ScanSearchScreenState extends State<ScanSearchScreen> {
     _busy = true;
     try {
       final codes = await _scanner.processImage(input);
-      final value = codes
-          .map((c) => c.rawValue?.trim() ?? '')
-          .firstWhere((v) => v.isNotEmpty, orElse: () => '');
-      if (value.isEmpty) return;
-      await _finish(ScannedCard(code: value));
+      // Capture may have started while this frame was being decoded: the
+      // photo is read instead.
+      if (_capturing || _done) return;
+      final read = codes
+          .where((c) => (c.rawValue?.trim() ?? '').isNotEmpty)
+          .firstOrNull;
+      if (read == null) return;
+      await _finish(ScannedCard(
+        code: read.rawValue!.trim(),
+        nidBarcode: read.format == BarcodeFormat.pdf417,
+      ));
     } catch (e) {
       debugPrint('[ScanSearch] decode failed: $e');
     } finally {
@@ -216,6 +222,9 @@ class _ScanSearchScreenState extends State<ScanSearchScreen> {
         actions: [
           if (camera != null)
             IconButton(
+              tooltip: _torchOn
+                  ? SearchStrings.torchOff
+                  : SearchStrings.torchOn,
               icon: Icon(_torchOn ? Icons.flash_on : Icons.flash_off),
               onPressed: _toggleTorch,
             ),

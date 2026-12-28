@@ -2971,6 +2971,14 @@
     "bn": "কিউআর কার্ড ফ্রেমে ধরুন – নিজে থেকেই স্ক্যান হবে। এনআইডি কার্ডের জন্য ফ্রেম ভরে ধরে ছবি তুলুন চাপুন।",
     "en": "Hold a QR card in the frame – it scans by itself. For an NID card, fill the frame and tap Capture."
   },
+  "Search.torchOff": {
+    "bn": "টর্চ বন্ধ করুন",
+    "en": "Turn off torch"
+  },
+  "Search.torchOn": {
+    "bn": "টর্চ চালু করুন",
+    "en": "Turn on torch"
+  },
   "ServiceFilter.allMembers": {
     "bn": "সব সদস্য তালিকা",
     "en": "All member list"

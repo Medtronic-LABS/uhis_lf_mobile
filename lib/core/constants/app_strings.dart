@@ -828,6 +828,10 @@ abstract final class SearchStrings {
       'Search.scanHint',
       'Hold a QR card in the frame – it scans by itself. '
           'For an NID card, fill the frame and tap Capture.');
+  static String get torchOn =>
+      getTranslatedString('Search.torchOn', 'Turn on torch');
+  static String get torchOff =>
+      getTranslatedString('Search.torchOff', 'Turn off torch');
   static String get capture =>
       getTranslatedString('Search.capture', 'Capture');
   static String get byName =>
