@@ -1029,6 +1029,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
             '[Enrollment] possible duplicate, existing FHIR id: ${existing.fhirId}');
         final action = await _showDuplicateDialog(
           existingId: existing.id,
+          existingPatientId: existing.patientId,
           existingName: existing.name ?? nid,
         );
         if (!mounted) return;
@@ -1445,6 +1446,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
 
   Future<_DuplicateAction> _showDuplicateDialog({
     required String existingId,
+    required String? existingPatientId,
     required String existingName,
   }) async {
     final result = await showDialog<_DuplicateAction>(
@@ -1474,7 +1476,12 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       ),
     );
     if (result == _DuplicateAction.viewRecord && mounted) {
-      context.push('/patients/$existingId');
+      // By local id with its patient id, as the Members list opens a member,
+      // so the page knows it is this member and offers Edit (LEAP-325).
+      context.push('/patients/$existingId', extra: {
+        'id': existingId,
+        'patientId': existingPatientId,
+      });
     }
     return result ?? _DuplicateAction.cancel;
   }
