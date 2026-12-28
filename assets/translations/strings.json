@@ -2919,6 +2919,26 @@
     "bn": "সব পর্যালোচনা করুন",
     "en": "Review All"
   },
+  "Search.byName": {
+    "bn": "নাম দিয়ে খুঁজুন",
+    "en": "Search by name"
+  },
+  "Search.cantReadCard": {
+    "bn": "কার্ডটি পড়া যায়নি",
+    "en": "Couldn't read this card"
+  },
+  "Search.cantReadCardHint": {
+    "bn": "কার্ডটি সমানভাবে ধরে ফ্রেম ভরে রাখুন, আলোর ঝলক এড়িয়ে আবার চেষ্টা করুন।",
+    "en": "Hold it flat, fill the frame and avoid glare, then try again."
+  },
+  "Search.capture": {
+    "bn": "ছবি তুলুন",
+    "en": "Capture"
+  },
+  "Search.clearScan": {
+    "bn": "স্ক্যান মুছুন",
+    "en": "Clear scan"
+  },
   "Search.householdIdNotAvailable": {
     "bn": "খানা আইডি পাওয়া যায়নি",
     "en": "Household ID not available"
@@ -2926,6 +2946,30 @@
   "Search.memberIdNotAvailable": {
     "bn": "সদস্য আইডি পাওয়া যায়নি",
     "en": "Member ID not available"
+  },
+  "Search.membersFound": {
+    "bn": "{count} জন সদস্য পাওয়া গেছে",
+    "en": "{count} members found"
+  },
+  "Search.noMemberFound": {
+    "bn": "কোনো সদস্য পাওয়া যায়নি",
+    "en": "No member found"
+  },
+  "Search.oneMemberFound": {
+    "bn": "১ জন সদস্য পাওয়া গেছে",
+    "en": "1 member found"
+  },
+  "Search.qrCardChip": {
+    "bn": "কিউআর কার্ড",
+    "en": "QR card"
+  },
+  "Search.scanAgain": {
+    "bn": "আবার স্ক্যান করুন",
+    "en": "Scan again"
+  },
+  "Search.scanHint": {
+    "bn": "কিউআর কার্ড ফ্রেমে ধরুন – নিজে থেকেই স্ক্যান হবে। এনআইডি কার্ডের জন্য ফ্রেম ভরে ধরে ছবি তুলুন চাপুন।",
+    "en": "Hold a QR card in the frame – it scans by itself. For an NID card, fill the frame and tap Capture."
   },
   "ServiceFilter.allMembers": {
     "bn": "সব সদস্য তালিকা",

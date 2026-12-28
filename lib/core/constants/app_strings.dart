@@ -822,6 +822,33 @@ abstract final class SearchStrings {
   static String get scanSearchSubtitle => getTranslatedString('scanSearchSubtitle', 'Point at NID card or QR code');
   static String get memberIdNotAvailable => getTranslatedString('Search.memberIdNotAvailable', 'Member ID not available');
   static String get householdIdNotAvailable => getTranslatedString('Search.householdIdNotAvailable', 'Household ID not available');
+
+  // ── Scan to search (LEAP-300) ──────────────────────────────────
+  static String get scanHint => getTranslatedString(
+      'Search.scanHint',
+      'Hold a QR card in the frame – it scans by itself. '
+          'For an NID card, fill the frame and tap Capture.');
+  static String get capture =>
+      getTranslatedString('Search.capture', 'Capture');
+  static String get byName =>
+      getTranslatedString('Search.byName', 'Search by name');
+  static String get cantReadCard =>
+      getTranslatedString('Search.cantReadCard', "Couldn't read this card");
+  static String get cantReadCardHint => getTranslatedString(
+      'Search.cantReadCardHint',
+      'Hold it flat, fill the frame and avoid glare, then try again.');
+  static String get noMemberFound =>
+      getTranslatedString('Search.noMemberFound', 'No member found');
+  static String get scanAgain =>
+      getTranslatedString('Search.scanAgain', 'Scan again');
+  static String get qrCardChip =>
+      getTranslatedString('Search.qrCardChip', 'QR card');
+  static String get clearScan =>
+      getTranslatedString('Search.clearScan', 'Clear scan');
+  static String membersFound(int count) => count == 1
+      ? getTranslatedString('Search.oneMemberFound', '1 member found')
+      : getTranslatedString('Search.membersFound', '{count} members found',
+          params: {'count': '$count'});
 }
 
 /// App-specific fallback PIN: setup (create + confirm), unlock, and management.

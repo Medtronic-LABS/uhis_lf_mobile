@@ -1191,6 +1191,33 @@ class MemberDao {
     return HouseholdMemberEntity.fromDb(rows.first);
   }
 
+  /// Members whose national ID is exactly [nid] (LOCAL, no network), active
+  /// members first. Exact only: a 10-digit NID must not match a 17-digit one
+  /// or a phone number that contains it.
+  Future<List<HouseholdMemberEntity>> findByNationalId(String nid) =>
+      _findExact('national_id', nid);
+
+  /// Members linked to the QR card [code] (LOCAL, no network), active members
+  /// first.
+  Future<List<HouseholdMemberEntity>> findByQrCode(String code) =>
+      _findExact('qr_code', code);
+
+  Future<List<HouseholdMemberEntity>> _findExact(
+    String column,
+    String value,
+  ) async {
+    final v = value.trim();
+    if (v.isEmpty) return const [];
+    final rows = await _db.db.query(
+      AppDatabase.tableMembers,
+      where: '$column = ?',
+      whereArgs: [v],
+      orderBy: 'is_active DESC, name ASC',
+      limit: 20,
+    );
+    return rows.map(HouseholdMemberEntity.fromDb).toList();
+  }
+
   /// Search members by name (LOCAL query, no network).
   Future<List<HouseholdMemberEntity>> searchByName(String query, {int limit = 50}) async {
     final rows = await _db.db.query(

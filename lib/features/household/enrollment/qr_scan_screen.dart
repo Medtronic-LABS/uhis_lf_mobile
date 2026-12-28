@@ -24,6 +24,33 @@ Future<String?> scanQrCode(BuildContext context) {
   );
 }
 
+/// Camera frame → ML Kit input (Android NV21, iOS BGRA). The app is
+/// portrait-only, so the sensor orientation is the frame's rotation.
+InputImage? cameraImageToInputImage(
+  CameraImage image,
+  int sensorOrientation,
+) {
+  final format = InputImageFormatValue.fromRawValue(image.format.raw);
+  final rotation = InputImageRotationValue.fromRawValue(sensorOrientation);
+  if (format == null || rotation == null || image.planes.isEmpty) {
+    return null;
+  }
+  final bytes = image.planes.length == 1
+      ? image.planes.first.bytes
+      : Uint8List.fromList([
+          for (final plane in image.planes) ...plane.bytes,
+        ]);
+  return InputImage.fromBytes(
+    bytes: bytes,
+    metadata: InputImageMetadata(
+      size: Size(image.width.toDouble(), image.height.toDouble()),
+      rotation: rotation,
+      format: format,
+      bytesPerRow: image.planes.first.bytesPerRow,
+    ),
+  );
+}
+
 /// Live camera preview that decodes QR codes with ML Kit.
 class QrScanScreen extends StatefulWidget {
   const QrScanScreen({super.key});
@@ -97,7 +124,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
 
   Future<void> _onFrame(CameraImage image, int sensorOrientation) async {
     if (_busy || _done) return;
-    final input = _inputImage(image, sensorOrientation);
+    final input = cameraImageToInputImage(image, sensorOrientation);
     if (input == null) return;
     _busy = true;
     try {
@@ -114,30 +141,6 @@ class _QrScanScreenState extends State<QrScanScreen> {
     } finally {
       _busy = false;
     }
-  }
-
-  /// Camera frame → ML Kit input (Android NV21, iOS BGRA). The app is
-  /// portrait-only, so the sensor orientation is the frame's rotation.
-  static InputImage? _inputImage(CameraImage image, int sensorOrientation) {
-    final format = InputImageFormatValue.fromRawValue(image.format.raw);
-    final rotation = InputImageRotationValue.fromRawValue(sensorOrientation);
-    if (format == null || rotation == null || image.planes.isEmpty) {
-      return null;
-    }
-    final bytes = image.planes.length == 1
-        ? image.planes.first.bytes
-        : Uint8List.fromList([
-            for (final plane in image.planes) ...plane.bytes,
-          ]);
-    return InputImage.fromBytes(
-      bytes: bytes,
-      metadata: InputImageMetadata(
-        size: Size(image.width.toDouble(), image.height.toDouble()),
-        rotation: rotation,
-        format: format,
-        bytesPerRow: image.planes.first.bytesPerRow,
-      ),
-    );
   }
 
   Future<void> _toggleTorch() async {

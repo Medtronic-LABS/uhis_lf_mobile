@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/analytics/analytics.dart';
-import '../../../core/analytics/analytics_events.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../household/enrollment/enrollment_entry_sheet.dart';
+import '../../search/scan_search_results_screen.dart';
 
 /// Inline search field for the Mission Dashboard header.
 ///
@@ -35,6 +33,7 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
   late final TextEditingController _ctrl = TextEditingController(
     text: widget.initialValue,
   );
+  final FocusNode _focus = FocusNode();
 
   @override
   void didUpdateWidget(covariant DashboardSearchField oldWidget) {
@@ -51,6 +50,7 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
   @override
   void dispose() {
     _ctrl.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -60,6 +60,7 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
       height: 40,
       child: TextField(
         controller: _ctrl,
+        focusNode: _focus,
         onChanged: widget.onChanged,
         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
         decoration: InputDecoration(
@@ -87,12 +88,12 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
                   tooltip: SearchStrings.scanNidTooltip,
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
-                  onPressed: () {
-                    Analytics.event(AnalyticsEvent.addHouseholdTapped,
-                        {AnalyticsParam.source: AnalyticsValue.searchScan});
-                    showEnrollmentEntrySheet(context,
-                        source: AnalyticsValue.searchScan);
-                  },
+                  // Search only (LEAP-300): scan an NID or QR card to find
+                  // the member. Add Household stays on the home + button.
+                  onPressed: () => startScanSearch(
+                    context,
+                    onSearchByName: _focus.requestFocus,
+                  ),
                 );
               }
               return IconButton(
