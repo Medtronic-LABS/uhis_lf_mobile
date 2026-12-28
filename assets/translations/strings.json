@@ -2928,7 +2928,7 @@
     "en": "Couldn't read this card"
   },
   "Search.cantReadCardHint": {
-    "bn": "কার্ডটি সমানভাবে ধরে ফ্রেম ভরে রাখুন, আলোর ঝলক এড়িয়ে আবার চেষ্টা করুন।",
+    "bn": "কার্ডটি সোজা করে ধরে ফ্রেম ভরে রাখুন, আলোর ঝলক এড়িয়ে আবার চেষ্টা করুন।",
     "en": "Hold it flat, fill the frame and avoid glare, then try again."
   },
   "Search.capture": {
@@ -2968,7 +2968,7 @@
     "en": "Scan again"
   },
   "Search.scanHint": {
-    "bn": "কিউআর কার্ড ফ্রেমে ধরুন – নিজে থেকেই স্ক্যান হবে। এনআইডি কার্ডের জন্য ফ্রেম ভরে ধরে ছবি তুলুন চাপুন।",
+    "bn": "কিউআর কার্ড ফ্রেমে ধরুন – নিজে থেকেই স্ক্যান হবে। এনআইডি কার্ডের জন্য ফ্রেম ভরে ধরে \"ছবি তুলুন\" চাপুন।",
     "en": "Hold a QR card in the frame – it scans by itself. For an NID card, fill the frame and tap Capture."
   },
   "Search.torchOff": {
@@ -10388,8 +10388,8 @@
     "en": "Scan Again"
   },
   "scanNidTooltip": {
-    "bn": "রোগী খুঁজতে এনআইডি বা কিউআর স্ক্যান করুন",
-    "en": "Scan NID or QR to find patient"
+    "bn": "সদস্য খুঁজতে এনআইডি বা কিউআর স্ক্যান করুন",
+    "en": "Scan NID or QR to find a member"
   },
   "scanSearchSubtitle": {
     "bn": "এনআইডি কার্ড বা কিউআর কোডে নির্দেশ করুন",

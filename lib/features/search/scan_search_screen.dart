@@ -152,9 +152,14 @@ class _ScanSearchScreenState extends State<ScanSearchScreen> {
       final nid = read.status == NidScanStatus.success
           ? read.data?.nidNumber
           : null;
-      final code = nid == null ? await _ocr.extractQrCode(path) : null;
-      if (nid != null || (code != null && code.trim().isNotEmpty)) {
-        await _finish(ScannedCard(nid: nid, code: code));
+      final codeRead = nid == null ? await _ocr.extractCode(path) : null;
+      final code = codeRead?.value?.trim();
+      if (nid != null || (code != null && code.isNotEmpty)) {
+        await _finish(ScannedCard(
+          nid: nid,
+          code: code,
+          nidBarcode: codeRead?.format == BarcodeFormat.pdf417,
+        ));
         return;
       }
       if (mounted) setState(() => _cantRead = true);

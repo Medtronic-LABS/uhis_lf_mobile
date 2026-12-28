@@ -817,7 +817,8 @@ abstract final class SearchStrings {
   static String nid(Object nid) => getTranslatedString('nid', 'NID {nid}', params: {'nid': '$nid'}, localizeDigits: false);
   static String householdNo(Object no) => getTranslatedString('householdNo', 'No {no}', params: {'no': '$no'});
   static String memberCount(Object count) => getTranslatedString('memberCount', '{count} members', params: {'count': '$count'});
-  static String get scanNidTooltip => getTranslatedString('scanNidTooltip', 'Scan NID or QR to find patient');
+  static String get scanNidTooltip => getTranslatedString(
+      'scanNidTooltip', 'Scan NID or QR to find a member');
   static String get scanSearchTitle => getTranslatedString('scanSearchTitle', 'Scan to Search');
   static String get scanSearchSubtitle => getTranslatedString('scanSearchSubtitle', 'Point at NID card or QR code');
   static String get memberIdNotAvailable => getTranslatedString('Search.memberIdNotAvailable', 'Member ID not available');

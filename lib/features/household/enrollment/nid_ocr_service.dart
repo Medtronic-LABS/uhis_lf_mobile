@@ -149,7 +149,14 @@ class NidOcrService {
   /// value, or null when no code is found or the scan fails. Checks QR, Code
   /// 128, PDF417 and EAN-13 — the formats most likely on health cards, the
   /// Bangladesh Smart NID back, and patient wristbands in this context.
-  Future<String?> extractQrCode(String imagePath) async {
+  Future<String?> extractQrCode(String imagePath) async =>
+      (await extractCode(imagePath))?.value;
+
+  /// [extractQrCode] with the kind of code read: a PDF417 is the barcode on
+  /// the back of a Smart NID card.
+  Future<({String? value, BarcodeFormat format})?> extractCode(
+    String imagePath,
+  ) async {
     final scanner = BarcodeScanner(formats: [
       BarcodeFormat.qrCode,
       BarcodeFormat.code128,
@@ -159,7 +166,9 @@ class NidOcrService {
     try {
       final barcodes =
           await scanner.processImage(InputImage.fromFilePath(imagePath));
-      return barcodes.isEmpty ? null : barcodes.first.rawValue;
+      if (barcodes.isEmpty) return null;
+      final first = barcodes.first;
+      return (value: first.rawValue, format: first.format);
     } on Exception catch (e) {
       debugPrint('NidOcrService: barcode scan failed: $e');
       return null;
