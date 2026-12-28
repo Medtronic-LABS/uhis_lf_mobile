@@ -26,6 +26,7 @@ import '../../../core/analytics/enrollment_analytics.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/sync/offline_push_service.dart';
 import '../../../core/sync/offline_sync_service.dart';
+import '../../dashboard/mission_dashboard_repository.dart';
 import 'enrollment_controller.dart';
 import 'enrollment_dob.dart';
 import 'enrollment_entry_sheet.dart';
@@ -1121,6 +1122,18 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   /// changed → nothing is saved or synced. An edited household head also
   /// renames the household and passes a new phone to the members whose
   /// phone category is "Household head".
+  /// Home's queue is cached in [MissionDashboardRepository] and doesn't
+  /// follow [rosterRevision]: clear it so an edited name or phone shows when
+  /// the SK goes back to Home. Absent in widget tests that build this screen
+  /// without it.
+  void _refreshHomeQueue() {
+    try {
+      context.read<MissionDashboardRepository>().clearCache();
+    } on ProviderNotFoundException {
+      // Nothing caches the queue here.
+    }
+  }
+
   Future<void> _submitEdit(HouseholdMember member) async {
     final before = _editing!;
     setState(() => _submitting = true);
@@ -1180,6 +1193,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         );
       }
       bumpRosterRevision();
+      _refreshHomeQueue();
       // Same as marking a member deceased: push now, and Offline Sync
       // retries whatever this cannot send.
       if (!OfflinePushService.isPushInFlight) {

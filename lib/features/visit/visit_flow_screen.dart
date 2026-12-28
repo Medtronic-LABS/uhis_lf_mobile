@@ -263,13 +263,33 @@ class _VisitFlowState extends State<VisitFlowScreen> {
     }
     if (!mounted) return;
     if (member == null) {
-      context.push('/patients/${widget.patientId}');
-      return;
+      await context.push('/patients/${widget.patientId}');
+    } else {
+      await context.push('/patients/${member.id}', extra: {
+        'id': member.id,
+        'patientId': member.patientId,
+      });
     }
-    context.push('/patients/${member.id}', extra: {
-      'id': member.id,
-      'patientId': member.patientId,
-    });
+    // The SK may have edited the member there (LEAP-305): show what's saved.
+    await _reloadPatientHeader();
+  }
+
+  /// Replaces the header's name, age, DOB and gender with the saved patient.
+  /// [_loadPatientNameFromDb] only fills in what the route didn't pass, so
+  /// on its own it would keep a name the SK has since edited.
+  Future<void> _reloadPatientHeader() async {
+    try {
+      final p = await context.read<PatientDao>().byAnyId(widget.patientId);
+      if (!mounted || p == null) return;
+      setState(() {
+        _patientName = p.name ?? _patientName;
+        _patientAge = p.age ?? _patientAge;
+        _patientDob = p.dob ?? _patientDob;
+        _patientGender = p.gender ?? _patientGender;
+      });
+    } catch (e) {
+      debugPrint('[VisitFlow] patient header reload failed: $e');
+    }
   }
 
   /// Writes a still-[SyncStatus.pending] draft row into `encounters` keyed by
