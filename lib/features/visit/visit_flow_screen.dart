@@ -243,6 +243,35 @@ class _VisitFlowState extends State<VisitFlowScreen> {
     return _canonicalPatientId!;
   }
 
+  /// Header name → member details. Opens the member by its local id with
+  /// its stored patient id, as the Members list does, so the page knows it
+  /// is this member and offers Edit (LEAP-325). Home starts a visit with the
+  /// local id; the bare route id alone would hide Edit for a member that has
+  /// a patient id. Falls back to the route id when the member isn't found.
+  Future<void> _openPatientDetails() async {
+    // The patients row is keyed by the member's local id, or by its server
+    // patient id when it has one: try the unambiguous patient id first.
+    final patientKey = await _localPatientId();
+    if (!mounted) return;
+    final members = context.read<MemberDao>();
+    HouseholdMemberEntity? member;
+    try {
+      member = await members.getByPatientId(patientKey) ??
+          await members.getById(patientKey);
+    } catch (e) {
+      debugPrint('[VisitFlow] member lookup for details failed: $e');
+    }
+    if (!mounted) return;
+    if (member == null) {
+      context.push('/patients/${widget.patientId}');
+      return;
+    }
+    context.push('/patients/${member.id}', extra: {
+      'id': member.id,
+      'patientId': member.patientId,
+    });
+  }
+
   /// Writes a still-[SyncStatus.pending] draft row into `encounters` keyed by
   /// [widget.visitId] -- the same client-minted UUID Shukhee is given as
   /// `encounter_id` at teleconsult booking time, and that
@@ -683,7 +712,7 @@ class _VisitFlowState extends State<VisitFlowScreen> {
                   patientId: widget.patientId,
                   onPatientTap: () async {
                     if (!await _passRating() || !context.mounted) return;
-                    context.push('/patients/${widget.patientId}');
+                    await _openPatientDetails();
                   },
                   patientName: _patientName,
                   ageDisplay: _ageDisplay,
