@@ -196,6 +196,7 @@ class HouseholdWireBuilder {
     final maritalStatus = _ids.maritalStatus(m.maritalStatus);
     final disability = _ids.disability(m.disability);
     final phoneCategory = _ids.phoneNumberCategory(m.phoneNumberCategory);
+    final qrCode = m.qrCode?.trim();
     // The server overwrites member-shasthya-kormi-id whenever it is sent
     // (RelatedPersonIdentifiers.applyShasthyaKormiIdIfAbsent → setOrAdd), so
     // defaulting to this SK is only safe for a member created on this phone.
@@ -225,6 +226,8 @@ class HouseholdWireBuilder {
       if (_notEmpty(m.deceasedReason)) 'deceasedReason': m.deceasedReason,
       if (!isBaby && maritalStatus != null) 'maritalStatus': maritalStatus,
       if (!isBaby && disability != null) 'disability': disability,
+      // Optional; the server keeps it as the patient-qr-code identifier.
+      if (_notEmpty(qrCode)) 'qrCode': qrCode,
       'villageId': _int(m.villageId) ?? 0,
       'subVillageId': ?subVillageId,
       'village': names.village(m.villageId) ?? m.villageName ?? '',

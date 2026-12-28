@@ -69,6 +69,42 @@ class AssistantAction {
   }
 }
 
+/// Fixed ids of the patient assistant's starter chips. Sent to GA as
+/// `suggestion_id`; never the chip text, which changes with the language.
+abstract final class AssistantStarterId {
+  static const followUpsOverdue = 'follow_ups_overdue';
+  static const dangerSigns = 'danger_signs';
+  static const ancProgress = 'anc_progress';
+  static const bpDiabetes = 'bp_diabetes';
+  static const vaccines = 'vaccines';
+  static const tb = 'tb';
+  static const pnc = 'pnc';
+  static const highBp = 'high_bp';
+  static const lastVisit = 'last_visit';
+  static const referral = 'referral';
+  static const generalDangerSigns = 'general_danger_signs';
+  static const generalThisVisit = 'general_this_visit';
+  static const generalReferral = 'general_referral';
+}
+
+/// One starter chip: its fixed [id] and the localized [text] it sends.
+class AssistantStarter {
+  const AssistantStarter(this.id, this.text);
+
+  final String id;
+  final String text;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AssistantStarter && other.id == id && other.text == text;
+
+  @override
+  int get hashCode => Object.hash(id, text);
+
+  @override
+  String toString() => 'AssistantStarter($id)';
+}
+
 /// One module hit retrieved during a coaching RAG lookup.
 class RagModuleHit {
   const RagModuleHit({

@@ -33,6 +33,86 @@ void main() {
       expect(s['glucoseType'], 'FBS');
     });
 
+    test('sends height alongside weight', () {
+      final s = PatientAssistantContext.encounterSummary(visit(
+        'ANC',
+        DateTime(2026, 12, 21),
+        envelope('ANC', {'weight': 46, 'height': 152}),
+      ));
+      expect(s['weight'], '46');
+      expect(s['height'], '152');
+    });
+
+    test('reads a stored pregnancy profile row', () {
+      // The shape LocalAssessmentDao stores for a PWPROFILE visit.
+      final s = PatientAssistantContext.encounterSummary(visit(
+        'PWPROFILE',
+        DateTime(2026, 11, 18),
+        envelope('PWPROFILE', {
+          'pwProfile': {
+            'pregnancyDetailsAndHistory': {
+              'lmp': '2026-08-01T00:00:00+00:00',
+              'gravida': 2.0,
+              'parity': 1.0,
+              'livingChildren': 1.0,
+            },
+          },
+        }),
+      ));
+      expect(s['lmp'], '2026-08-01');
+      expect(s['gravida'], '2.0');
+      expect(s['parity'], '1.0');
+      expect(s['livingChildren'], '1.0');
+    });
+
+    test('reads a synced pregnancy profile from history observations', () {
+      final s = PatientAssistantContext.encounterSummary(visit(
+        'PWPROFILE',
+        DateTime(2026, 11, 18),
+        {
+          'observations': {
+            'lastMenstrualPeriod': '2026-08-01',
+            'estimatedDeliveryDate': '2027-05-08',
+            'gestationalAge': '15',
+            'gravida': '2',
+            'parity': '1',
+            'numberOfLivingChildren': '1',
+          },
+        },
+      ));
+      expect(s['lmp'], '2026-08-01');
+      expect(s['edd'], '2027-05-08');
+      expect(s['gestationalWeeks'], '15');
+      expect(s['gravida'], '2');
+      expect(s['parity'], '1');
+      expect(s['livingChildren'], '1');
+    });
+
+    test('reads gestational age from an ANC visit', () {
+      final stored = PatientAssistantContext.encounterSummary(visit(
+        'ANC',
+        DateTime(2026, 12, 21),
+        envelope('ANC', {'gestationalWeeks': 20}),
+      ));
+      final synced = PatientAssistantContext.encounterSummary(visit(
+        'ANC',
+        DateTime(2026, 12, 21),
+        {'observations': {'gestationalAge': '20'}},
+      ));
+      expect(stored['gestationalWeeks'], '20');
+      expect(synced['gestationalWeeks'], '20');
+    });
+
+    test('turns an epoch-millisecond LMP into a date', () {
+      final lmp = DateTime(2026, 8, 1).millisecondsSinceEpoch;
+      final s = PatientAssistantContext.encounterSummary(visit(
+        'PWPROFILE',
+        DateTime(2026, 11, 18),
+        {'observations': {'lastMenstrualPeriod': lmp}},
+      ));
+      expect(s['lmp'], '2026-08-01');
+    });
+
     test('reads eye-care fields from the nested eyeCare group', () {
       final s = PatientAssistantContext.encounterSummary(visit(
         'EYE_CARE',

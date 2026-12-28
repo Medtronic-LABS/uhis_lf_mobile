@@ -84,6 +84,29 @@ class PatientDao {
     await batch.commit(noResult: true);
   }
 
+  /// Mirrors a member edit onto the member's patient row (keyed by the local
+  /// member PK, see [byAnyId]), so the worklist and patient screens show the
+  /// new name, phone and ID number before the next sync. A member with no
+  /// patient row yet is skipped; [byAnyId] builds one from the member later.
+  Future<void> updateFromMemberEdit(
+    String memberLocalId, {
+    required String? name,
+    required String? phone,
+    required String? nationalId,
+  }) async {
+    await _db.db.update(
+      AppDatabase.tablePatients,
+      {
+        'name': name,
+        'phone': phone,
+        'national_id': nationalId,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [memberLocalId],
+    );
+  }
+
   /// Copies [members.fhir_id] into [patients.patient_id] when the patient row
   /// was created locally before the server id was known (enrollment path).
   Future<int> syncServerPatientIdsFromMembers() async {
@@ -225,9 +248,7 @@ class PatientDao {
         return patient;
       case _IdMatch.memberKey:
         final healed = await _ensurePatientFromMemberRow(memberRow!);
-        if (healed != null) {
-          debugPrint('[PatientDao] byAnyId: "$id" resolved via members.id');
-        }
+        debugPrint('[PatientDao] byAnyId: "$id" resolved via members.id');
         return healed;
       case _IdMatch.memberPatientId:
       case _IdMatch.memberFhirId:
@@ -240,12 +261,10 @@ class PatientDao {
           return patient;
         }
         final healed = await _ensurePatientFromMemberRow(memberRow!);
-        if (healed != null) {
-          debugPrint(
-            '[PatientDao] byAnyId: "$id" healed patients row via '
-            'members.${via.column} → $localId',
-          );
-        }
+        debugPrint(
+          '[PatientDao] byAnyId: "$id" healed patients row via '
+          'members.${via.column} → $localId',
+        );
         return healed;
     }
   }
@@ -328,9 +347,9 @@ class PatientDao {
   }
 
   /// Upserts a minimal [Patient] from a `members` row when the bridge is missing.
-  Future<Patient?> _ensurePatientFromMemberRow(Map<String, dynamic> row) async {
-    final localId = row['id']?.toString();
-    if (localId == null || localId.isEmpty) return null;
+  /// [row] comes from [_matchAnyId], so its `id` is set.
+  Future<Patient> _ensurePatientFromMemberRow(Map<String, dynamic> row) async {
+    final localId = row['id'].toString();
 
     final existing = await byId(localId);
     if (existing != null) return existing;

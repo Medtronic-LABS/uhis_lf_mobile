@@ -1158,6 +1158,37 @@ abstract final class HouseholdDetailStrings {
       getTranslatedString('HouseholdDetail.memberDeceased', 'Member Deceased');
 }
 
+/// Member edit: household menu, member picker, details menu and the form
+/// (Spice `MemberEditDialogFragment`, `R.string.edit_member`).
+abstract final class MemberEditStrings {
+  MemberEditStrings._();
+
+  static String get title =>
+      getTranslatedString('MemberEdit.title', 'Edit Member');
+  static String get edit => getTranslatedString('MemberEdit.edit', 'Edit');
+  static String get selectMember =>
+      getTranslatedString('MemberEdit.selectMember', 'Select Member');
+  static String get saveCta =>
+      getTranslatedString('MemberEdit.saveCta', 'Save Changes');
+  static String get updated =>
+      getTranslatedString('MemberEdit.updated', 'Member details updated');
+  static String get noChanges =>
+      getTranslatedString('MemberEdit.noChanges', 'No changes to save');
+  static String get notFound => getTranslatedString(
+        'MemberEdit.notFound',
+        'This member is not saved on this phone yet',
+      );
+  static String get lockedHint => getTranslatedString(
+        'MemberEdit.lockedHint',
+        'Gender and date of birth cannot be changed',
+      );
+  static String updateFailed(Object error) => getTranslatedString(
+        'MemberEdit.updateFailed',
+        'Could not update member: {error}',
+        params: {'error': '$error'},
+      );
+}
+
 /// Member deceased dialog + visit guards (Spice `MemberDeceasedDialogFragment`).
 abstract final class MemberDeceasedStrings {
   MemberDeceasedStrings._();
@@ -3010,6 +3041,21 @@ abstract final class TriageStrings {
   static String ancRevisitMessageScheduledHighRisk({required String lastVisit, required String nextDue}) => getTranslatedString('Triage.ancRevisitMessageScheduledHighRisk', 'Last visit: {lastVisit} · next due {nextDue} (high-risk)', params: {'lastVisit': lastVisit, 'nextDue': nextDue});
   static String ancRevisitMessageNormalInterval({required String lastVisit, required int days}) => getTranslatedString('Triage.ancRevisitMessageNormalInterval', 'Last visit: {lastVisit} · revisit in {days} days', params: {'lastVisit': lastVisit, 'days': '$days'});
   static String ancRevisitMessageHighRisk({required String lastVisit}) => getTranslatedString('Triage.ancRevisitMessageHighRisk', 'Last visit: {lastVisit} (high-risk — revisit in 1 day)', params: {'lastVisit': lastVisit});
+  // LEAP-309 — NCD card lock (Spice 2-hour gap, 2 per day).
+  static String ncdGapLockMessage({
+    required String lastVisit,
+    required String availableAt,
+  }) =>
+      getTranslatedString(
+        'Triage.ncdGapLockMessage',
+        'NCD visit done at {lastVisit} · available again after {availableAt}',
+        params: {'lastVisit': lastVisit, 'availableAt': availableAt},
+      );
+  static String ncdDailyLimitMessage(int count) => getTranslatedString(
+        'Triage.ncdDailyLimitMessage',
+        '{count} NCD visits already recorded today',
+        params: {'count': '$count'},
+      );
 
   static String selectProgrammeA11y(String label) => getTranslatedString('selectProgrammeA11y', 'Select {label}', params: {'label': label});
   static String deselectProgrammeA11y(String label) => getTranslatedString('deselectProgrammeA11y', 'Deselect {label}', params: {'label': label});
@@ -5526,6 +5572,26 @@ abstract final class EnrollmentStrings {
   static String get continueArrow => getTranslatedString('continueArrow', 'Continue →');
   static String get saveMemberCTA => getTranslatedString('saveMemberCTA', 'Save Member →');
 
+  // ── Member QR code (LEAP-306, Spice member_registration.json qrCard) ──
+  static String get memberQrLabel =>
+      getTranslatedString('memberQrLabel', 'Scan QR Code');
+  static String get memberQrHint => getTranslatedString(
+      'memberQrHint', 'Optional — link a QR card to this member');
+  static String get memberQrLinked =>
+      getTranslatedString('memberQrLinked', 'QR code linked successfully');
+  static String get memberQrRequiredError => getTranslatedString(
+      'memberQrRequiredError', 'Linking QR code is mandatory');
+  static String get memberQrRescan =>
+      getTranslatedString('memberQrRescan', 'Rescan');
+  /// Spice `scan_new_qr`: re-scan link on a member who already has a code.
+  static String get memberQrScanNew =>
+      getTranslatedString('memberQrScanNew', 'Scan New QR Code?');
+  static String get memberQrScanHint => getTranslatedString(
+      'memberQrScanHint', 'Point the camera at the QR code');
+  static String get memberQrAlreadyUsed => getTranslatedString(
+      'memberQrAlreadyUsed',
+      'Invalid QR Code. The scanned QR Code is already associated with a '
+          'different individual.');
   static String get nidScanButtonLabel => getTranslatedString('nidScanButtonLabel', 'Scan NID card to read number');
   static String get nidNumberLabel =>
       getTranslatedString('nidNumberLabel', 'National ID');
@@ -6835,11 +6901,13 @@ abstract final class PatientAiStrings {
   static String get dialFailed => getTranslatedString('PatientAi.dialFailed', 'Could not open the dialer');
   static String get fabTooltip => getTranslatedString('fabTooltip', 'Ask AI about this patient');
 
-  static List<String> get starters => [
-        getTranslatedString('PatientAi.starter1', 'Any danger signs to check?'),
-        getTranslatedString('PatientAi.starter2', 'What should I do this visit?'),
-        getTranslatedString('PatientAi.starter3', 'Is a referral needed?'),
-      ];
+  // Fallback starters, shown when no context-aware starter applies.
+  static String get starterGeneralDangerSigns =>
+      getTranslatedString('PatientAi.starter1', 'Any danger signs to check?');
+  static String get starterGeneralThisVisit =>
+      getTranslatedString('PatientAi.starter2', 'What should I do this visit?');
+  static String get starterGeneralReferral =>
+      getTranslatedString('PatientAi.starter3', 'Is a referral needed?');
 
   // Dynamic context-aware starters
   static String get starterFollowUpsOverdue => getTranslatedString(

@@ -131,7 +131,7 @@ two controls stops growing at 1.6x, so the choices keep room.
   the sheet closes; reasons are never returned with up.
 - Only one sheet is open at a time, and one shared path casts the vote.
 
-**Storage and upload.** `helpfulness_reasons` column on the visit-content row (schema v67): a JSON array
+**Storage and upload.** `helpfulness_reasons` column on the visit-content row (schema v68): a JSON array
 of codes, NULL when none. It is sent as `helpfulnessReasons`, only with a down vote, as an empty list when
 there are none.
 A change of reasons re-queues an uploaded row, and one written during an upload keeps the row pending.
@@ -193,7 +193,7 @@ what was sent.
 ## Offline, privacy and rollout
 - No network call is added. Votes use the existing visit-content queue.
 - The reasons are fixed codes, not patient data. No free text is collected. Log the decision and its reason only, never totals or ids.
-- One additive column (schema v67). No new permission or endpoint.
+- One additive column (schema v68). No new permission or endpoint.
 - Turning it off needs a new build and release (`COUNSELLING_RATING_EVERY_NTH=0`); there is no remote
   switch. Roll out in stages.
 - `lw-security` reviews the upload change.
@@ -243,7 +243,7 @@ Free-text feedback, a server-set interval, holding back the saved visit, survivi
 - **Sheet:** button states; several reasons in canonical order; helpful returns none; both languages in
   either app language; selected card announced; one drag handle; small screen with large Bangla text.
 - **Reasons storage:** canonical order; unreadable values decode to none; wire field only with down;
-  upgrades from v65 and from a v66 database; a failed upgrade is not swallowed.
+  upgrades from v65, a v66 developer database and develop's v67; a failed upgrade is not swallowed.
 - **Upload:** a vote, reasons or summary written during an upload stays pending; a vote changed while
   uploading is the last one the server stores.
 - **Verify:** `flutter test`, `flutter analyze`, `flutter build apk --debug`.

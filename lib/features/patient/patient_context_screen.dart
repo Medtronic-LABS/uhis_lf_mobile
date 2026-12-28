@@ -52,6 +52,7 @@ import '../household/enrollment/enrollment_dob.dart';
 import '../visit/forms/form_config.dart';
 import '../visit/forms/rmnch_referral_facility.dart';
 import '../household/member_assessment_lookup.dart';
+import '../household/member_edit_entry.dart';
 import '../visit/triage/patient_context_builder.dart';
 import '../visit/forms/anc_existing_illness.dart';
 import '../visit/forms/delivery_facility_type.dart';
@@ -447,6 +448,61 @@ class _PatientContextScreenState
     // Initialize directly without setState since widget isn't mounted yet
     _future = _fetchData();
     _prefetchAiInsight(_future!);
+    _loadEditableMember();
+  }
+
+  /// The household member this screen shows, when it is saved on this phone
+  /// and active: only then does the header offer Edit.
+  HouseholdMemberEntity? _editableMember;
+
+  Future<void> _loadEditableMember() async {
+    final dao = context.read<MemberDao>();
+    // Local and server ids are both plain integers, and search passes a
+    // server id as `id` when the member isn't on this phone. So a row is only
+    // taken when it is the patient shown: lists open a member by its server
+    // patient id, or by its local id while it has none.
+    final route = widget.patientId;
+    bool isShown(HouseholdMemberEntity m) =>
+        m.patientId == route ||
+        m.fhirId == route ||
+        (m.id == route && (m.patientId ?? '').isEmpty);
+    final localId = widget.memberData?['id']?.toString();
+    HouseholdMemberEntity? member;
+    for (final lookup in [
+      if (localId != null && localId.isNotEmpty) () => dao.getById(localId),
+      () => dao.getByPatientId(route),
+      () => dao.getByFhirId(route),
+      () => dao.getById(route),
+    ]) {
+      final m = await lookup();
+      if (m != null && isShown(m)) {
+        member = m;
+        break;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _editableMember = member != null && member.isActive ? member : null;
+    });
+  }
+
+  /// Header menu → Edit: open the member form, then show what was saved.
+  Future<void> _editMember() async {
+    final member = _editableMember;
+    if (member == null) return;
+    final saved = await openMemberEdit(
+      context,
+      member: member,
+      householdName: widget.memberData?['householdName'] as String?,
+    );
+    if (!saved || !mounted) return;
+    final data = await _fetchData();
+    if (!mounted) return;
+    setState(() {
+      _future = Future.value(data);
+      _aiContextFuture = null;
+    });
+    await _loadEditableMember();
   }
 
   /// Prefetches only the on-screen AI Insight card — not assistant/FAB context.
@@ -1286,8 +1342,7 @@ class _PatientContextScreenState
   /// runs here, not at timeline load. Cached in [_aiContextFuture] after first open.
   Future<void> _openAssistant(PatientOrMemberData data) async {
     if (_openingAssistant) return;
-    Analytics.event(AnalyticsEvent.aiAssistantOpened,
-        {AnalyticsParam.source: AnalyticsValue.patientProfile});
+    // GA `ai_assistant_opened` is sent by the sheet once it is on screen.
     setState(() => _openingAssistant = true);
     try {
       _aiContextFuture ??= _aiContext(data);
@@ -1466,6 +1521,7 @@ class _PatientContextScreenState
               refreshing: _refreshing,
               onBack: () => _handleBack(context),
               onRefresh: _refreshing ? null : _refresh,
+              onEdit: _editableMember == null ? null : _editMember,
             ),
             Expanded(
               child: RefreshIndicator(
@@ -5398,12 +5454,16 @@ class _PatientDetailHeader extends StatelessWidget {
     required this.refreshing,
     required this.onBack,
     required this.onRefresh,
+    this.onEdit,
   });
 
   final PatientOrMemberData data;
   final bool refreshing;
   final VoidCallback onBack;
   final VoidCallback? onRefresh;
+
+  /// Null hides the menu (no saved, active member to edit).
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -5501,6 +5561,24 @@ class _PatientDetailHeader extends StatelessWidget {
                       )
                     : null,
               ),
+              if (onEdit != null)
+                PopupMenuButton<String>(
+                  key: const ValueKey('patient-header-menu'),
+                  icon: const Icon(Icons.more_vert, color: Colors.white),
+                  color: Colors.white,
+                  onSelected: (value) {
+                    if (value == 'edit') onEdit!();
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Text(
+                        MemberEditStrings.edit,
+                        style: AppTextStyles.body.copyWith(fontSize: 14),
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
           if (chips.isNotEmpty)

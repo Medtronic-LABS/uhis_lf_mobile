@@ -16,8 +16,6 @@
 /// Pure Dart with an injectable clock so the timing rules are unit-testable.
 library;
 
-import 'dart:math';
-
 import 'package:flutter/foundation.dart';
 
 import 'analytics.dart';
@@ -42,17 +40,12 @@ class GaVisit {
   GaVisit._(this.encounterId, String? visitId, int Function()? clock)
       : _clock = clock ?? _wallClock,
         visitId = (visitId == null || visitId.trim().isEmpty)
-            ? _newId()
+            ? Analytics.randomId()
             : visitId.trim() {
     startedAt = _clock();
   }
 
   static int _wallClock() => DateTime.now().millisecondsSinceEpoch;
-
-  static String _newId() {
-    final r = Random.secure();
-    return List.generate(16, (_) => r.nextInt(16).toRadixString(16)).join();
-  }
 
   // ── Registry: the open visit per encounter ────────────────────────────────
 

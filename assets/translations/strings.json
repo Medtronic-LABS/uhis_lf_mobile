@@ -2015,6 +2015,42 @@
     "bn": "অথবা",
     "en": "OR"
   },
+  "MemberEdit.edit": {
+    "bn": "এডিট",
+    "en": "Edit"
+  },
+  "MemberEdit.lockedHint": {
+    "bn": "লিঙ্গ ও জন্ম তারিখ পরিবর্তন করা যাবে না",
+    "en": "Gender and date of birth cannot be changed"
+  },
+  "MemberEdit.noChanges": {
+    "bn": "সংরক্ষণের মতো কোনো পরিবর্তন নেই",
+    "en": "No changes to save"
+  },
+  "MemberEdit.notFound": {
+    "bn": "এই সদস্য এখনও এই ফোনে সংরক্ষিত নেই",
+    "en": "This member is not saved on this phone yet"
+  },
+  "MemberEdit.saveCta": {
+    "bn": "পরিবর্তন সংরক্ষণ করুন",
+    "en": "Save Changes"
+  },
+  "MemberEdit.selectMember": {
+    "bn": "নির্বাচন করুন",
+    "en": "Select Member"
+  },
+  "MemberEdit.title": {
+    "bn": "সদস্যের তথ্য সংশোধন",
+    "en": "Edit Member"
+  },
+  "MemberEdit.updateFailed": {
+    "bn": "সদস্যের তথ্য হালনাগাদ করা যায়নি: {error}",
+    "en": "Could not update member: {error}"
+  },
+  "MemberEdit.updated": {
+    "bn": "সদস্যের তথ্য হালনাগাদ হয়েছে",
+    "en": "Member details updated"
+  },
   "MissionDashboard.aiBriefTodayHeader": {
     "bn": "আজ · {date}",
     "en": "Today · {date}"
@@ -3618,6 +3654,14 @@
   "Triage.eligibleServicesTag": {
     "bn": "বয়স ও লিঙ্গ ভিত্তিক",
     "en": "Age & gender based"
+  },
+  "Triage.ncdDailyLimitMessage": {
+    "bn": "আজ ইতিমধ্যে {count}টি NCD ভিজিট রেকর্ড করা হয়েছে",
+    "en": "{count} NCD visits already recorded today"
+  },
+  "Triage.ncdGapLockMessage": {
+    "bn": "{lastVisit}-এ NCD ভিজিট সম্পন্ন হয়েছে · {availableAt}-এর পর আবার করা যাবে",
+    "en": "NCD visit done at {lastVisit} · available again after {availableAt}"
   },
   "Triage.pwEpisodeSubtitle": {
     "bn": "শেষ মাসিক: {lmp} · সম্ভাব্য প্রসব: {edd}",
@@ -8602,6 +8646,38 @@
   "memberNameLabel": {
     "bn": "নাম",
     "en": "Name"
+  },
+  "memberQrAlreadyUsed": {
+    "bn": "অবৈধ QR কোড। স্ক্যান করা QR কোডটি ইতোমধ্যে অন্য একজন ব্যক্তির সাথে সংযুক্ত রয়েছে।",
+    "en": "Invalid QR Code. The scanned QR Code is already associated with a different individual."
+  },
+  "memberQrHint": {
+    "bn": "ঐচ্ছিক — এই সদস্যের সাথে একটি QR কার্ড যুক্ত করুন",
+    "en": "Optional — link a QR card to this member"
+  },
+  "memberQrLabel": {
+    "bn": "QR কোড স্ক্যান করুন",
+    "en": "Scan QR Code"
+  },
+  "memberQrLinked": {
+    "bn": "QR কোড সফলভাবে লিঙ্ক করা হয়েছে৷",
+    "en": "QR code linked successfully"
+  },
+  "memberQrRequiredError": {
+    "bn": "QR কোড লিঙ্ক করা বাধ্যতামূলক",
+    "en": "Linking QR code is mandatory"
+  },
+  "memberQrRescan": {
+    "bn": "আবার স্ক্যান করুন",
+    "en": "Rescan"
+  },
+  "memberQrScanHint": {
+    "bn": "ক্যামেরাটি QR কোডের দিকে ধরুন",
+    "en": "Point the camera at the QR code"
+  },
+  "memberQrScanNew": {
+    "bn": "নতুন QR কোড স্ক্যান করুন?",
+    "en": "Scan New QR Code?"
   },
   "memberVillageHint": {
     "bn": "বহিরাগত সদস্যদের জন্য",

@@ -24,7 +24,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 67;
+  static const int schemaVersion = 68;
   static const String _fileName = 'uhis_offline.db';
 
   static const String tableHouseholds = 'households';
@@ -226,6 +226,7 @@ class AppDatabase {
         mother_reference_id TEXT,
         marital_status TEXT,
         disability TEXT,
+        qr_code TEXT,
         guardian_id TEXT,
         guardian_fhir_id TEXT,
         latitude REAL,
@@ -2630,13 +2631,34 @@ class AppDatabase {
         /* column already present */
       }
     }
+    if (from < 66) {
+      // v66 — member QR code (Spice HouseholdMemberEntity.qr_code), assigned
+      // optionally when the SK adds a member. Pulled rows fill it on the next
+      // member sync; nothing to backfill.
+      try {
+        await db.execute(
+          'ALTER TABLE $tableMembers ADD COLUMN qr_code TEXT',
+        );
+      } catch (_) {
+        /* column already present */
+      }
+    }
     if (from < 67) {
-      // v67 — why the SK gave a thumbs-down on the counselling message, as a
+      // v67 — a member edit can change only the QR code, so qr_code joins
+      // the columns that give a member a new txnId (else the server drops
+      // the edit as already seen). The edit trigger is rebuilt with it.
+      await db.execute('DROP TRIGGER IF EXISTS trg_${tableMembers}_txn_edit');
+      await _createTxnIdTriggers(db);
+    }
+    if (from < 68) {
+      // v68 — why the SK gave a thumbs-down on the counselling message, as a
       // JSON array of codes.
       final cols = await db.rawQuery(
         'PRAGMA table_info($tableVisitContentTelemetry)',
       );
-      if (!cols.any((c) => c['name'] == 'helpfulness_reasons')) {
+      // No columns means no table here: nothing to alter.
+      if (cols.isNotEmpty &&
+          !cols.any((c) => c['name'] == 'helpfulness_reasons')) {
         await db.execute(
           'ALTER TABLE $tableVisitContentTelemetry '
           'ADD COLUMN helpfulness_reasons TEXT',
@@ -2777,6 +2799,7 @@ class AppDatabase {
     'longitude',
     'id_type',
     'deceased_reason',
+    'qr_code',
   ];
 
   /// Offline-sync idempotency key (Spice UHIS-2034 `txnId`). The backend
@@ -2788,10 +2811,20 @@ class AppDatabase {
   /// never writes txn_id (see HouseholdEntity/HouseholdMemberEntity.toDb), so
   /// a copied entity cannot reuse another row's id.
   static Future<void> _createTxnIdTriggers(Database db) async {
-    for (final (table, columns) in [
+    for (final (table, wanted) in [
       (tableHouseholds, _householdTxnColumns),
       (tableMembers, _memberTxnColumns),
     ]) {
+      // Only columns the table already has: a trigger naming a missing
+      // column fails every later UPDATE of the table. An upgrade from before
+      // v66 builds this before qr_code exists; v67 rebuilds it afterwards.
+      final present = {
+        for (final c in await db.rawQuery('PRAGMA table_info($table)'))
+          c['name'] as String,
+      };
+      final columns = wanted.where(present.contains).toList();
+      // No table yet, or none of its columns: nothing to watch.
+      if (columns.isEmpty) continue;
       final changed = columns.map((c) => 'OLD.$c IS NOT NEW.$c').join(' OR ');
       await db.execute('''
         CREATE TRIGGER IF NOT EXISTS trg_${table}_txn_insert
