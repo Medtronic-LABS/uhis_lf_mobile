@@ -290,8 +290,8 @@ class AssessmentRepository extends ChangeNotifier {
         // Route id is usually the local member PK — not members.patient_id,
         // which stays null until the server assigns a programme patient id.
         member = await dao.getById(patientId!) ??
-            await dao.getByPatientId(patientId!) ??
-            await dao.getByFhirId(patientId!);
+            await dao.getByPatientId(patientId) ??
+            await dao.getByFhirId(patientId);
       }
       if (member == null && keep(memberId) != null) {
         // Visit flow passes the server FHIR id as memberId once sync completes;

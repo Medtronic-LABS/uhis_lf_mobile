@@ -98,6 +98,7 @@ import 'features/household/enrollment/patient_lookup_repository.dart';
 import 'features/visit/assessment_repository.dart';
 import 'features/visit/encounter_repository.dart';
 import 'features/visit/household_repository.dart';
+import 'features/visit/rating/counselling_rating_gate.dart';
 import 'features/visit/observation_repository.dart';
 import 'features/visit/briefing/visit_briefing_repository.dart';
 import 'features/visit/naba/guideline_visual_repository.dart';
@@ -279,6 +280,11 @@ class _UhisNextAppState extends State<UhisNextApp>
   );
   late final MemberAssessmentHistoryDao _mahDao =
       MemberAssessmentHistoryDao(widget.appDb);
+  late final CounsellingRatingGate _counsellingRatingGate =
+      CounsellingRatingGate(
+    history: _mahDao,
+    userFhirId: widget.authRepo.userFhirId,
+  );
   late final SsLinkedVillageDao _ssLinkedVillageDao =
       SsLinkedVillageDao(widget.appDb);
   late final SpiceDashboardDao _spiceDashboardDao =
@@ -728,6 +734,7 @@ class _UhisNextAppState extends State<UhisNextApp>
         Provider<ValueAuditUploader>.value(value: _valueAuditUploader),
         Provider<VisitContentDao>.value(value: _visitContentDao),
         Provider<VisitContentService>.value(value: _visitContentService),
+        Provider<CounsellingRatingGate>.value(value: _counsellingRatingGate),
         Provider<VisitContentUploader>.value(value: _visitContentUploader),
         Provider<AssistantContentDao>.value(value: _assistantContentDao),
         Provider<AssistantContentService>.value(
