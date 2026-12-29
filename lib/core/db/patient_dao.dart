@@ -93,6 +93,8 @@ class PatientDao {
     required String? name,
     required String? phone,
     required String? nationalId,
+    String? villageId,
+    String? villageName,
   }) async {
     await _db.db.update(
       AppDatabase.tablePatients,
@@ -100,6 +102,8 @@ class PatientDao {
         'name': name,
         'phone': phone,
         'national_id': nationalId,
+        'village_id': ?villageId,
+        'village_name': ?villageName,
         'updated_at': DateTime.now().millisecondsSinceEpoch,
       },
       where: 'id = ?',

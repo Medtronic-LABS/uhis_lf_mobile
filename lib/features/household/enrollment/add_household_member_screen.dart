@@ -296,6 +296,11 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       widget.external ||
       (_editing != null && isExternalMember(_editing!));
 
+  /// Spice `disableLocationFieldsInEditMode`: an edit can't change a saved
+  /// SS or Village, only fill one that is empty.
+  bool get _ssLocked => _notBlank(_editing?.shasthyaShebikaId);
+  bool get _villageLocked => _notBlank(_editing?.subVillageId);
+
   // GA (LEAP-152): form open time and whether scanned details were cleared.
   final int _gaOpenedAtMs = DateTime.now().millisecondsSinceEpoch;
   bool _gaScanCleared = false;
@@ -466,14 +471,26 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     if (!mounted) return;
     setState(() {
       final ssWorkers = hierarchy.ssWorkers ?? const <SsWorker>[];
-      if (_ssWorker == null && ssWorkers.length == 1) {
+      final saved = _editing;
+      if (saved != null) {
+        _ssWorker ??= ssWorkers
+            .where((s) => s.id == saved.shasthyaShebikaId)
+            .firstOrNull;
+        final village = (hierarchy.subVillages ?? const <SubVillageRef>[])
+            .where((v) => v.id == saved.subVillageId)
+            .firstOrNull;
+        if (_subVillage == null && village != null) {
+          _selectVillage(village, hierarchy);
+        }
+      }
+      if (_ssWorker == null && !_ssLocked && ssWorkers.length == 1) {
         _ssWorker = ssWorkers.first;
       }
       final villages = householdVillageOptions(
         _ssWorker,
         hierarchy.subVillages ?? const [],
       );
-      if (_subVillage == null && villages.length == 1) {
+      if (_subVillage == null && !_villageLocked && villages.length == 1) {
         _selectVillage(villages.first, hierarchy);
       }
     });
@@ -595,6 +612,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       _editing = member;
       _fillFrom(member);
     });
+    if (isExternalMember(member)) await _initExternal();
   }
 
   /// Puts a saved member's values into the form. The row stores option ids
@@ -1053,9 +1071,11 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       if (_gender == null) 'gender': CommonStrings.required,
       if (maritalRequired && _maritalStatus == null) 'maritalStatus': CommonStrings.required,
       // Spice: guardian mandatory when age ≤ 2; ADD_GUARDIAN_ID is not valid.
-      if (widget.external && _ssWorker == null)
+      if (_isExternal && !_ssLocked && _ssWorker == null)
         'ssWorker': CommonStrings.required,
-      if (widget.external && (_subVillage == null || _union == null))
+      if (_isExternal &&
+          !_villageLocked &&
+          (_subVillage == null || _union == null))
         'subVillage': CommonStrings.required,
       if (_needsGuardian &&
           !_isExternal &&
@@ -1215,6 +1235,10 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       final ids = EnrollmentOptionIds.fromFormConfig();
       final name = member.name.trim();
       final phone = member.mobileNumber?.trim();
+      // An external member's empty Village, filled on this edit.
+      final filled = _isExternal && !_villageLocked && _subVillage != null
+          ? _externalLocation(context.read<UserHierarchyService>())
+          : null;
 
       final saved = await memberDao.updateFromEdit(
         before.id,
@@ -1230,6 +1254,12 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           guardianId: member.guardianId,
           guardianFhirId: member.guardianFhirId,
           qrCode: member.qrCode,
+          shasthyaShebikaId:
+              _isExternal && !_ssLocked ? _ssWorker?.id : null,
+          villageId: filled?.villageId,
+          villageName: filled?.villageName,
+          subVillageId: filled?.subVillageId,
+          subVillageName: filled?.subVillageName,
         ),
       );
       if (!mounted) return;
@@ -1246,6 +1276,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         name: name,
         phone: phone,
         nationalId: member.idNumber,
+        villageId: filled?.subVillageId ?? filled?.villageId,
+        villageName: filled?.subVillageName ?? filled?.villageName,
       );
       final householdId = before.householdId;
       if (before.isHouseholdHead && _notBlank(householdId)) {
@@ -1539,14 +1571,11 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       final push = context.read<OfflinePushService>();
       final hierarchy = context.read<UserHierarchyService>();
       final userId = await context.read<AuthRepository>().userId() ?? 0;
-      final location = householdLocationFields(_subVillage, _union);
-      final names = VillageNames.fromHierarchy(hierarchy);
+      final location = _externalLocation(hierarchy);
       final villageId = location.villageId ?? '';
-      final villageName =
-          names.village(villageId) ?? location.villageName ?? '';
-      final subVillageId = location.subVillageId;
-      final subVillageName =
-          names.subVillage(subVillageId) ?? location.subVillageName;
+      final villageName = location.villageName ?? '';
+      final subVillageId = location.subVillageId ?? '';
+      final subVillageName = location.subVillageName ?? '';
       final skLocation = await LocationService.getCurrentPosition();
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       final ids = EnrollmentOptionIds.fromFormConfig();
@@ -1641,7 +1670,30 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
   }
 
+  /// The picked Village and its Union, ids and names, as an external
+  /// member saves them; blank values are null.
+  ({
+    String? villageId,
+    String? villageName,
+    String? subVillageId,
+    String? subVillageName,
+  }) _externalLocation(UserHierarchyService hierarchy) {
+    final location = householdLocationFields(_subVillage, _union);
+    final names = VillageNames.fromHierarchy(hierarchy);
+    final villageId = location.villageId ?? '';
+    final subVillageId = location.subVillageId;
+    String? orNull(String? v) => (v?.trim() ?? '').isEmpty ? null : v;
+    return (
+      villageId: orNull(villageId),
+      villageName: orNull(names.village(villageId) ?? location.villageName),
+      subVillageId: orNull(subVillageId),
+      subVillageName:
+          orNull(names.subVillage(subVillageId) ?? location.subVillageName),
+    );
+  }
+
   /// SS and Village for an external member, as Create Household asks them.
+  /// On edit a saved value is shown locked (Spice).
   List<Widget> _externalLocationFields() {
     final hierarchy = context.watch<UserHierarchyService>();
     final ssWorkers = hierarchy.ssWorkers ?? const <SsWorker>[];
@@ -1649,18 +1701,25 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       _ssWorker,
       hierarchy.subVillages ?? const [],
     );
+    final ssName = _ssWorker?.name ??
+        (_ssLocked ? _editing!.shasthyaShebikaId : null);
+    final villageName = _subVillage?.name ??
+        (_villageLocked ? _editing!.subVillageName : null);
     return [
       SizedBox(key: _key('ssWorker'), height: 0),
       EnrollmentDropdown(
         label: EnrollmentStrings.healthWorkerLabel,
-        options: ssWorkers.map((s) => s.name).toList(),
-        value: _ssWorker?.name,
+        options: _ssLocked
+            ? [?ssName]
+            : ssWorkers.map((s) => s.name).toList(),
+        value: ssName,
+        enabled: !_ssLocked,
         onChanged: (name) {
           final ss = ssWorkers.where((s) => s.name == name).firstOrNull;
           setState(() {
             // As Create Household: a new SS clears the village, unless that
             // SS has only one.
-            if (ss?.id != _ssWorker?.id) {
+            if (ss?.id != _ssWorker?.id && !_villageLocked) {
               final options = householdVillageOptions(
                 ss,
                 hierarchy.subVillages ?? const [],
@@ -1682,8 +1741,11 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       SizedBox(key: _key('subVillage'), height: 0),
       EnrollmentDropdown(
         label: EnrollmentStrings.subVillageLabel,
-        options: villages.map((v) => v.name).toList(),
-        value: _subVillage?.name,
+        options: _villageLocked
+            ? [?villageName]
+            : villages.map((v) => v.name).toList(),
+        value: villageName,
+        enabled: !_villageLocked,
         onChanged: (name) => setState(() {
           _selectVillage(
             villages.where((v) => v.name == name).firstOrNull,
@@ -1791,7 +1853,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                         householdLabel: householdLabel,
                         phoneNumber: phoneRaw,
                       ),
-                    if (widget.external) ..._externalLocationFields(),
+                    if (_isExternal) ..._externalLocationFields(),
                     // ── Q1: Name — hidden when NID scanned (card has it) ──
                     if (!_nidScanned) ...[
                       SizedBox(key: _key('name'), height: 0),

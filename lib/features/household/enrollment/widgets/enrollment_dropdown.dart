@@ -19,6 +19,7 @@ class EnrollmentDropdown extends StatelessWidget {
     this.isRequired = false,
     this.errorText,
     this.optionLabel,
+    this.enabled = true,
   });
 
   final String label;
@@ -36,6 +37,10 @@ class EnrollmentDropdown extends StatelessWidget {
   /// Optional display label for an option id (e.g. Bangla for occupation).
   /// Wire / selected value stays the [options] entry.
   final String Function(String option)? optionLabel;
+
+  /// False shows the value greyed out and can't be changed (a saved
+  /// location on an external member's edit, as Spice).
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +141,7 @@ class EnrollmentDropdown extends StatelessWidget {
                         ),
                       )
                       .toList(),
-                  onChanged: onChanged,
+                  onChanged: enabled ? onChanged : null,
                 ),
               ),
               if (value != null && options.contains(value))
