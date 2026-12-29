@@ -70,7 +70,7 @@ void main() {
   });
 
   test('schema is version 67', () {
-    expect(AppDatabase.schemaVersion, 67);
+    expect(AppDatabase.schemaVersion, 68);
   });
 
   test('upsert then read back every field', () async {

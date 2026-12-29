@@ -88,6 +88,18 @@ String getTranslatedString(
   return result!;
 }
 
+/// The English and Bangla of [code] whatever the app language, for copy both
+/// must read. Only English when there is no Bangla.
+List<String> getBothLanguages(String code, String fallback) {
+  final entry = _translations?[code];
+  final english = entry?['en'];
+  final bangla = entry?['bn'];
+  return [
+    english == null || english.isEmpty ? fallback : english,
+    if (bangla != null && bangla.isNotEmpty) bangla,
+  ];
+}
+
 /// App-wide identity strings.
 abstract final class AppStrings {
   AppStrings._();
@@ -3047,6 +3059,21 @@ abstract final class TriageStrings {
   static String ancRevisitMessageScheduledHighRisk({required String lastVisit, required String nextDue}) => getTranslatedString('Triage.ancRevisitMessageScheduledHighRisk', 'Last visit: {lastVisit} · next due {nextDue} (high-risk)', params: {'lastVisit': lastVisit, 'nextDue': nextDue});
   static String ancRevisitMessageNormalInterval({required String lastVisit, required int days}) => getTranslatedString('Triage.ancRevisitMessageNormalInterval', 'Last visit: {lastVisit} · revisit in {days} days', params: {'lastVisit': lastVisit, 'days': '$days'});
   static String ancRevisitMessageHighRisk({required String lastVisit}) => getTranslatedString('Triage.ancRevisitMessageHighRisk', 'Last visit: {lastVisit} (high-risk — revisit in 1 day)', params: {'lastVisit': lastVisit});
+  // LEAP-309 — NCD card lock (Spice 2-hour gap, 2 per day).
+  static String ncdGapLockMessage({
+    required String lastVisit,
+    required String availableAt,
+  }) =>
+      getTranslatedString(
+        'Triage.ncdGapLockMessage',
+        'NCD visit done at {lastVisit} · available again after {availableAt}',
+        params: {'lastVisit': lastVisit, 'availableAt': availableAt},
+      );
+  static String ncdDailyLimitMessage(int count) => getTranslatedString(
+        'Triage.ncdDailyLimitMessage',
+        '{count} NCD visits already recorded today',
+        params: {'count': '$count'},
+      );
 
   static String selectProgrammeA11y(String label) => getTranslatedString('selectProgrammeA11y', 'Select {label}', params: {'label': label});
   static String deselectProgrammeA11y(String label) => getTranslatedString('deselectProgrammeA11y', 'Deselect {label}', params: {'label': label});
@@ -4433,6 +4460,43 @@ abstract final class NabaStrings {
   static String get aiCounsellingGuide => getTranslatedString('aiCounsellingGuide', 'AI Counselling Guide');
   static String get messageHelpfulPrompt => getTranslatedString(
       'Naba.messageHelpfulPrompt', 'Was this message helpful?');
+  static List<String> get ratingQuestion => getBothLanguages(
+      'Naba.ratingQuestion', 'Was this counselling message helpful?');
+  static List<String> get helpfulOption => getBothLanguages(
+      'Naba.helpfulOption', 'Helpful');
+  static List<String> get notHelpfulOption => getBothLanguages(
+      'Naba.notHelpfulOption', 'Not helpful');
+  static String get ratingRequiredTag => getTranslatedString(
+      'Naba.ratingRequiredTag', 'Rating required');
+  static String get ratingWhatWasWrong => getTranslatedString(
+      'Naba.ratingWhatWasWrong', 'What was wrong?');
+  static String get ratingChooseAtLeastOne => getTranslatedString(
+      'Naba.ratingChooseAtLeastOne', '(choose at least one)');
+  static String get reasonTooLong => getTranslatedString(
+      'Naba.reasonTooLong', 'Too long');
+  static String get reasonLanguageIssue => getTranslatedString(
+      'Naba.reasonLanguageIssue', 'Language issue');
+  static String get reasonHardToUnderstand => getTranslatedString(
+      'Naba.reasonHardToUnderstand', 'Hard to understand');
+  static String get reasonNotRelevant => getTranslatedString(
+      'Naba.reasonNotRelevant', 'Not relevant to this patient');
+  static String get reasonMoreDetails => getTranslatedString(
+      'Naba.reasonMoreDetails', 'More details needed');
+  static String get reasonIncorrect => getTranslatedString(
+      'Naba.reasonIncorrect', 'Advice is wrong');
+  static String get reasonOther => getTranslatedString(
+      'Naba.reasonOther', 'Other');
+  static String get ratingChooseVote => getTranslatedString(
+      'Naba.ratingChooseVote', 'Choose 👍 or 👎');
+  static String get ratingChooseReason => getTranslatedString(
+      'Naba.ratingChooseReason', 'Choose what was wrong');
+  static String get ratingFootnote => getTranslatedString(
+      'Naba.ratingFootnote', 'Your rating helps us improve AI counselling messages');
+  static String get ratingBackToMessage => getTranslatedString(
+      'Naba.ratingBackToMessage', 'Back to message');
+  static const String thumbsUpGlyph = '👍';
+  static const String thumbsDownGlyph = '👎';
+  static const String requiredMark = '*';
   static String get feedbackThanks => getTranslatedString(
       'Naba.feedbackThanks', 'Thanks for the feedback');
   static String get feedbackAcknowledged => getTranslatedString(

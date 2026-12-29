@@ -13,6 +13,7 @@ class VisitFlowHeader extends StatelessWidget {
     required this.step,
     required this.onBack,
     this.showBackButton = true,
+    this.onPatientTap,
     this.patientId,
     this.patientName,
     this.ageDisplay,
@@ -26,6 +27,9 @@ class VisitFlowHeader extends StatelessWidget {
   final int step;
   final VoidCallback onBack;
   final bool showBackButton;
+
+  /// Handles a tap on the patient name; by default it opens the patient.
+  final VoidCallback? onPatientTap;
   final String? patientId;
   final String? patientName;
   final String? ageDisplay;
@@ -162,7 +166,8 @@ class VisitFlowHeader extends StatelessWidget {
                       children: [
                         GestureDetector(
                           onTap: patientId != null
-                              ? () => context.push('/patients/$patientId')
+                              ? onPatientTap ??
+                                    () => context.push('/patients/$patientId')
                               : null,
                           child: Text(
                             displayName,

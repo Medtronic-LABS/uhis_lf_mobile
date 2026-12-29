@@ -290,8 +290,8 @@ class AssessmentRepository extends ChangeNotifier {
         // Route id is usually the local member PK — not members.patient_id,
         // which stays null until the server assigns a programme patient id.
         member = await dao.getById(patientId!) ??
-            await dao.getByPatientId(patientId!) ??
-            await dao.getByFhirId(patientId!);
+            await dao.getByPatientId(patientId) ??
+            await dao.getByFhirId(patientId);
       }
       if (member == null && keep(memberId) != null) {
         // Visit flow passes the server FHIR id as memberId once sync completes;
@@ -780,6 +780,35 @@ class AssessmentRepository extends ChangeNotifier {
         .where((r) => _isNcdKind(r.kind?.toUpperCase() ?? ''))
         .length;
     return localCount + historyCount;
+  }
+
+  /// When each NCD visit for [patientId] happened — the input to the Step 1
+  /// NCD lock (`NcdServiceGap`, LEAP-309).
+  ///
+  /// `device` are visits saved on this device (`local_assessments`, kept
+  /// after upload), `synced` the server history. A visit can be in both, so
+  /// the two are returned apart for the caller to compare, not add.
+  ///
+  /// Only plain NCD visits count, matching Spice's `ncd` service: unlike
+  /// [_isNcdKind], NCD medical-review rows do not lock the card.
+  Future<({List<DateTime> device, List<DateTime> synced})> ncdVisitTimes(
+    String patientId, {
+    String? alsoId,
+    Iterable<String>? extraIds,
+  }) async {
+    final ids = _idsFor(patientId, alsoId, extraIds: extraIds);
+    if (ids.isEmpty) return (device: <DateTime>[], synced: <DateTime>[]);
+    bool isNcd(String? kind) => kind?.trim().toUpperCase() == 'NCD';
+    final device = [
+      for (final r in await _localRows(ids))
+        if (isNcd(r.assessmentType) && r.createdAt != null) r.createdAt!,
+    ];
+    final synced = [
+      for (final r in await _historyRows(ids))
+        if (isNcd(r.kind) && r.occurredAt != null)
+          DateTime.fromMillisecondsSinceEpoch(r.occurredAt!),
+    ];
+    return (device: device, synced: synced);
   }
 
   /// Number of childhood visits already recorded for [patientId], across this

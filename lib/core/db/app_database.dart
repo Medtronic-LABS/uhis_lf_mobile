@@ -24,7 +24,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 67;
+  static const int schemaVersion = 68;
   static const String _fileName = 'uhis_offline.db';
 
   static const String tableHouseholds = 'households';
@@ -937,6 +937,7 @@ class AppDatabase {
         summary_started_at INTEGER,
         summary_end_at INTEGER,
         helpfulness_vote TEXT,
+        helpfulness_reasons TEXT,
         sk_user_id TEXT,
         captured_tenant_id INTEGER,
         occurred_at INTEGER NOT NULL,
@@ -2648,6 +2649,21 @@ class AppDatabase {
       // the edit as already seen). The edit trigger is rebuilt with it.
       await db.execute('DROP TRIGGER IF EXISTS trg_${tableMembers}_txn_edit');
       await _createTxnIdTriggers(db);
+    }
+    if (from < 68) {
+      // v68 — why the SK gave a thumbs-down on the counselling message, as a
+      // JSON array of codes.
+      final cols = await db.rawQuery(
+        'PRAGMA table_info($tableVisitContentTelemetry)',
+      );
+      // No columns means no table here: nothing to alter.
+      if (cols.isNotEmpty &&
+          !cols.any((c) => c['name'] == 'helpfulness_reasons')) {
+        await db.execute(
+          'ALTER TABLE $tableVisitContentTelemetry '
+          'ADD COLUMN helpfulness_reasons TEXT',
+        );
+      }
     }
   }
 

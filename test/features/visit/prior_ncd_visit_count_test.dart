@@ -157,4 +157,66 @@ void main() {
       );
     });
   });
+
+  // LEAP-309: the Step 1 NCD lock reads the time of every NCD visit, from
+  // this device and from synced history, under all of the member's ids.
+  group('AssessmentRepository.ncdVisitTimes', () {
+    final at = DateTime(2026, 12, 22, 10, 0);
+
+    test('returns device and synced NCD visit times apart', () async {
+      final repo = _repo(
+        local: {
+          '569': [
+            LocalAssessmentEntity(
+              id: 'l1',
+              householdMemberLocalId: 569,
+              assessmentType: 'NCD',
+              assessmentDetails: '{}',
+              createdAt: at,
+            ),
+          ],
+        },
+        history: {
+          'p1': [
+            AssessmentRow(
+              id: 'h1',
+              patientId: 'p1',
+              kind: 'ncd',
+              occurredAt: at.millisecondsSinceEpoch,
+              rawJson: '{}',
+            ),
+          ],
+        },
+      );
+      final times = await repo.ncdVisitTimes('p1', extraIds: ['569']);
+      expect(times.device, [at]);
+      expect(times.synced, [at]);
+    });
+
+    test('ignores NCD medical review and other programmes', () async {
+      final repo = _repo(
+        history: {
+          'p1': [
+            AssessmentRow(
+              id: 'h1',
+              patientId: 'p1',
+              kind: 'NCD_MEDICAL_REVIEW',
+              occurredAt: at.millisecondsSinceEpoch,
+              rawJson: '{}',
+            ),
+            AssessmentRow(
+              id: 'h2',
+              patientId: 'p1',
+              kind: 'ANC',
+              occurredAt: at.millisecondsSinceEpoch,
+              rawJson: '{}',
+            ),
+          ],
+        },
+      );
+      final times = await repo.ncdVisitTimes('p1');
+      expect(times.device, isEmpty);
+      expect(times.synced, isEmpty);
+    });
+  });
 }

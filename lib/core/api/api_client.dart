@@ -309,6 +309,12 @@ class ApiClient {
 
   String? get tenantId => _tenantId;
 
+  int _sessionGeneration = 0;
+
+  /// Moves on whenever the session is cleared (login, logout, expiry), so work
+  /// started under an earlier session can tell that it must stop.
+  int get sessionGeneration => _sessionGeneration;
+
   /// FHIR ID of the organization the logged-in user belongs to. Replayed in
   /// the `organizationId` header on every authed request (matches the Spice
   /// Android reference interceptor at `AppInterceptor` in `di/AppModule.kt`).
@@ -426,6 +432,7 @@ class ApiClient {
   }
 
   Future<void> clearSession() async {
+    _sessionGeneration++;
     _tenantId = null;
     _organizationFhirId = null;
     _authCookieExpiry = null;

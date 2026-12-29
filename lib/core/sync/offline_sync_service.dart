@@ -1646,6 +1646,10 @@ class OfflineSyncService extends ChangeNotifier {
     );
   }
 
+  @visibleForTesting
+  Future<int?> syncAssessmentHistoryForTest(List<int> villageIds) =>
+      _syncAssessmentHistoryProgrammes(villageIds);
+
   /// Fetches assessment history and merges `serviceProvided` values into the
   /// local `patient_programmes` table. Also projects open referrals into the
   /// CCE `referrals` table. Called after `_persistBundle` so that the
@@ -1666,10 +1670,11 @@ class OfflineSyncService extends ChangeNotifier {
   }) async {
     if (_members == null) return 0;
     try {
-      final items = await fetchAssessmentHistory(
+      final items = await _requestAssessmentHistory(
         villageIds: villageIds,
         since: since,
       );
+      if (items == null) return null;
       if (items.isEmpty) return 0;
 
       if (replaceMahOnFullSync) {
@@ -2230,10 +2235,19 @@ class OfflineSyncService extends ChangeNotifier {
   ///
   /// Returns an empty list (rather than throwing) on transport failure so a
   /// flaky cell connection cannot blank the Service-History tab while the
-  /// local SQLite cache still holds usable data.
+  /// local SQLite cache still holds usable data. Sync needs to tell the two
+  /// apart and uses [_requestAssessmentHistory].
   Future<List<AssessmentHistoryItem>> fetchAssessmentHistory({
     List<int>? villageIds,
     String? memberId,
+    DateTime? since,
+  }) async =>
+      await _requestAssessmentHistory(villageIds: villageIds, since: since) ??
+      const [];
+
+  /// [fetchAssessmentHistory], but null when the request failed.
+  Future<List<AssessmentHistoryItem>?> _requestAssessmentHistory({
+    List<int>? villageIds,
     DateTime? since,
   }) async {
     var villages = villageIds;
@@ -2280,7 +2294,7 @@ class OfflineSyncService extends ChangeNotifier {
         debugPrint(
           '[OfflineSyncService] member-assessment-history HTTP $status',
         );
-        return const [];
+        return null;
       }
       final data = resp.data;
       debugPrint('[OfflineSyncService] member-assessment-history raw response keys=${data is Map ? data.keys.toList() : "list"} totalCount=${data is Map ? data["totalCount"] : "n/a"}');
@@ -2299,7 +2313,7 @@ class OfflineSyncService extends ChangeNotifier {
       return items;
     } catch (e) {
       debugPrint('[OfflineSyncService] member-assessment-history failed: $e');
-      return const [];
+      return null;
     }
   }
 

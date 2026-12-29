@@ -384,6 +384,14 @@ class AppConfig {
   static bool get visitContentTelemetryEnabled =>
       const bool.fromEnvironment('VISIT_CONTENT_TELEMETRY', defaultValue: true);
 
+  /// On every Nth visit the SK must rate the counselling message before
+  /// leaving the result screen. Set via
+  /// `--dart-define=COUNSELLING_RATING_EVERY_NTH=5`; 0 or less turns it off.
+  static const int counsellingRatingEveryNth = int.fromEnvironment(
+    'COUNSELLING_RATING_EVERY_NTH',
+    defaultValue: 5,
+  );
+
   /// Capture + upload the AI assistant ("Ask") question/answer PHI stream.
   /// Gated separately from the usage telemetry so a deployment can collect
   /// usage without the free text. Disable with
