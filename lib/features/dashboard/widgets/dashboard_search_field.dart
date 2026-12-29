@@ -80,7 +80,6 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
             child: widget.scanned
                 ? const Icon(
                     Icons.qr_code_2_rounded,
-                    key: Key('dashboardSearchScanned'),
                     color: AppColors.pink,
                     size: 16,
                   )

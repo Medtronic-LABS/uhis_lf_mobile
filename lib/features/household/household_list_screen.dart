@@ -1032,7 +1032,6 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
                 if (_scan != null)
                   const Icon(
                     Icons.qr_code_2_rounded,
-                    key: Key('membersSearchScanned'),
                     color: AppColors.pink,
                     size: 16,
                   )
@@ -1086,7 +1085,6 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
                 if (_searchQuery.isEmpty)
                   // Search only (LEAP-300), as on Home.
                   IconButton(
-                    key: const Key('membersSearchScan'),
                     icon: const Icon(
                       Icons.qr_code_2_rounded,
                       color: AppColors.pink,

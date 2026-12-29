@@ -81,9 +81,7 @@ Future<ScanSearchResult?> scanToSearch(BuildContext context) async {
 /// photo of an NID card and reads its number. Pops the [ScannedCard], or
 /// null when closed.
 class ScanSearchScreen extends StatefulWidget {
-  const ScanSearchScreen({super.key, NidOcrService? ocr}) : _ocr = ocr;
-
-  final NidOcrService? _ocr;
+  const ScanSearchScreen({super.key});
 
   @override
   State<ScanSearchScreen> createState() => _ScanSearchScreenState();
@@ -93,7 +91,7 @@ class _ScanSearchScreenState extends State<ScanSearchScreen> {
   final BarcodeScanner _scanner = BarcodeScanner(
     formats: [BarcodeFormat.qrCode, BarcodeFormat.pdf417],
   );
-  late final NidOcrService _ocr = widget._ocr ?? NidOcrService();
+  final NidOcrService _ocr = NidOcrService();
   CameraController? _camera;
   int _sensorOrientation = 0;
   bool _unavailable = false;
@@ -340,7 +338,7 @@ class _ScanSearchScreenState extends State<ScanSearchScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
               child: _cantRead
-                  ? _CantReadCard(key: const Key('scanSearchCantRead'))
+                  ? const _CantReadCard()
                   : Text(
                       SearchStrings.scanHint,
                       textAlign: TextAlign.center,
@@ -355,7 +353,6 @@ class _ScanSearchScreenState extends State<ScanSearchScreen> {
               button: true,
               label: SearchStrings.capture,
               child: GestureDetector(
-                key: const Key('scanSearchCapture'),
                 onTap: camera == null || _capturing ? null : _capture,
                 child: Container(
                   width: 72,
@@ -457,7 +454,7 @@ class _GuidePainter extends CustomPainter {
 
 /// "Couldn't read this card" over the camera, which stays open.
 class _CantReadCard extends StatelessWidget {
-  const _CantReadCard({super.key});
+  const _CantReadCard();
 
   @override
   Widget build(BuildContext context) {

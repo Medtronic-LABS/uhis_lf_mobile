@@ -54,7 +54,7 @@ abstract final class AnalyticsEvent {
 
   // Members page
   static const searchUsed = 'search_used';
-  /// Home search scan (LEAP-300); `result` is nid / qr / none.
+  /// Search scan on Home or Members (LEAP-300); `result` is nid / qr / none.
   static const scanSearch = 'scan_search';
   static const householdExpanded = 'household_expanded';
   static const addMemberTapped = 'add_member_tapped';
