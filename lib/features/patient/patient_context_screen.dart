@@ -702,10 +702,14 @@ class _PatientContextScreenState
       // server row, once synced, brings its own (LEAP-329, Spice
       // getServiceProviderInfo).
       final me = drafts.isEmpty ? null : await auth.userProfileSummary();
-      final myName = [me?.firstName, me?.lastName]
+      final fullName = [me?.firstName, me?.lastName]
           .map((n) => n?.trim() ?? '')
           .where((n) => n.isNotEmpty)
           .join(' ');
+      // Spice getLocalServiceProvidedByName: the username when no name.
+      final myName = fullName.isNotEmpty || me == null
+          ? fullName
+          : (await auth.lastUsername())?.trim() ?? '';
       debugPrint(
           '[PatientContextScreen] localDrafts lookupKeys=$lookupKeys count=${drafts.length}');
       for (final d in drafts) {
