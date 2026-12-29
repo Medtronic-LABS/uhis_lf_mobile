@@ -301,6 +301,10 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   bool get _ssLocked => _notBlank(_editing?.shasthyaShebikaId);
   bool get _villageLocked => _notBlank(_editing?.subVillageId);
 
+  /// A locked SS that isn't among this SK's SS workers: there are no
+  /// villages to pick under it, so an empty Village can't be required.
+  bool get _ssUnknown => _ssLocked && _ssWorker == null;
+
   // GA (LEAP-152): form open time and whether scanned details were cleared.
   final int _gaOpenedAtMs = DateTime.now().millisecondsSinceEpoch;
   bool _gaScanCleared = false;
@@ -1075,6 +1079,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         'ssWorker': CommonStrings.required,
       if (_isExternal &&
           !_villageLocked &&
+          !_ssUnknown &&
           (_subVillage == null || _union == null))
         'subVillage': CommonStrings.required,
       if (_needsGuardian &&
@@ -1701,8 +1706,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       _ssWorker,
       hierarchy.subVillages ?? const [],
     );
-    final ssName = _ssWorker?.name ??
-        (_ssLocked ? _editing!.shasthyaShebikaId : null);
+    // A saved SS that isn't in this SK's list has no name to show.
+    final ssName = _ssWorker?.name ?? (_ssLocked ? '—' : null);
     final villageName = _subVillage?.name ??
         (_villageLocked ? _editing!.subVillageName : null);
     return [

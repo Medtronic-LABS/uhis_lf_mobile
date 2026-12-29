@@ -94,7 +94,14 @@ AND substr(lp.estimated_delivery_date, 1, 10) > date('now', '-45 days')
   static const _childrenUnderTwo =
       "substr(hhm.dob, 1, 10) > date('now', '-2 years')";
 
-  static const _externalMember = 'hhm.household_id IS NULL';
+  /// No household link of any kind, as `isExternalMember` (LEAP-307): a
+  /// member with only a household reference or FHIR id is on that
+  /// household's card, so it isn't listed here too.
+  static const _externalMember = '''
+(hhm.household_id IS NULL
+ AND COALESCE(TRIM(hhm.household_reference_id), '') = ''
+ AND COALESCE(TRIM(hhm.household_fhir_id), '') = '')
+''';
 
   static const _skScopedExternalCreator = '''
 (json_extract(hhm.raw_json, '\$.createdByRoleName') IS NULL

@@ -72,6 +72,25 @@ void main() {
     expect(all, isEmpty);
   });
 
+  test('a member with only a household reference is not on it', () async {
+    await members.insertLocal(
+      const HouseholdMemberEntity(
+        id: '0',
+        name: 'Rahim',
+        householdReferenceId: 'hh-ref',
+        isActive: true,
+        syncStatus: 'NotSynced',
+      ),
+    );
+    final id = await saveExternal();
+
+    final external = await service.getMembers(
+      filter: ServiceStaticFilter.externalMembers,
+    );
+
+    expect(external.map((r) => r.member.id), [id]);
+  });
+
   group('form fields from the scanner', () {
     test('a read card fills the form', () {
       final extra = scanRouteExtra(
