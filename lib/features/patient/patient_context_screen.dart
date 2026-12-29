@@ -40,6 +40,7 @@ import '../../core/models/risk.dart';
 import '../../core/risk/clinical_vitals_from_history.dart';
 import 'followup_repository.dart';
 import 'member_detail_repository.dart';
+import 'service_provider.dart';
 import 'patient_actions_row.dart';
 import 'patient_repository.dart';
 import '../assistant/patient_ai_sheet.dart';
@@ -49,6 +50,8 @@ import '../../core/db/pregnancy_snapshot_dao.dart';
 import '../../core/widgets/gestational_age_card.dart';
 import '../../core/widgets/skeleton.dart';
 import '../household/enrollment/enrollment_dob.dart';
+import '../household/enrollment/household_wire_builder.dart';
+import '../../core/auth/auth_repository.dart';
 import '../visit/forms/form_config.dart';
 import '../visit/forms/rmnch_referral_facility.dart';
 import '../household/member_assessment_lookup.dart';
@@ -620,6 +623,7 @@ class _PatientContextScreenState
     final memberDao = context.read<MemberDao>();
     final assessments = context.read<AssessmentDao>();
     final localDrafts = context.read<LocalAssessmentDao>();
+    final auth = context.read<AuthRepository>();
     final lookupKeys = await _assessmentLookupKeys(patientId);
 
     final out = <MemberAssessment>[];
@@ -694,6 +698,14 @@ class _PatientContextScreenState
       }
 
       final drafts = draftsById.values.toList();
+      // Visits saved on this phone were done by the logged-in user; the
+      // server row, once synced, brings its own (LEAP-329, Spice
+      // getServiceProviderInfo).
+      final me = drafts.isEmpty ? null : await auth.userProfileSummary();
+      final myName = [me?.firstName, me?.lastName]
+          .map((n) => n?.trim() ?? '')
+          .where((n) => n.isNotEmpty)
+          .join(' ');
       debugPrint(
           '[PatientContextScreen] localDrafts lookupKeys=$lookupKeys count=${drafts.length}');
       for (final d in drafts) {
@@ -738,6 +750,8 @@ class _PatientContextScreenState
           'assessmentDetails': details,
           if (customStatus != null) 'customStatus': customStatus,
           if (encounterId != null) 'encounterId': encounterId,
+          if (myName.isNotEmpty) 'serviceProvidedByName': myName,
+          'serviceProvidedByRole': HouseholdWireBuilder.skRole,
         };
 
         out.add(MemberAssessment(
@@ -4188,7 +4202,13 @@ class _TimelineEventSheet extends StatelessWidget {
     final prog = Programme.fromString(assessment.type);
     final typeColor = progColors.of(prog);
 
-    final entries = <MapEntry<String, String>>[];
+    final entries = <MapEntry<String, String>>[
+      // Spice's visit summary: "Service Provided By", "--" when unknown.
+      MapEntry(
+        PatientContextStrings.serviceProvidedBy,
+        serviceProviderLabel(assessment.rawJson) ?? '--',
+      ),
+    ];
     final snap = pregnancySnapshot;
     // [valueMapper] localizes coded values (e.g. referralStatus 'Referred').
     void addIfPresent(String key, String label,
@@ -4615,41 +4635,41 @@ class _TimelineEventSheet extends StatelessWidget {
               controller: scrollCtrl,
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
               children: [
-                if (entries.isEmpty)
+                ...entries.map(
+                  (e) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 140,
+                          child: Text(
+                            e.key,
+                            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            e.value,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                // Only the provider row: nothing else was recorded.
+                if (entries.length == 1)
                   Text(
                     PatientProfileStrings.noVitalsYet,
                     style: const TextStyle(
                       fontSize: 13,
                       color: AppColors.textMuted,
                       fontStyle: FontStyle.italic,
-                    ),
-                  )
-                else
-                  ...entries.map(
-                    (e) => Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 140,
-                            child: Text(
-                              e.key,
-                              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              e.value,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                   ),
                 if (assessment.notes != null && assessment.notes!.isNotEmpty) ...[
