@@ -170,6 +170,21 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
     ));
   }
 
+  /// Closes the sheet and opens [location] without the Terms: linking to an
+  /// existing household adds a member to a household that accepted them
+  /// when it was registered. Spice shows them only on Add Household
+  /// (LEAP-145).
+  void _openWithoutConsent(
+    String location, {
+    required String gaAction,
+    Object? extra,
+  }) {
+    final router = GoRouter.of(context);
+    _gaPath(gaAction);
+    Navigator.of(context).pop();
+    unawaited(router.push(location, extra: extra));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -364,7 +379,7 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
                   gender: _gender,
                   onGenderChanged: (g) => setState(() => _gender = g),
                   onLinkExisting: () {
-                    _openAfterConsent(
+                    _openWithoutConsent(
                       '/household/enrollment/select-household',
                       gaAction: AnalyticsValue.scanLink,
                       extra: {
