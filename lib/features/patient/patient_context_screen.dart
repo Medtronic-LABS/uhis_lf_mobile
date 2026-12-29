@@ -5524,13 +5524,11 @@ class _PatientDetailHeader extends StatelessWidget {
     // opens it (LEAP-311), as Spice's "Family" row. External members have
     // none.
     final householdId = data.householdId?.trim();
-    final headName = data.householdHeadName;
-    final householdLabel = householdId == null || householdId.isEmpty
-        ? null
-        : headName != null
-            ? PatientContextStrings.householdFamily(headName)
-            : (data.householdName ??
-                PatientContextStrings.householdFallback(householdId));
+    final householdLabel = householdChipLabel(
+      householdId: householdId,
+      headName: data.householdHeadName,
+      householdName: data.householdName,
+    );
 
     final chips = <_HeaderChip>[
       if (householdLabel != null)
@@ -5677,26 +5675,35 @@ class _PatientDetailHeader extends StatelessWidget {
     return GestureDetector(onTap: c.onTap, child: chip);
   }
 
+  /// True while [_openHousehold] reads the household, so a double tap
+  /// doesn't open it twice.
+  static bool _openingHousehold = false;
+
   /// Opens the member's household (LEAP-311), with its name, number,
   /// village and members read from the phone so the screen fills at once.
+  /// If a read fails it still opens, by id; the household screen loads its
+  /// own members.
   static Future<void> _openHousehold(
     BuildContext context,
     String householdId,
   ) async {
-    final hhDao = context.read<HouseholdDao>();
-    final memberDao = context.read<MemberDao>();
-    final hh = await hhDao.getById(householdId) ??
-        await hhDao.getByFhirId(householdId);
-    final localId = hh?.id ?? householdId;
-    var members = await memberDao.getByHouseholdId(localId);
-    if (members.isEmpty) {
-      members = await memberDao.getByHouseholdFhirId(householdId);
-    }
-    if (!context.mounted) return;
-    final roster = members.map(HouseholdMemberData.fromEntity).toList();
-    await context.push(
-      '/patients/household/$localId',
-      extra: HouseholdDetailData(
+    if (_openingHousehold) return;
+    _openingHousehold = true;
+    var path = '/patients/household/$householdId';
+    HouseholdDetailData? detail;
+    try {
+      final hhDao = context.read<HouseholdDao>();
+      final memberDao = context.read<MemberDao>();
+      final hh = await hhDao.getById(householdId) ??
+          await hhDao.getByFhirId(householdId);
+      final localId = hh?.id ?? householdId;
+      var members = await memberDao.getByHouseholdId(localId);
+      if (members.isEmpty) {
+        members = await memberDao.getByHouseholdFhirId(householdId);
+      }
+      final roster = members.map(HouseholdMemberData.fromEntity).toList();
+      path = '/patients/household/$localId';
+      detail = HouseholdDetailData(
         id: localId,
         name: hh?.name,
         householdNo: hh?.householdNo,
@@ -5706,8 +5713,14 @@ class _PatientDetailHeader extends StatelessWidget {
         latitude: hh?.latitude,
         longitude: hh?.longitude,
         members: roster,
-      ),
-    );
+      );
+    } on Object catch (e) {
+      debugPrint('[PatientContext] household read failed: $e');
+    } finally {
+      _openingHousehold = false;
+    }
+    if (!context.mounted) return;
+    await context.push(path, extra: detail);
   }
 
   static Future<void> _launchMaps(BuildContext context, String place) async {
@@ -5740,6 +5753,23 @@ class _HeaderChip {
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
+}
+
+/// The member profile's household chip (LEAP-311): "{head}'s Family" (Spice
+/// `household_family`), else the household's name, else "HH {id}". Null
+/// for a member with no household (an external member): no chip.
+@visibleForTesting
+String? householdChipLabel({
+  required String? householdId,
+  required String? headName,
+  required String? householdName,
+}) {
+  final id = householdId?.trim() ?? '';
+  if (id.isEmpty) return null;
+  final head = headName?.trim() ?? '';
+  if (head.isNotEmpty) return PatientContextStrings.householdFamily(head);
+  final name = householdName?.trim() ?? '';
+  return name.isNotEmpty ? name : PatientContextStrings.householdFallback(id);
 }
 
 /// Banner shown when a patient has no programmes enrolled yet.
