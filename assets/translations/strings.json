@@ -2711,6 +2711,10 @@
     "bn": "রক্তের গ্লুকোজ পরীক্ষা- র‍্যান্ডম (খাবারের পরে)",
     "en": "RBS (After Meal)"
   },
+  "PatientContext.householdFamily": {
+    "bn": "{name} এর পরিবার",
+    "en": "{name}'s Family"
+  },
   "PatientContext.muacLabel": {
     "bn": "MUAC",
     "en": "MUAC"

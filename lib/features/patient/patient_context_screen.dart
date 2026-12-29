@@ -24,6 +24,8 @@ import '../teleconsult/shukhee_client_factory.dart';
 import '../../core/db/household_dao.dart';
 import '../../core/db/immunisation_dao.dart';
 import '../../core/db/member_dao.dart' show MemberDao, HouseholdMemberEntity;
+import '../household/household_detail_screen.dart'
+    show HouseholdDetailData, HouseholdMemberData;
 import '../../core/db/patient_dao.dart';
 import '../../core/db/patient_programmes_dao.dart';
 import '../../core/sync/call_log_sync_service.dart';
@@ -81,6 +83,7 @@ class PatientOrMemberData {
     this.memberId,
     this.householdName,
     this.householdHeadPhone,
+    this.householdHeadName,
     this.vitalHistory = const [],
     this.pregnancySnapshot,
     this.enrolledAt,
@@ -94,6 +97,9 @@ class PatientOrMemberData {
   final MemberHealthDetails? remoteMember;
   final String? householdName;
   final String? householdHeadPhone;
+
+  /// The household head's name, for the household chip (LEAP-311).
+  final String? householdHeadName;
   final Set<Programme> programmes;
   final List<MemberAssessment> remoteAssessments;
 
@@ -325,6 +331,7 @@ class PatientOrMemberData {
     List<PatientVisit>? recentVisits,
     String? householdName,
     String? householdHeadPhone,
+    String? householdHeadName,
     List<VisitVitals>? vitalHistory,
     PregnancySnapshotRow? pregnancySnapshot,
     int? householdMemberLocalId,
@@ -342,6 +349,7 @@ class PatientOrMemberData {
       memberId: memberId,
       householdName: householdName ?? this.householdName,
       householdHeadPhone: householdHeadPhone ?? this.householdHeadPhone,
+      householdHeadName: householdHeadName ?? this.householdHeadName,
       vitalHistory: vitalHistory ?? this.vitalHistory,
       pregnancySnapshot: pregnancySnapshot ?? this.pregnancySnapshot,
       enrolledAt: enrolledAt,
@@ -567,13 +575,13 @@ class _PatientContextScreenState
   }
 
   /// Looks up household name from the local DB. Returns null if not found.
-  Future<({String? name, String? headPhone})> _householdInfo(
-      String? householdId) async {
-    if (householdId == null || householdId.isEmpty) {
-      return (name: null, headPhone: null);
-    }
+  Future<({String? name, String? headPhone, String? headName})>
+      _householdInfo(String? householdId) async {
+    const none = (name: null, headPhone: null, headName: null);
+    if (householdId == null || householdId.isEmpty) return none;
     try {
       final dao = context.read<HouseholdDao>();
+      final memberDao = context.read<MemberDao>();
       final entity = await dao.getById(householdId);
       final name =
           entity?.name?.trim().isNotEmpty == true ? entity!.name : null;
@@ -581,9 +589,20 @@ class _PatientContextScreenState
           entity?.headPhoneNumber?.trim().isNotEmpty == true
               ? entity!.headPhoneNumber
               : null;
-      return (name: name, headPhone: headPhone);
+      // The head names the household chip (LEAP-311), as Spice's
+      // householdHeadName.
+      var members = await memberDao.getByHouseholdId(householdId);
+      if (members.isEmpty) {
+        members = await memberDao.getByHouseholdFhirId(householdId);
+      }
+      final headName = members
+          .where((m) => m.isHouseholdHead && m.isActive)
+          .map((m) => m.name?.trim() ?? '')
+          .where((n) => n.isNotEmpty)
+          .firstOrNull;
+      return (name: name, headPhone: headPhone, headName: headName);
     } on Object {
-      return (name: null, headPhone: null);
+      return none;
     }
   }
 
@@ -1001,6 +1020,7 @@ class _PatientContextScreenState
           localOnly.copyWith(
             householdName: info.name,
             householdHeadPhone: info.headPhone,
+            householdHeadName: info.headName,
           ),
           memberEntity,
         ),
@@ -1027,6 +1047,7 @@ class _PatientContextScreenState
             memberId: resolvedMemberId,
             householdName: memberHouseholdInfo.name,
             householdHeadPhone: memberHouseholdInfo.headPhone,
+            householdHeadName: memberHouseholdInfo.headName,
             vitalHistory: vitalHistory,
             pregnancySnapshot: pregnancySnapshot,
             enrolledAt: enrolledAt,
@@ -1069,6 +1090,7 @@ class _PatientContextScreenState
             memberId: resolvedMemberId,
             householdName: prePassedHouseholdInfo.name,
             householdHeadPhone: prePassedHouseholdInfo.headPhone,
+            householdHeadName: prePassedHouseholdInfo.headName,
             vitalHistory: vitalHistory,
             pregnancySnapshot: pregnancySnapshot,
             enrolledAt: enrolledAt,
@@ -5498,12 +5520,22 @@ class _PatientDetailHeader extends StatelessWidget {
         ? '$ageLabel/$genderInitial'
         : ageLabel ?? genderInitial;
     final displayName = ageSuffix != null ? '$name $ageSuffix' : name;
-    final subtitle = data.householdId != null
-        ? (data.householdName ??
-            PatientContextStrings.householdFallback(data.householdId!))
-        : null;
+    // The household moved from a line under the name into a chip that
+    // opens it (LEAP-311), as Spice's "Family" row. External members have
+    // none.
+    final householdId = data.householdId?.trim();
+    final headName = data.householdHeadName;
+    final householdLabel = householdId == null || householdId.isEmpty
+        ? null
+        : headName != null
+            ? PatientContextStrings.householdFamily(headName)
+            : (data.householdName ??
+                PatientContextStrings.householdFallback(householdId));
 
     final chips = <_HeaderChip>[
+      if (householdLabel != null)
+        _HeaderChip(Icons.house_outlined, householdLabel,
+            onTap: () => _openHousehold(context, householdId!)),
       if (data.nationalId != null)
         _HeaderChip(Icons.badge_outlined, data.nationalId!),
       if (data.phoneNumber != null || data.householdHeadPhone != null)
@@ -5552,17 +5584,6 @@ class _PatientDetailHeader extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    if (subtitle != null)
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -5635,12 +5656,18 @@ class _PatientDetailHeader extends StatelessWidget {
         children: [
           Icon(c.icon, size: 12, color: Colors.white70),
           const SizedBox(width: 4),
-          Text(
-            c.label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+          // A label wider than the header ends in "…" instead of
+          // overflowing; chips that don't fit wrap to the next line.
+          Flexible(
+            child: Text(
+              c.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -5648,6 +5675,39 @@ class _PatientDetailHeader extends StatelessWidget {
     );
     if (c.onTap == null) return chip;
     return GestureDetector(onTap: c.onTap, child: chip);
+  }
+
+  /// Opens the member's household (LEAP-311), with its name, number,
+  /// village and members read from the phone so the screen fills at once.
+  static Future<void> _openHousehold(
+    BuildContext context,
+    String householdId,
+  ) async {
+    final hhDao = context.read<HouseholdDao>();
+    final memberDao = context.read<MemberDao>();
+    final hh = await hhDao.getById(householdId) ??
+        await hhDao.getByFhirId(householdId);
+    final localId = hh?.id ?? householdId;
+    var members = await memberDao.getByHouseholdId(localId);
+    if (members.isEmpty) {
+      members = await memberDao.getByHouseholdFhirId(householdId);
+    }
+    if (!context.mounted) return;
+    final roster = members.map(HouseholdMemberData.fromEntity).toList();
+    await context.push(
+      '/patients/household/$localId',
+      extra: HouseholdDetailData(
+        id: localId,
+        name: hh?.name,
+        householdNo: hh?.householdNo,
+        village: hh?.village,
+        subVillage: hh?.subVillageName,
+        memberCount: roster.isNotEmpty ? roster.length : hh?.memberCount,
+        latitude: hh?.latitude,
+        longitude: hh?.longitude,
+        members: roster,
+      ),
+    );
   }
 
   static Future<void> _launchMaps(BuildContext context, String place) async {
