@@ -2743,6 +2743,10 @@
     "bn": "শ্বাসের হার",
     "en": "Respiratory Rate"
   },
+  "PatientContext.serviceProvidedBy": {
+    "bn": "সেবা প্রদানকারী",
+    "en": "Service Provided By"
+  },
   "PatientContext.urgentBadge": {
     "bn": "জরুরি",
     "en": "URGENT"

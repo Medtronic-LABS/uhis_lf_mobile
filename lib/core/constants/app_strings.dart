@@ -1627,6 +1627,11 @@ abstract final class PatientContextStrings {
         'PatientContext.timeline.noContraception',
         'No contraception method in use — counsel on options.',
       );
+  /// Who performed a visit (LEAP-329); Spice `service_provided_by`.
+  static String get serviceProvidedBy => getTranslatedString(
+        'PatientContext.serviceProvidedBy',
+        'Service Provided By',
+      );
   static String get timelinePreEclampsiaWatch => getTranslatedString(
         'PatientContext.timeline.preEclampsiaWatch',
         'Pre-eclampsia watch',
