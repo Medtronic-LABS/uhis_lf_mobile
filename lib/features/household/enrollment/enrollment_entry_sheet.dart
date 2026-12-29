@@ -757,7 +757,8 @@ class _GenderToggle extends StatelessWidget {
                     ),
                     child: Center(
                       child: Text(
-                        g,
+                        // Shown translated; 'Male' / 'Female' go to the form.
+                        EnrollmentStrings.optionDisplay(g),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -811,6 +812,11 @@ class _MemberReviewSheet extends StatelessWidget {
       right: 0,
       bottom: 0,
       child: Container(
+        // A bottom-only Positioned gives no height limit: without one the
+        // scroll view below never scrolls, and a tall sheet is clipped.
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -1649,6 +1655,11 @@ class _PostScanSheet extends StatelessWidget {
       right: 0,
       bottom: 0,
       child: Container(
+        // A bottom-only Positioned gives no height limit: without one the
+        // scroll view below never scrolls, and a tall sheet is clipped.
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
