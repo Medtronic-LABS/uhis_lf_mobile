@@ -42,9 +42,13 @@ class EnrollmentDropdown extends StatelessWidget {
   /// location on an external member's edit, as Spice).
   final bool enabled;
 
+  /// Light grey fill for a locked field.
+  static const Color _lockedFill = Color(0xFFF3F4F6);
+
   @override
   Widget build(BuildContext context) {
     final resolvedHint = hint ?? EnrollmentStrings.dropdownDefaultHint;
+    final textColor = enabled ? AppColors.textPrimary : AppColors.textMuted;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -76,7 +80,7 @@ class EnrollmentDropdown extends StatelessWidget {
         Container(
           padding: const EdgeInsets.only(left: AppSpacing.xxxl),
           decoration: BoxDecoration(
-            color: AppColors.cardSurface,
+            color: enabled ? AppColors.cardSurface : _lockedFill,
             border: Border.all(
               color: errorText != null ? AppColors.statusCritical : AppColors.border,
               width: 1.5,
@@ -119,9 +123,9 @@ class EnrollmentDropdown extends StatelessWidget {
                               child: Text(
                                 optionLabel!(opt),
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 14,
-                                  color: AppColors.textPrimary,
+                                  color: textColor,
                                 ),
                               ),
                             ),
@@ -133,9 +137,9 @@ class EnrollmentDropdown extends StatelessWidget {
                           value: opt,
                           child: Text(
                             optionLabel?.call(opt) ?? opt,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
-                              color: AppColors.textPrimary,
+                              color: textColor,
                             ),
                           ),
                         ),
@@ -144,7 +148,7 @@ class EnrollmentDropdown extends StatelessWidget {
                   onChanged: enabled ? onChanged : null,
                 ),
               ),
-              if (value != null && options.contains(value))
+              if (enabled && value != null && options.contains(value))
                 GestureDetector(
                   onTap: () => onChanged(null),
                   child: Padding(
