@@ -835,25 +835,11 @@ abstract final class SearchStrings {
       getTranslatedString('Search.torchOff', 'Turn off torch');
   static String get capture =>
       getTranslatedString('Search.capture', 'Capture');
-  static String get byName =>
-      getTranslatedString('Search.byName', 'Search by name');
   static String get cantReadCard =>
       getTranslatedString('Search.cantReadCard', "Couldn't read this card");
   static String get cantReadCardHint => getTranslatedString(
       'Search.cantReadCardHint',
       'Hold it flat, fill the frame and avoid glare, then try again.');
-  static String get noMemberFound =>
-      getTranslatedString('Search.noMemberFound', 'No member found');
-  static String get scanAgain =>
-      getTranslatedString('Search.scanAgain', 'Scan again');
-  static String get qrCardChip =>
-      getTranslatedString('Search.qrCardChip', 'QR card');
-  static String get clearScan =>
-      getTranslatedString('Search.clearScan', 'Clear scan');
-  static String membersFound(int count) => count == 1
-      ? getTranslatedString('Search.oneMemberFound', '1 member found')
-      : getTranslatedString('Search.membersFound', '{count} members found',
-          params: {'count': '$count'});
 }
 
 /// App-specific fallback PIN: setup (create + confirm), unlock, and management.

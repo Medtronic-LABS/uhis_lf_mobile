@@ -5,13 +5,76 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:provider/provider.dart';
 
+import '../../core/analytics/analytics.dart';
+import '../../core/analytics/analytics_events.dart';
 import '../../core/constants/app_strings.dart';
+import '../../core/db/household_dao.dart';
+import '../../core/db/member_dao.dart';
 import '../../core/device/permission_gate.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/time/calendar_day.dart';
 import '../household/enrollment/nid_ocr_service.dart';
 import '../household/enrollment/qr_scan_screen.dart';
+import 'member_search_repository.dart';
 import 'scan_search.dart';
+
+/// A scan to show in the search box (LEAP-300).
+class ScanSearchResult {
+  const ScanSearchResult({required this.text, required this.hits});
+
+  /// The NID or code to show in the search box.
+  final String text;
+
+  /// The members on this phone with that NID or QR card.
+  final List<MemberHit> hits;
+}
+
+/// Opens the scanner, then looks up the card's members on this phone.
+/// Null when the scanner is closed without reading a card.
+Future<ScanSearchResult?> scanToSearch(BuildContext context) async {
+  final members = context.read<MemberDao>();
+  final households = context.read<HouseholdDao>();
+  // The scanner covers the whole screen, bottom bar included.
+  final card = await Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute<ScannedCard>(
+      fullscreenDialog: true,
+      builder: (_) => const ScanSearchScreen(),
+    ),
+  );
+  if (card == null) return null;
+  final outcome = await searchScannedCard(members, card);
+  final names = <String, String?>{};
+  for (final m in outcome.members) {
+    final id = m.householdId;
+    if (id != null) names[id] ??= (await households.getById(id))?.name;
+  }
+  Analytics.event(AnalyticsEvent.scanSearch, {
+    AnalyticsParam.result: outcome.members.isEmpty
+        ? AnalyticsValue.none
+        : outcome.match.name,
+  });
+  return ScanSearchResult(
+    text: scanSearchText(card, outcome),
+    hits: [
+      for (final m in outcome.members)
+        MemberHit(
+          id: m.patientId ?? m.id,
+          memberLocalId: m.id,
+          name: m.name,
+          age: CalendarDay.ageFromDob(m.dob)?.toString(),
+          gender: m.gender,
+          phone: m.phone,
+          nid: m.nationalId,
+          householdId: m.householdId,
+          householdName: names[m.householdId],
+          isActive: m.isActive,
+          deceasedReason: m.deceasedReason,
+        ),
+    ],
+  );
+}
 
 /// One scanner for both cards (LEAP-300). The live camera reads a QR card,
 /// or the 2D barcode on the back of an NID card, by itself; Capture takes a

@@ -5,13 +5,13 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_strings.dart';
+import '../../core/rmnch/deceased_reason.dart';
 import '../../core/theme/app_theme.dart';
+import '../household/enrollment/enrollment_entry_sheet.dart';
 import '../household/household_detail_screen.dart';
 import 'global_search_repository.dart';
 import 'household_search_repository.dart';
 import 'member_search_repository.dart';
-import 'scan_search_results_screen.dart';
-import 'search_member_tile.dart';
 
 class GlobalSearchBar extends StatefulWidget {
   const GlobalSearchBar({super.key});
@@ -77,11 +77,7 @@ class _GlobalSearchBarState extends State<GlobalSearchBar> {
           tooltip: SearchStrings.scanNidTooltip,
           visualDensity: VisualDensity.compact,
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          // Search only (LEAP-300), as on the dashboard field.
-          onPressed: () => startScanSearch(
-            context,
-            onSearchByName: _controller.openView,
-          ),
+          onPressed: () => showEnrollmentEntrySheet(context),
         ),
       ],
       isFullScreen: true,
@@ -306,7 +302,7 @@ class _SearchViewState extends State<_SearchView> {
           if (hits.members.isEmpty)
             _EmptyRow(SearchStrings.noPatientMatches)
           else
-            ...hits.members.map((m) => SearchMemberTile(
+            ...hits.members.map((m) => _MemberTile(
               hit: m,
               onTap: () => _navigateToMember(m),
             )),
@@ -339,7 +335,29 @@ class _SearchViewState extends State<_SearchView> {
 
   void _navigateToMember(MemberHit hit) {
     widget.onClose();
-    openMemberFromSearch(context, hit);
+    if (hit.id == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(SearchStrings.memberIdNotAvailable)),
+      );
+      return;
+    }
+    // Use /patients/ directly (not /patient/) to avoid redirect that loses extra data
+    context.push('/patients/${hit.id}', extra: {
+      // Local member PK — mirrors household_list_screen navigation so
+      // assessment history resolves when [id] is the server patient_id.
+      'id': hit.memberLocalId ?? hit.id,
+      'patientId': hit.id,
+      'name': hit.name,
+      'age': hit.age != null ? int.tryParse(hit.age!) : null,
+      'gender': hit.gender,
+      'phoneNumber': hit.phone,
+      'idCode': hit.nid,
+      'householdId': hit.householdId,
+      'householdName': hit.householdName,
+      'householdNo': hit.householdNo,
+      'isActive': hit.isActive,
+      'deceasedReason': hit.deceasedReason,
+    });
   }
 
   void _navigateToHousehold(HouseholdHit hit) {
@@ -394,6 +412,41 @@ class _EmptyRow extends StatelessWidget {
         title: Text(text, style: const TextStyle(color: Colors.grey)),
         dense: true,
       );
+}
+
+class _MemberTile extends StatelessWidget {
+  const _MemberTile({required this.hit, this.onTap});
+  final MemberHit hit;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final deceased = !hit.isActive;
+    return ListTile(
+      enabled: onTap != null,
+      tileColor: deceased ? Colors.grey.shade200 : null,
+      leading: CircleAvatar(
+        backgroundColor: deceased ? Colors.grey.shade400 : null,
+        child: const Icon(Icons.person),
+      ),
+      title: Text(
+        deceased
+            ? '${hit.name ?? CommonStrings.unnamed} (${MemberDeceasedStrings.deceased})'
+            : (hit.name ?? CommonStrings.unnamed),
+        style: TextStyle(color: deceased ? Colors.grey.shade700 : null),
+      ),
+      subtitle: Text(
+        deceased
+            ? DeceasedReason.formatForDisplay(hit.deceasedReason)
+            : [
+                if (hit.age != null) SearchStrings.age(hit.age!),
+                if (hit.phone != null) hit.phone!,
+                if (hit.nid != null) SearchStrings.nid(hit.nid!),
+                if (hit.householdName != null) hit.householdName!,
+              ].join(' · '),
+      ),
+      onTap: onTap,
+    );
+  }
 }
 
 class _HouseholdTile extends StatelessWidget {

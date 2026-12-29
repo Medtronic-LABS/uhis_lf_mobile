@@ -71,3 +71,8 @@ Future<ScanSearchOutcome> searchScannedCard(
       ? ScanSearchOutcome(match: ScanMatch.nid, nid: nid, members: const [])
       : const ScanSearchOutcome(match: ScanMatch.qr, members: []);
 }
+
+/// What the search box shows for a scan: the NID searched for, else the
+/// card's code.
+String scanSearchText(ScannedCard card, ScanSearchOutcome outcome) =>
+    outcome.nid ?? card.nid ?? card.code?.trim() ?? '';

@@ -6,7 +6,11 @@ void main() {
   Widget buildField({required String initialValue, required ValueChanged<String> onChanged}) {
     return MaterialApp(
       home: Scaffold(
-        body: DashboardSearchField(initialValue: initialValue, onChanged: onChanged),
+        body: DashboardSearchField(
+          initialValue: initialValue,
+          onChanged: onChanged,
+          onScan: () {},
+        ),
       ),
     );
   }
@@ -45,6 +49,7 @@ void main() {
               return DashboardSearchField(
                 initialValue: current,
                 onChanged: (q) => current = q,
+                onScan: () {},
               );
             },
           ),

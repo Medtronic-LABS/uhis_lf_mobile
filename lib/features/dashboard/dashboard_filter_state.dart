@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/widgets/patient_filter_panel.dart';
+import '../search/scan_search_screen.dart';
 
 /// User-selected Dashboard filter state (village chip, need-category chips,
 /// search query).
@@ -15,10 +16,16 @@ class DashboardFilterState extends ChangeNotifier {
   String? _selectedVillageChipName;
   Set<NeedFilter> _selectedNeeds = const {};
   String _searchQuery = '';
+  ScanSearchResult? _scan;
 
   String? get selectedVillageChipName => _selectedVillageChipName;
   Set<NeedFilter> get selectedNeeds => _selectedNeeds;
   String get searchQuery => _searchQuery;
+
+  /// The scanned card whose NID or code is in the search box (LEAP-300);
+  /// null once the SK edits the text. The box then shows the scan's members
+  /// instead of matching the text.
+  ScanSearchResult? get scan => _scan;
 
   void setVillage(String? name) {
     _selectedVillageChipName = name;
@@ -31,6 +38,7 @@ class DashboardFilterState extends ChangeNotifier {
   }
 
   void setSearchQuery(String query) {
+    if (query != _scan?.text) _scan = null;
     _searchQuery = query;
     notifyListeners();
   }
@@ -39,6 +47,13 @@ class DashboardFilterState extends ChangeNotifier {
     _selectedVillageChipName = null;
     _selectedNeeds = const {};
     _searchQuery = '';
+    _scan = null;
+    notifyListeners();
+  }
+
+  void setScan(ScanSearchResult scan) {
+    _scan = scan;
+    _searchQuery = scan.text;
     notifyListeners();
   }
 }

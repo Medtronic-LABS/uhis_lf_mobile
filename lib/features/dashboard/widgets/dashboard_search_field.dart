@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../search/scan_search_results_screen.dart';
 
 /// Inline search field for the Mission Dashboard header.
 ///
@@ -15,6 +14,8 @@ class DashboardSearchField extends StatefulWidget {
     super.key,
     this.initialValue = '',
     required this.onChanged,
+    required this.onScan,
+    this.scanned = false,
   });
 
   /// Current value of the backing filter state (e.g. `DashboardFilterState`),
@@ -25,6 +26,13 @@ class DashboardSearchField extends StatefulWidget {
   final String initialValue;
   final ValueChanged<String> onChanged;
 
+  /// The scan button: search by an NID or QR card (LEAP-300). Search only;
+  /// Add Household stays on the home + button.
+  final VoidCallback onScan;
+
+  /// The text is a scanned NID or QR code, not typed.
+  final bool scanned;
+
   @override
   State<DashboardSearchField> createState() => _DashboardSearchFieldState();
 }
@@ -33,7 +41,6 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
   late final TextEditingController _ctrl = TextEditingController(
     text: widget.initialValue,
   );
-  final FocusNode _focus = FocusNode();
 
   @override
   void didUpdateWidget(covariant DashboardSearchField oldWidget) {
@@ -50,7 +57,6 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
   @override
   void dispose() {
     _ctrl.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
@@ -60,7 +66,6 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
       height: 40,
       child: TextField(
         controller: _ctrl,
-        focusNode: _focus,
         onChanged: widget.onChanged,
         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
         decoration: InputDecoration(
@@ -70,9 +75,20 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
             fontSize: 14,
             fontWeight: FontWeight.w400,
           ),
-          prefixIcon: const Padding(
-            padding: EdgeInsets.only(left: 10, right: 4),
-            child: Icon(Icons.search_rounded, color: AppColors.textDisabled, size: 16),
+          prefixIcon: Padding(
+            padding: const EdgeInsets.only(left: 10, right: 4),
+            child: widget.scanned
+                ? const Icon(
+                    Icons.qr_code_2_rounded,
+                    key: Key('dashboardSearchScanned'),
+                    color: AppColors.pink,
+                    size: 16,
+                  )
+                : const Icon(
+                    Icons.search_rounded,
+                    color: AppColors.textDisabled,
+                    size: 16,
+                  ),
           ),
           prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
           suffixIcon: ValueListenableBuilder<TextEditingValue>(
@@ -88,12 +104,7 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
                   tooltip: SearchStrings.scanNidTooltip,
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
-                  // Search only (LEAP-300): scan an NID or QR card to find
-                  // the member. Add Household stays on the home + button.
-                  onPressed: () => startScanSearch(
-                    context,
-                    onSearchByName: _focus.requestFocus,
-                  ),
+                  onPressed: widget.onScan,
                 );
               }
               return IconButton(

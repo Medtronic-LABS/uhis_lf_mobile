@@ -197,4 +197,23 @@ void main() {
       expect(o.match, ScanMatch.qr);
     });
   });
+
+  group('search box text', () {
+    test("an NID card's barcode shows its NID, not the barcode", () async {
+      const card = ScannedCard(
+        code: 'NID: 5555555555\nName: RAHIMA BEGUM',
+        nidBarcode: true,
+      );
+      final o = await searchScannedCard(members, card);
+
+      expect(scanSearchText(card, o), '5555555555');
+    });
+
+    test('a QR card shows its code', () async {
+      const card = ScannedCard(code: ' QR-Z ');
+      final o = await searchScannedCard(members, card);
+
+      expect(scanSearchText(card, o), 'QR-Z');
+    });
+  });
 }
