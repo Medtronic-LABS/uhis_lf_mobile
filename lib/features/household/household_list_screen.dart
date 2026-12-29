@@ -66,6 +66,31 @@ bool _householdKeyMatchesEntity(HouseholdEntity hh, String key) {
 
 /// Resolves a member-group map key (local PK, FHIR id, or empty) to a row in
 /// [localHouseholds], using member FK / reference / household FHIR ids.
+/// Splits the members with no `household_id` (grouped under `''`) one by
+/// one: a member whose own household reference or FHIR id names a household
+/// joins that household; the rest are external members (LEAP-307) and are
+/// left out, as Spice's SK member list joins Household. Before, the whole
+/// group took the household of whichever member matched first, so external
+/// members showed on another household's card.
+@visibleForTesting
+Map<String, List<HouseholdMemberEntity>> regroupMembersWithoutHousehold(
+  Map<String, List<HouseholdMemberEntity>> grouped,
+  List<HouseholdEntity> localHouseholds,
+) {
+  final loose = grouped[''];
+  if (loose == null) return grouped;
+  final result = {
+    for (final e in grouped.entries)
+      if (e.key.isNotEmpty) e.key: [...e.value],
+  };
+  for (final m in loose) {
+    final hh = _householdEntityForMemberGroup('', [m], localHouseholds);
+    if (hh == null) continue;
+    result.putIfAbsent(hh.id, () => []).add(m);
+  }
+  return result;
+}
+
 HouseholdEntity? _householdEntityForMemberGroup(
   String memberGroupKey,
   List<HouseholdMemberEntity> members,
@@ -613,8 +638,10 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
       ]);
       if (!mounted || generation != _householdLoadGeneration) return;
       final localHouseholds = loaded[0]! as List<HouseholdEntity>;
-      final membersByHousehold =
-          loaded[1]! as Map<String, List<HouseholdMemberEntity>>;
+      final membersByHousehold = regroupMembersWithoutHousehold(
+        loaded[1]! as Map<String, List<HouseholdMemberEntity>>,
+        localHouseholds,
+      );
 
       List<_HouseholdItem> items;
       if (membersByHousehold.isNotEmpty) {
@@ -883,8 +910,47 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
     return _buildHouseholdsList(context, items);
   }
 
-  /// UHIS-style flat list for a specific service cohort (not All member list).
+  /// External member list (LEAP-307): the Add button, then the list.
   Widget _buildServiceMembersBody(BuildContext context) {
+    final list = _buildServiceMembersList(context);
+    if (_serviceFilter != ServiceStaticFilter.externalMembers) return list;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: FilledButton.icon(
+            key: const Key('addExternalMember'),
+            onPressed: _addExternalMember,
+            icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+            label: Text(EnrollmentStrings.addExternalMemberAppBar),
+          ),
+        ),
+        Expanded(child: list),
+      ],
+    );
+  }
+
+  /// Add External Member (LEAP-307): the member NID scanner, as the
+  /// household + button, then the external form, filled from the card.
+  /// "Register manually" opens it blank; closing the scanner opens nothing.
+  Future<void> _addExternalMember() async {
+    final result = await showNidScannerForMember(context,
+        source: AnalyticsValue.members);
+    if (!mounted || result == null) return;
+    await context.push(
+      '/household/enrollment/add-external-member',
+      extra: {
+        ...scanRouteExtra(result),
+        'gaSource': AnalyticsValue.members,
+      },
+    );
+    // The new member and the dropdown count: reload both.
+    if (mounted) unawaited(_loadServiceFilterMeta());
+  }
+
+  /// UHIS-style flat list for a specific service cohort (not All member list).
+  Widget _buildServiceMembersList(BuildContext context) {
     final future = _serviceMembersFuture;
     if (future == null) {
       return const Center(child: CircularProgressIndicator(strokeWidth: 2));

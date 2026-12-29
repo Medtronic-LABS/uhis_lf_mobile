@@ -35,16 +35,22 @@ Map<String, dynamic> buildLinkMemberRouteExtra({
     'memberNames': memberNames,
   };
 
-  if (scanResult.status == NidScanStatus.success && scanResult.data != null) {
-    final data = scanResult.data!;
-    extra['fromNidScan'] = true;
-    extra['nidNumber'] = data.nidNumber;
-    extra['name'] = data.name;
-    extra['dateOfBirth'] = data.dateOfBirth;
-    final genderLabel = data.gender?.label;
-    if (genderLabel != null && genderLabel.isNotEmpty) {
-      extra['gender'] = genderLabel;
-    }
+  return extra..addAll(scanRouteExtra(scanResult));
+}
+
+/// The scanned card's fields for a member form's route `extra`: empty
+/// unless the scan read a card ("Register manually" opens a blank form).
+Map<String, dynamic> scanRouteExtra(NidScanResult scanResult) {
+  final data = scanResult.data;
+  if (scanResult.status != NidScanStatus.success || data == null) {
+    return {};
   }
-  return extra;
+  final genderLabel = data.gender?.label;
+  return {
+    'fromNidScan': true,
+    'nidNumber': data.nidNumber,
+    'name': data.name,
+    'dateOfBirth': data.dateOfBirth,
+    if (genderLabel != null && genderLabel.isNotEmpty) 'gender': genderLabel,
+  };
 }

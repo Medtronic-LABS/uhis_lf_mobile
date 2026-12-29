@@ -20,6 +20,8 @@ enum ServiceStaticFilter {
   /// Members screen dropdown (Leapfrog SK — no external / communicable cohorts).
   static List<ServiceStaticFilter> allowedForSk() => const [
         ServiceStaticFilter.allMembers,
+        // Spice's second option (LEAP-307): with an Add button.
+        ServiceStaticFilter.externalMembers,
         ServiceStaticFilter.childrenUnderTwo,
         ServiceStaticFilter.pregnantWomen,
         ServiceStaticFilter.highRiskPregnantWomen,

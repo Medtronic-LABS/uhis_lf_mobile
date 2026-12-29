@@ -4975,6 +4975,10 @@
     "bn": "সদস্য যোগ করুন",
     "en": "Add Member"
   },
+  "Enrollment.addExternalMember": {
+    "bn": "বহিরাগত সদস্য যোগ করুন",
+    "en": "Add External Member"
+  },
   "addMemberSubtitle": {
     "bn": "যুক্ত হচ্ছে",
     "en": "Adding to"

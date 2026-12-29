@@ -675,23 +675,26 @@ class _MemberNidScanOverlayState extends State<_MemberNidScanOverlay>
         child: SafeArea(
           child: Stack(
             children: [
-              _ScannerBody(
-                isScanning: _isScanning,
-                sweep: _sweep,
-                readingCard: _scanned != null,
-                cameraController: _cameraReady ? _cameraController : null,
-                cameraUnavailable: _cameraUnavailable,
-                previewImage: _picked,
-                found: _found,
-                onCapture: _handleCapture,
-                onPickFromGallery: _pickFromGallery,
-                onCreateHousehold: () {},
-                onCancel: () => _closeScanner(null),
-                showCreateHousehold: false,
-                onRegisterManually: () => _closeScanner(
-                  const NidScanResult(NidScanStatus.skipped),
+              // Once a card is read the scanner goes, and only the review
+              // shows; Rescan brings it back.
+              if (_scanned == null)
+                _ScannerBody(
+                  isScanning: _isScanning,
+                  sweep: _sweep,
+                  readingCard: false,
+                  cameraController: _cameraReady ? _cameraController : null,
+                  cameraUnavailable: _cameraUnavailable,
+                  previewImage: _picked,
+                  found: _found,
+                  onCapture: _handleCapture,
+                  onPickFromGallery: _pickFromGallery,
+                  onCreateHousehold: () {},
+                  onCancel: () => _closeScanner(null),
+                  showCreateHousehold: false,
+                  onRegisterManually: () => _closeScanner(
+                    const NidScanResult(NidScanStatus.skipped),
+                  ),
                 ),
-              ),
               if (_scanned != null)
                 _MemberReviewSheet(
                   data: _scanned!,
@@ -700,6 +703,7 @@ class _MemberNidScanOverlayState extends State<_MemberNidScanOverlay>
                   onGenderChanged: (g) => setState(() => _reviewGender = g),
                   onConfirm: _confirmReview,
                   onRescan: _rescan,
+                  onClose: () => _closeScanner(null),
                 ),
             ],
           ),
@@ -794,6 +798,7 @@ class _MemberReviewSheet extends StatelessWidget {
     required this.onGenderChanged,
     required this.onConfirm,
     required this.onRescan,
+    required this.onClose,
   });
 
   final NidCardData data;
@@ -802,6 +807,9 @@ class _MemberReviewSheet extends StatelessWidget {
   final ValueChanged<String?> onGenderChanged;
   final VoidCallback onConfirm;
   final VoidCallback onRescan;
+
+  /// ✕: closes without a member, as the scanner's own close did.
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -846,13 +854,27 @@ class _MemberReviewSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              Text(
-                EnrollmentStrings.nidReviewTitle,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.navy,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      EnrollmentStrings.nidReviewTitle,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    key: const Key('nidReviewClose'),
+                    onTap: onClose,
+                    child: const Icon(
+                      Icons.close,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 2),
               Text(

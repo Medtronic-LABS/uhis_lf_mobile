@@ -7,6 +7,7 @@ import 'package:uhis_next/core/auth/user_hierarchy_service.dart';
 import 'package:uhis_next/core/constants/app_strings.dart';
 import 'package:uhis_next/features/household/enrollment/create_household_screen.dart';
 import 'package:uhis_next/features/household/enrollment/enrollment_controller.dart';
+import 'package:uhis_next/features/household/enrollment/household_location.dart';
 import 'package:uhis_next/features/household/enrollment/widgets/enrollment_dropdown.dart';
 
 /// LEAP-303: Create Household shows a mandatory Village (no Union), as

@@ -5334,6 +5334,9 @@ abstract final class EnrollmentStrings {
   /// Spice R.string.member_registration — add-member AppBar.
   static String get addMemberAppBar =>
       getTranslatedString('addMemberAppBar', 'Add Member');
+  /// Members list button and form title for an external member (LEAP-307).
+  static String get addExternalMemberAppBar => getTranslatedString(
+      'Enrollment.addExternalMember', 'Add External Member');
 
   static String get householdNumberLabel => getTranslatedString('householdNumberLabel', 'Household Number');
   static String get householdNumberHint => getTranslatedString('householdNumberHint', 'Auto-generated');
