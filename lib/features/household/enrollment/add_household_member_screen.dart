@@ -294,7 +294,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   /// offers the head's number, and Guardian, picked from the household).
   bool get _isExternal =>
       widget.external ||
-      (_editing != null && (_editing!.householdId?.trim() ?? '').isEmpty);
+      (_editing != null && isExternalMember(_editing!));
 
   // GA (LEAP-152): form open time and whether scanned details were cleared.
   final int _gaOpenedAtMs = DateTime.now().millisecondsSinceEpoch;
@@ -1122,10 +1122,14 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           ? controller.household!.subVillageId
           : controller.household?.villageId,
       nidScanned: _nidScanned,
-      guardianId: _needsGuardian && !_isExternal ? _guardianId : null,
-      guardianFhirId: _needsGuardian && !_isExternal
-          ? _guardianFhirIdFor(_guardianId)
-          : null,
+      // Guardian is hidden for an external member: an edit keeps the
+      // stored value, as null would clear it (MemberEdit.changesFrom).
+      guardianId: _isExternal
+          ? _editing?.guardianId
+          : (_needsGuardian ? _guardianId : null),
+      guardianFhirId: _isExternal
+          ? _editing?.guardianFhirId
+          : (_needsGuardian ? _guardianFhirIdFor(_guardianId) : null),
       qrCode: _qrCode,
     );
 

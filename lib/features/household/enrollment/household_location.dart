@@ -1,4 +1,12 @@
 import '../../../core/auth/user_hierarchy_service.dart';
+import '../../../core/db/member_dao.dart';
+
+/// An external member (LEAP-307): no household reference of any kind. A
+/// member with an empty `household_id` but a household reference or FHIR
+/// id still belongs to that household.
+bool isExternalMember(HouseholdMemberEntity m) =>
+    [m.householdId, m.householdReferenceId, m.householdFhirId]
+        .every((v) => (v?.trim() ?? '').isEmpty);
 
 // Location pickers shared by Create Household and the external member form
 // (LEAP-303, LEAP-307): SS, then Village; the Union is the village's parent.

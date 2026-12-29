@@ -6,6 +6,7 @@ import 'package:uhis_next/core/db/member_dao.dart';
 import 'package:uhis_next/core/db/service_member_dao.dart';
 import 'package:uhis_next/features/household/enrollment/link_member_route_extra.dart';
 import 'package:uhis_next/features/household/enrollment/nid_ocr_service.dart';
+import 'package:uhis_next/features/household/enrollment/household_location.dart';
 import 'package:uhis_next/features/household/household_list_screen.dart';
 import 'package:uhis_next/features/household/service_static_filter.dart';
 
@@ -141,5 +142,23 @@ void main() {
 
       expect(grouped['112']!.map((m) => m.id), ['3', '1']);
     });
+  });
+
+  test('a member with only a household reference is not external', () {
+    const external = HouseholdMemberEntity(id: '1', isActive: true);
+    const byRef = HouseholdMemberEntity(
+      id: '2',
+      householdReferenceId: 'hh-ref',
+      isActive: true,
+    );
+    const byFhir = HouseholdMemberEntity(
+      id: '3',
+      householdFhirId: 'hh-fhir',
+      isActive: true,
+    );
+
+    expect(isExternalMember(external), isTrue);
+    expect(isExternalMember(byRef), isFalse);
+    expect(isExternalMember(byFhir), isFalse);
   });
 }

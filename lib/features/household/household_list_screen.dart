@@ -32,6 +32,7 @@ import 'member_route_id.dart';
 import 'roster_signature.dart';
 import 'enrollment/enrollment_dob.dart';
 import 'enrollment/enrollment_entry_sheet.dart';
+import 'enrollment/household_location.dart';
 import 'enrollment/link_member_route_extra.dart';
 import 'enrollment/nid_ocr_service.dart';
 import '../../core/db/service_member_dao.dart';
@@ -64,8 +65,6 @@ bool _householdKeyMatchesEntity(HouseholdEntity hh, String key) {
   return false;
 }
 
-/// Resolves a member-group map key (local PK, FHIR id, or empty) to a row in
-/// [localHouseholds], using member FK / reference / household FHIR ids.
 /// Splits the members with no `household_id` (grouped under `''`) one by
 /// one: a member whose own household reference or FHIR id names a household
 /// joins that household; the rest are external members (LEAP-307) and are
@@ -84,6 +83,7 @@ Map<String, List<HouseholdMemberEntity>> regroupMembersWithoutHousehold(
       if (e.key.isNotEmpty) e.key: [...e.value],
   };
   for (final m in loose) {
+    if (isExternalMember(m)) continue;
     final hh = _householdEntityForMemberGroup('', [m], localHouseholds);
     if (hh == null) continue;
     result.putIfAbsent(hh.id, () => []).add(m);
@@ -91,6 +91,8 @@ Map<String, List<HouseholdMemberEntity>> regroupMembersWithoutHousehold(
   return result;
 }
 
+/// Resolves a member-group map key (local PK, FHIR id, or empty) to a row in
+/// [localHouseholds], using member FK / reference / household FHIR ids.
 HouseholdEntity? _householdEntityForMemberGroup(
   String memberGroupKey,
   List<HouseholdMemberEntity> members,
