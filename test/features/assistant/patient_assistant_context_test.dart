@@ -33,6 +33,30 @@ void main() {
       expect(s['glucoseType'], 'FBS');
     });
 
+    test('sends the NCD history conditions shown on the visit sheet', () {
+      // A synced NCD enrollment row: the sheet shows these as Yes / No.
+      final s = PatientAssistantContext.encounterSummary(visit(
+        'ENROLLMENT',
+        DateTime(2026, 12, 28),
+        {
+          'observations': {
+            'heartAttack': 'Yes',
+            'stroke': 'Yes',
+            'kidneyDisease': 'Yes',
+            'copd': 'No',
+            'ncdSymptomsMedication': 'Yes',
+            'cvdRisk': '12',
+          },
+        },
+      ));
+      expect(s['heartAttack'], 'Yes');
+      expect(s['stroke'], 'Yes');
+      expect(s['kidneyDisease'], 'Yes');
+      expect(s['copd'], 'No');
+      expect(s['takingNcdMedication'], 'Yes');
+      expect(s['cvdRisk'], '12');
+    });
+
     test('sends height alongside weight', () {
       final s = PatientAssistantContext.encounterSummary(visit(
         'ANC',
