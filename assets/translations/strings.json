@@ -2651,6 +2651,10 @@
     "bn": "এই রোগীর কোন ফোন নাম্বার পাওয়া যায়নি",
     "en": "No phone number on file for this patient"
   },
+  "PatientAi.notRecorded": {
+    "bn": "রেকর্ড করা নেই",
+    "en": "not recorded"
+  },
   "PatientAi.title": {
     "bn": "{name} নিয়ে জিজ্ঞাসা করুন",
     "en": "Ask about {name}"

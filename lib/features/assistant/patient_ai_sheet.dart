@@ -27,6 +27,7 @@ import '../../core/models/referral.dart';
 import '../referral/referral_repository.dart';
 import '../visit/visit_controller.dart';
 import 'assistant_models.dart';
+import 'assistant_pii_placeholders.dart';
 import 'assistant_repository.dart';
 import '../../core/analytics/analytics.dart';
 import '../../core/analytics/analytics_events.dart';
@@ -45,6 +46,7 @@ class PatientAiContext {
     this.patientAge,
     this.patientGender,
     this.phone,
+    this.nationalId,
     this.householdId,
     this.villageId,
     this.memberId,
@@ -58,6 +60,7 @@ class PatientAiContext {
   final int? patientAge;
   final String? patientGender;
   final String? phone;
+  final String? nationalId;
   final String? householdId;
   final String? villageId;
   final String? memberId;
@@ -76,7 +79,13 @@ class PatientAiContext {
   final bool isDeceased;
 
   /// Structured context sent to the backend so it can answer from the data.
+  /// Carries [piiPlaceholders] tokens, never the real [phone] or [nationalId].
   final Map<String, dynamic> apiContext;
+
+  /// Stands in for [phone] and [nationalId] on the way to the model, and
+  /// swaps them back into an answer for display.
+  AssistantPiiPlaceholders get piiPlaceholders =>
+      AssistantPiiPlaceholders(phone: phone, nationalId: nationalId);
 
   /// Up to 4 context-aware starter questions derived from [apiContext].
   /// Shown as chips in the intro state before the first message.
@@ -657,7 +666,9 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
             borderRadius: BorderRadius.circular(14),
           ),
           child: Text(
-            m.text,
+            // Stored text keeps the phone / NID tokens (it is sent back as
+            // history); only the bubble shows the real values.
+            isUser ? m.text : widget.ctx.piiPlaceholders.reveal(m.text),
             style: TextStyle(
                 fontSize: 14,
                 color: isUser ? Colors.white : scheme.onSurface),

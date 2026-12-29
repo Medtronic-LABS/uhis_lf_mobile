@@ -6916,6 +6916,10 @@ abstract final class PatientAiStrings {
   static String get scopeNote => getTranslatedString('scopeNote', '🔒 Answers limited to this patient');
   static String get noPhone => getTranslatedString('PatientAi.noPhone', 'No phone number on file for this patient');
   static String get dialFailed => getTranslatedString('PatientAi.dialFailed', 'Could not open the dialer');
+
+  /// Stands in for a phone number or NID placeholder the assistant echoed
+  /// when the patient has no such value.
+  static String get notRecorded => getTranslatedString('PatientAi.notRecorded', 'not recorded');
   static String get fabTooltip => getTranslatedString('fabTooltip', 'Ask AI about this patient');
 
   // Fallback starters, shown when no context-aware starter applies.
