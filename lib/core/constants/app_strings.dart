@@ -1360,6 +1360,13 @@ abstract final class PatientContextStrings {
   static String get ageUnderOneYear => getTranslatedString('ageUnderOneYear', '< 1 yr');
   /// Compact "9m" form for space-constrained cards (dashboard patient card).
   static String ageMonthsCompact(int months) => getTranslatedString('PatientContext.ageMonthsCompact', '{months}m', params: {'months': '$months'});
+  /// Household chip on the member profile (LEAP-311); Spice
+  /// `household_family`.
+  static String householdFamily(String headName) => getTranslatedString(
+        'PatientContext.householdFamily',
+        "{name}'s Family",
+        params: {'name': headName},
+      );
   static String householdFallback(String householdId) => getTranslatedString('householdFallback', 'HH {householdId}', params: {'householdId': householdId});
   static String get pregnantChip => getTranslatedString('pregnantChip', 'Pregnant');
 
