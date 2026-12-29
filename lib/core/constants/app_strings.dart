@@ -5715,7 +5715,6 @@ abstract final class EnrollmentStrings {
   static String get nidReviewSubtitle => getTranslatedString('Enrollment.nidReviewSubtitle', 'Confirm or correct what was read from the card before filling the form.');
   static String get nidReviewNameLabel => getTranslatedString('Enrollment.nidReviewNameLabel', 'Name');
   static String get nidReviewNameHint => getTranslatedString('Enrollment.nidReviewNameHint', 'Type the name as printed');
-  static String get nidReviewGenderHint => getTranslatedString('Enrollment.nidReviewGenderHint', 'Gender is not printed in English on most cards — please select.');
   static String get nidReviewConfirm => getTranslatedString('Enrollment.nidReviewConfirm', 'Confirm & fill form');
   static String get nidReviewRescan => getTranslatedString('Enrollment.nidReviewRescan', 'Rescan');
   static String get nidUploadLabel => getTranslatedString('Enrollment.nidUploadLabel', 'Upload');
