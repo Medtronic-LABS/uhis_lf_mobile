@@ -447,6 +447,28 @@ GoRouter buildRouter(AuthState auth) {
               );
             },
           ),
+          // External member (LEAP-307): no household; from the Members
+          // tab's External member list, after the NID scanner.
+          GoRoute(
+            path: '/household/enrollment/add-external-member',
+            pageBuilder: (context, state) {
+              final extra = state.extra is Map<String, dynamic>
+                  ? state.extra as Map<String, dynamic>
+                  : const <String, dynamic>{};
+              return MaterialPage(
+                name: AnalyticsScreen.memberAdd,
+                child: AddHouseholdMemberScreen(
+                  external: true,
+                  fromNidScan: extra['fromNidScan'] == true,
+                  scannedNidNumber: extra['nidNumber'] as String?,
+                  scannedName: extra['name'] as String?,
+                  scannedDateOfBirth: extra['dateOfBirth'] as String?,
+                  scannedGender: extra['gender'] as String?,
+                  gaSource: extra['gaSource'] as String?,
+                ),
+              );
+            },
+          ),
         ],
       ),
 

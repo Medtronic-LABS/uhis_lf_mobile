@@ -34,6 +34,7 @@ import 'enrollment_id_number.dart';
 import 'enrollment_mobile_number.dart';
 import 'enrollment_option_ids.dart';
 import 'enrollment_repository.dart';
+import 'household_location.dart';
 import 'household_wire_builder.dart';
 import 'nid_ocr_service.dart';
 import 'patient_lookup_repository.dart';
@@ -88,6 +89,7 @@ class AddHouseholdMemberScreen extends StatefulWidget {
     this.existingHeadPhoneNumber,
     this.gaSource,
     this.editMemberId,
+    this.external = false,
   });
 
   /// When non-null, the screen operates in standalone mode: submits the member
@@ -129,9 +131,15 @@ class AddHouseholdMemberScreen extends StatefulWidget {
   /// and Save updates that row instead of adding a member.
   final String? editMemberId;
 
+  /// A new external member (LEAP-307): one with no household, as Spice's
+  /// external_member_registration. The SK picks the SS and Village the
+  /// household would otherwise give, and household-only questions are left
+  /// out.
+  final bool external;
+
   bool get isEdit => editMemberId != null;
 
-  bool get isStandalone => existingHouseholdId != null || isEdit;
+  bool get isStandalone => existingHouseholdId != null || isEdit || external;
 
   @override
   State<AddHouseholdMemberScreen> createState() =>
@@ -276,6 +284,27 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
 
   bool _submitting = false;
 
+  // External member location (LEAP-307), as Create Household's.
+  SsWorker? _ssWorker;
+  SubVillageRef? _subVillage;
+  VillageRef? _union;
+
+  /// No household: a new external member, or one being edited. Their form
+  /// leaves out what only a household member has (mobile category, which
+  /// offers the head's number, and Guardian, picked from the household).
+  bool get _isExternal =>
+      widget.external ||
+      (_editing != null && isExternalMember(_editing!));
+
+  /// Spice `disableLocationFieldsInEditMode`: an edit can't change a saved
+  /// SS or Village, only fill one that is empty.
+  bool get _ssLocked => _notBlank(_editing?.shasthyaShebikaId);
+  bool get _villageLocked => _notBlank(_editing?.subVillageId);
+
+  /// A locked SS that isn't among this SK's SS workers: there are no
+  /// villages to pick under it, so an empty Village can't be required.
+  bool get _ssUnknown => _ssLocked && _ssWorker == null;
+
   // GA (LEAP-152): form open time and whether scanned details were cleared.
   final int _gaOpenedAtMs = DateTime.now().millisecondsSinceEpoch;
   bool _gaScanCleared = false;
@@ -291,6 +320,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
   Map<String, String?> _fieldErrors = {};
 
   static const _validationOrder = [
+    'ssWorker', 'subVillage',
     'name', 'idType', 'idNumber', 'phoneCategory', 'mobile', 'dob', 'gender',
     'maritalStatus', 'guardian', 'disability', 'qrCode',
   ];
@@ -411,6 +441,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     if (widget.isEdit) {
       _seedStandaloneHeader();
       WidgetsBinding.instance.addPostFrameCallback((_) => _initEdit());
+    } else if (widget.external) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _initExternal());
     } else if (widget.isStandalone) {
       _seedStandaloneHeader();
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadHouseholdMembers());
@@ -428,6 +460,51 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         });
       });
     }
+  }
+
+  /// Loads the SK's SS and villages, then picks the only SS and the only
+  /// village when there is just one (as Create Household does).
+  Future<void> _initExternal() async {
+    final hierarchy = context.read<UserHierarchyService>();
+    await hierarchy.loadCachedOnly();
+    if (hierarchy.ssWorkers == null && hierarchy.subVillages == null) {
+      await hierarchy
+          .prefetch()
+          .timeout(const Duration(seconds: 10), onTimeout: () {});
+    }
+    if (!mounted) return;
+    setState(() {
+      final ssWorkers = hierarchy.ssWorkers ?? const <SsWorker>[];
+      final saved = _editing;
+      if (saved != null) {
+        _ssWorker ??= ssWorkers
+            .where((s) => s.id == saved.shasthyaShebikaId)
+            .firstOrNull;
+        final village = (hierarchy.subVillages ?? const <SubVillageRef>[])
+            .where((v) => v.id == saved.subVillageId)
+            .firstOrNull;
+        if (_subVillage == null && village != null) {
+          _selectVillage(village, hierarchy);
+        }
+      }
+      if (_ssWorker == null && !_ssLocked && ssWorkers.length == 1) {
+        _ssWorker = ssWorkers.first;
+      }
+      final villages = householdVillageOptions(
+        _ssWorker,
+        hierarchy.subVillages ?? const [],
+      );
+      if (_subVillage == null && !_villageLocked && villages.length == 1) {
+        _selectVillage(villages.first, hierarchy);
+      }
+    });
+  }
+
+  /// Sets the Village and, from its parent, the Union.
+  void _selectVillage(SubVillageRef? village, UserHierarchyService hierarchy) {
+    _subVillage = village;
+    _union = householdUnionFor(village, hierarchy.villages ?? const []);
+    if (village != null) _fieldErrors.remove('subVillage');
   }
 
   /// Spice `getOtherHouseholdExcludeTBPatient`: active HH members with age > 10.
@@ -539,6 +616,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       _editing = member;
       _fillFrom(member);
     });
+    if (isExternalMember(member)) await _initExternal();
   }
 
   /// Puts a saved member's values into the form. The row stores option ids
@@ -997,12 +1075,21 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       if (_gender == null) 'gender': CommonStrings.required,
       if (maritalRequired && _maritalStatus == null) 'maritalStatus': CommonStrings.required,
       // Spice: guardian mandatory when age ≤ 2; ADD_GUARDIAN_ID is not valid.
+      if (_isExternal && !_ssLocked && _ssWorker == null)
+        'ssWorker': CommonStrings.required,
+      if (_isExternal &&
+          !_villageLocked &&
+          !_ssUnknown &&
+          (_subVillage == null || _union == null))
+        'subVillage': CommonStrings.required,
       if (_needsGuardian &&
+          !_isExternal &&
           (_guardianId == null ||
               _guardianId == _addGuardianOptionId ||
               _guardianId!.isEmpty))
         'guardian': CommonStrings.required,
-      if (_phoneCategory == null) 'phoneCategory': CommonStrings.required,
+      if (!_isExternal && _phoneCategory == null)
+        'phoneCategory': CommonStrings.required,
       'mobile': ?EnrollmentMobileNumber.validate(
         _mobileCtrl.text,
         required: true,
@@ -1060,13 +1147,21 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           ? controller.household!.subVillageId
           : controller.household?.villageId,
       nidScanned: _nidScanned,
-      guardianId: _needsGuardian ? _guardianId : null,
-      guardianFhirId: _needsGuardian ? _guardianFhirIdFor(_guardianId) : null,
+      // Guardian is hidden for an external member: an edit keeps the
+      // stored value, as null would clear it (MemberEdit.changesFrom).
+      guardianId: _isExternal
+          ? _editing?.guardianId
+          : (_needsGuardian ? _guardianId : null),
+      guardianFhirId: _isExternal
+          ? _editing?.guardianFhirId
+          : (_needsGuardian ? _guardianFhirIdFor(_guardianId) : null),
       qrCode: _qrCode,
     );
 
     if (widget.isEdit) {
       await _submitEdit(member);
+    } else if (widget.external) {
+      await _submitExternal(member);
     } else if (widget.isStandalone) {
       await _submitStandalone(member);
     } else {
@@ -1145,6 +1240,10 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       final ids = EnrollmentOptionIds.fromFormConfig();
       final name = member.name.trim();
       final phone = member.mobileNumber?.trim();
+      // An external member's empty Village, filled on this edit.
+      final filled = _isExternal && !_villageLocked && _subVillage != null
+          ? _externalLocation(context.read<UserHierarchyService>())
+          : null;
 
       final saved = await memberDao.updateFromEdit(
         before.id,
@@ -1160,6 +1259,12 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           guardianId: member.guardianId,
           guardianFhirId: member.guardianFhirId,
           qrCode: member.qrCode,
+          shasthyaShebikaId:
+              _isExternal && !_ssLocked ? _ssWorker?.id : null,
+          villageId: filled?.villageId,
+          villageName: filled?.villageName,
+          subVillageId: filled?.subVillageId,
+          subVillageName: filled?.subVillageName,
         ),
       );
       if (!mounted) return;
@@ -1176,6 +1281,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         name: name,
         phone: phone,
         nationalId: member.idNumber,
+        villageId: filled?.subVillageId ?? filled?.villageId,
+        villageName: filled?.subVillageName ?? filled?.villageName,
       );
       final householdId = before.householdId;
       if (before.isHouseholdHead && _notBlank(householdId)) {
@@ -1458,6 +1565,206 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
   }
 
+  /// Saves a new external member (LEAP-307): no household, its own SS and
+  /// Village, the SK's GPS, as Spice's registerMember(householdId = null).
+  /// Offline Sync posts it with the other standalone members.
+  Future<void> _submitExternal(HouseholdMember member) async {
+    setState(() => _submitting = true);
+    try {
+      final memberDao = context.read<MemberDao>();
+      final patientDao = context.read<PatientDao>();
+      final push = context.read<OfflinePushService>();
+      final hierarchy = context.read<UserHierarchyService>();
+      final userId = await context.read<AuthRepository>().userId() ?? 0;
+      final location = _externalLocation(hierarchy);
+      final villageId = location.villageId ?? '';
+      final villageName = location.villageName ?? '';
+      final subVillageId = location.subVillageId ?? '';
+      final subVillageName = location.subVillageName ?? '';
+      final skLocation = await LocationService.getCurrentPosition();
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final ids = EnrollmentOptionIds.fromFormConfig();
+      final registrar = HouseholdWireBuilder.registrarFor(userId);
+
+      final memberLocalId = await memberDao.insertLocal(
+        HouseholdMemberEntity(
+          id: '0',
+          name: member.name,
+          gender: ids.gender(member.gender),
+          dob: member.dateOfBirth,
+          phone: member.mobileNumber,
+          nationalId: member.idNumber,
+          idType: ids.idType(member.idType),
+          villageId: villageId.isEmpty ? null : villageId,
+          villageName: villageName.isEmpty ? null : villageName,
+          subVillageId: subVillageId.isEmpty ? null : subVillageId,
+          subVillageName: subVillageName.isEmpty ? null : subVillageName,
+          shasthyaShebikaId: _ssWorker?.id,
+          shasthyaKormiId: registrar.id,
+          createdBySpiceUserId: registrar.id,
+          createdByRoleName: registrar.role,
+          maritalStatus: ids.maritalStatus(member.maritalStatus),
+          disability: ids.disability(member.disabilityStatus),
+          qrCode: member.qrCode,
+          isHouseholdHead: false,
+          isActive: true,
+          isPregnant: false,
+          latitude: skLocation.latitude,
+          longitude: skLocation.longitude,
+          createdAt: nowMs,
+          updatedAt: nowMs,
+          syncStatus: 'NotSynced',
+        ),
+      );
+      await memberDao.setReferenceId(memberLocalId);
+
+      // Patients key off the finest level available, as for other members.
+      final patientVillageId =
+          subVillageId.isNotEmpty ? subVillageId : villageId;
+      final patientVillageName =
+          subVillageName.isNotEmpty ? subVillageName : villageName;
+      await patientDao.upsertMany([
+        Patient(
+          id: memberLocalId,
+          name: member.name,
+          gender: member.gender,
+          dob: member.dateOfBirth,
+          phone: member.mobileNumber,
+          nationalId: member.idNumber,
+          villageId: patientVillageId,
+          villageName: patientVillageName,
+          isActive: true,
+          updatedAt: nowMs,
+          rawJson: jsonEncode({
+            'id': memberLocalId,
+            'name': member.name,
+            'gender': member.gender,
+            'dateOfBirth': member.dateOfBirth,
+            'phoneNumber': member.mobileNumber,
+            'nationalId': member.idNumber,
+            'villageId': patientVillageId,
+            'isActive': true,
+          }),
+        ),
+      ]);
+      debugPrint('[AddMember] external saved localId=$memberLocalId');
+      bumpRosterRevision();
+      // Saved on the phone: push now in the background, and Offline Sync
+      // retries whatever this cannot send.
+      if (!OfflinePushService.isPushInFlight) {
+        unawaited(push.pushAll(syncMode: 'ManualSync'));
+      }
+
+      _gaMemberAdded();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(EnrollmentStrings.memberAddedSuccess)),
+      );
+      context.pop(true);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(EnrollmentStrings.memberAddFailed(e)),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  /// The picked Village and its Union, ids and names, as an external
+  /// member saves them; blank values are null.
+  ({
+    String? villageId,
+    String? villageName,
+    String? subVillageId,
+    String? subVillageName,
+  }) _externalLocation(UserHierarchyService hierarchy) {
+    final location = householdLocationFields(_subVillage, _union);
+    final names = VillageNames.fromHierarchy(hierarchy);
+    final villageId = location.villageId ?? '';
+    final subVillageId = location.subVillageId;
+    String? orNull(String? v) => (v?.trim() ?? '').isEmpty ? null : v;
+    return (
+      villageId: orNull(villageId),
+      villageName: orNull(names.village(villageId) ?? location.villageName),
+      subVillageId: orNull(subVillageId),
+      subVillageName:
+          orNull(names.subVillage(subVillageId) ?? location.subVillageName),
+    );
+  }
+
+  /// SS and Village for an external member, as Create Household asks them.
+  /// On edit a saved value is shown locked (Spice).
+  List<Widget> _externalLocationFields() {
+    final hierarchy = context.watch<UserHierarchyService>();
+    final ssWorkers = hierarchy.ssWorkers ?? const <SsWorker>[];
+    final villages = householdVillageOptions(
+      _ssWorker,
+      hierarchy.subVillages ?? const [],
+    );
+    // A saved SS that isn't in this SK's list has no name to show.
+    final ssName = _ssWorker?.name ?? (_ssLocked ? '—' : null);
+    final villageName = _subVillage?.name ??
+        (_villageLocked ? _editing!.subVillageName : null);
+    return [
+      SizedBox(key: _key('ssWorker'), height: 0),
+      EnrollmentDropdown(
+        label: EnrollmentStrings.healthWorkerLabel,
+        options: _ssLocked
+            ? [?ssName]
+            : ssWorkers.map((s) => s.name).toList(),
+        value: ssName,
+        enabled: !_ssLocked,
+        onChanged: (name) {
+          final ss = ssWorkers.where((s) => s.name == name).firstOrNull;
+          setState(() {
+            // As Create Household: a new SS clears the village, unless that
+            // SS has only one.
+            if (ss?.id != _ssWorker?.id && !_villageLocked) {
+              final options = householdVillageOptions(
+                ss,
+                hierarchy.subVillages ?? const [],
+              );
+              _selectVillage(
+                options.length == 1 ? options.first : null,
+                hierarchy,
+              );
+            }
+            _ssWorker = ss;
+            _fieldErrors.remove('ssWorker');
+          });
+        },
+        hint: EnrollmentStrings.healthWorkerHint,
+        isRequired: true,
+        errorText: _fieldErrors['ssWorker'],
+      ),
+      const SizedBox(height: 14),
+      SizedBox(key: _key('subVillage'), height: 0),
+      EnrollmentDropdown(
+        label: EnrollmentStrings.subVillageLabel,
+        options: _villageLocked
+            ? [?villageName]
+            : villages.map((v) => v.name).toList(),
+        value: villageName,
+        enabled: !_villageLocked,
+        onChanged: (name) => setState(() {
+          _selectVillage(
+            villages.where((v) => v.name == name).firstOrNull,
+            hierarchy,
+          );
+        }),
+        hint: EnrollmentStrings.subVillageHint,
+        isRequired: true,
+        errorText: _fieldErrors['subVillage'],
+      ),
+      const SizedBox(height: 20),
+    ];
+  }
+
   Future<_DuplicateAction> _showDuplicateDialog({
     required String existingId,
     required String? existingPatientId,
@@ -1525,7 +1832,9 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
             title: Text(
               widget.isEdit
                   ? MemberEditStrings.title
-                  : EnrollmentStrings.addMemberAppBar,
+                  : widget.external
+                      ? EnrollmentStrings.addExternalMemberAppBar
+                      : EnrollmentStrings.addMemberAppBar,
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -1549,6 +1858,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                         householdLabel: householdLabel,
                         phoneNumber: phoneRaw,
                       ),
+                    if (_isExternal) ..._externalLocationFields(),
                     // ── Q1: Name — hidden when NID scanned (card has it) ──
                     if (!_nidScanned) ...[
                       SizedBox(key: _key('name'), height: 0),
@@ -1835,23 +2145,27 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                     const SizedBox(height: 20),
 
                     // ── Q3: Mobile number category ─────────────────────────
-                    SizedBox(key: _key('phoneCategory'), height: 0),
-                    _QuestionLabel(
-                      number: 'Q3',
-                      text: EnrollmentStrings.phoneCategoryLabel,
-                    ),
-                    const SizedBox(height: 10),
-                    EnrollmentDropdown(
-                      label: EnrollmentStrings.phoneCategoryLabel,
-                      options: EnrollmentStrings.phoneCategoryOptions,
-                      value: _phoneCategory,
-                      optionLabel: EnrollmentStrings.optionDisplay,
-                      onChanged: _onPhoneCategoryChanged,
-                      hint: EnrollmentStrings.phoneCategoryHint,
-                      isRequired: true,
-                      errorText: _fieldErrors['phoneCategory'],
-                    ),
-                    const SizedBox(height: 14),
+                    // Not for an external member: Spice's external form has
+                    // none, and its "Head of household" has no head here.
+                    if (!_isExternal) ...[
+                      SizedBox(key: _key('phoneCategory'), height: 0),
+                      _QuestionLabel(
+                        number: 'Q3',
+                        text: EnrollmentStrings.phoneCategoryLabel,
+                      ),
+                      const SizedBox(height: 10),
+                      EnrollmentDropdown(
+                        label: EnrollmentStrings.phoneCategoryLabel,
+                        options: EnrollmentStrings.phoneCategoryOptions,
+                        value: _phoneCategory,
+                        optionLabel: EnrollmentStrings.optionDisplay,
+                        onChanged: _onPhoneCategoryChanged,
+                        hint: EnrollmentStrings.phoneCategoryHint,
+                        isRequired: true,
+                        errorText: _fieldErrors['phoneCategory'],
+                      ),
+                      const SizedBox(height: 14),
+                    ],
 
                     SizedBox(key: _key('mobile'), height: 0),
                     _QuestionLabel(
@@ -2021,7 +2335,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                     ],
 
                     // ── Q8: Guardian — Spice: required when age ≤ 2 years ─────
-                    if (_needsGuardian) ...[
+                    // Not for an external member: no household to pick from.
+                    if (_needsGuardian && !_isExternal) ...[
                       SizedBox(key: _key('guardian'), height: 0),
                       _QuestionLabel(
                         number: 'Q8',

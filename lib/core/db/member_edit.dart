@@ -18,6 +18,11 @@ class MemberEdit {
     required this.guardianId,
     required this.guardianFhirId,
     required this.qrCode,
+    this.shasthyaShebikaId,
+    this.villageId,
+    this.villageName,
+    this.subVillageId,
+    this.subVillageName,
   });
 
   final String? name;
@@ -30,6 +35,14 @@ class MemberEdit {
   final String? guardianId;
   final String? guardianFhirId;
   final String? qrCode;
+
+  /// An external member's location (LEAP-307), set only when the edit
+  /// fills one that was empty; null leaves the saved value alone.
+  final String? shasthyaShebikaId;
+  final String? villageId;
+  final String? villageName;
+  final String? subVillageId;
+  final String? subVillageName;
 
   /// The `members` columns this edit changes on [before], with their new
   /// values. Empty means nothing changed (Spice
@@ -47,6 +60,15 @@ class MemberEdit {
       'disability': (before.disability, disability),
       'guardian_id': (before.guardianId, guardianId),
       'qr_code': (before.qrCode, qrCode),
+      if (shasthyaShebikaId != null)
+        'shasthya_shebika_id': (before.shasthyaShebikaId, shasthyaShebikaId),
+      if (villageId != null) 'village_id': (before.villageId, villageId),
+      if (villageName != null)
+        'village_name': (before.villageName, villageName),
+      if (subVillageId != null)
+        'sub_village_id': (before.subVillageId, subVillageId),
+      if (subVillageName != null)
+        'sub_village_name': (before.subVillageName, subVillageName),
     };
     final changes = <String, Object?>{
       for (final MapEntry(key: column, value: (old, now)) in pairs.entries)

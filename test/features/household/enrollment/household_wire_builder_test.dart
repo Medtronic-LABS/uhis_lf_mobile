@@ -301,6 +301,28 @@ void main() {
     });
   });
 
+  test('an external member (LEAP-307) sends no householdId, its own village',
+      () {
+    final wire = builder.member(
+      const HouseholdMemberEntity(
+        id: '12',
+        referenceId: '12',
+        name: 'Karim',
+        gender: 'male',
+        dob: '1990-01-01',
+        villageId: '5',
+        subVillageId: '51',
+        isActive: true,
+      ),
+      provenance: provenance,
+      nestedUnderHousehold: false,
+    );
+
+    expect(wire.containsKey('householdId'), isFalse);
+    expect(wire['villageId'], 5);
+    expect(wire['subVillageId'], isNotNull);
+  });
+
   test('legacy household with village == sub-village sends village only', () {
     final hh = HouseholdEntity(
       id: '3',

@@ -103,6 +103,43 @@ void main() {
         {'guardian_id': '7', 'guardian_fhir_id': 'g-7'},
       );
     });
+
+    test("no location leaves an external member's saved one alone", () {
+      final m = member().copyWith(
+        shasthyaShebikaId: 'ss-1',
+        subVillageId: 'sv-1',
+      );
+      expect(editOf(m).changesFrom(m), isEmpty);
+    });
+
+    test("an external member's empty location can be filled", () {
+      final m = member();
+      final base = editOf(m);
+      final edit = MemberEdit(
+        name: base.name,
+        phone: base.phone,
+        phoneNumberCategory: base.phoneNumberCategory,
+        idType: base.idType,
+        nationalId: base.nationalId,
+        maritalStatus: base.maritalStatus,
+        disability: base.disability,
+        guardianId: base.guardianId,
+        guardianFhirId: base.guardianFhirId,
+        qrCode: base.qrCode,
+        shasthyaShebikaId: 'ss-1',
+        villageId: 'v-1',
+        villageName: 'Union',
+        subVillageId: 'sv-1',
+        subVillageName: 'Khengti-01',
+      );
+      expect(edit.changesFrom(m), {
+        'shasthya_shebika_id': 'ss-1',
+        'village_id': 'v-1',
+        'village_name': 'Union',
+        'sub_village_id': 'sv-1',
+        'sub_village_name': 'Khengti-01',
+      });
+    });
   });
 
   group('with the app schema', () {
