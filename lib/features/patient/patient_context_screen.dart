@@ -1153,9 +1153,13 @@ class _PatientContextScreenState
     if (data.isPregnant) summary.write('  ·  ${PatientDetailStrings.pregnantSuffix}');
 
     final extras = await _clinicalContextExtras(data);
-    // Phone and NID reach the assistant only as placeholder tokens; the sheet
-    // swaps the real values back into the answer on this device.
+    // Name, village, date of birth, phone and NID reach the assistant only as
+    // placeholder tokens; the sheet swaps the real values back into the answer
+    // on this device.
     final pii = AssistantPiiPlaceholders(
+      name: data.name,
+      village: data.villageName,
+      dateOfBirth: data.dateOfBirth,
       phone: data.phoneNumber,
       nationalId: data.nationalId,
     );
@@ -1166,28 +1170,25 @@ class _PatientContextScreenState
       patientAge: data.age,
       patientGender: data.gender,
       phone: data.phoneNumber,
-      nationalId: data.nationalId,
       householdId: data.householdId,
       villageId: data.villageId,
       memberId: data.memberId,
       programmes: progs,
       diagnosisLabel: reasons.isNotEmpty ? reasons.first : null,
       isDeceased: data.isDeceased,
+      piiPlaceholders: pii,
       chipLine: chip,
       summary: summary.toString(),
       apiContext: <String, dynamic>{
         'patientId': data.patientId ?? widget.patientId,
-        'patientName': data.name,
         ...pii.contextFields,
         'ageYears': data.age,
         'gender': data.gender,
-        'dateOfBirth': data.dateOfBirth,
         'activeProgrammes': progs.map((p) => p.name).toList(),
         'riskBand': bandLabel,
         'riskReasons': reasons,
         'isPregnant': data.isPregnant,
         'isDeceased': data.isDeceased,
-        'villageName': data.villageName,
         if (data.enrolledAt != null)
           'registrationDate': data.enrolledAt!.toIso8601String().split('T').first,
         if (data.pregnancySnapshot?.eddDate != null)

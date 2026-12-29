@@ -37,7 +37,7 @@ import '../../core/analytics/assistant_analytics.dart';
 /// routines, a one-line context chip, a 2-line clinical summary, and the
 /// structured [apiContext] sent to the backend.
 class PatientAiContext {
-  const PatientAiContext({
+  PatientAiContext({
     required this.patientId,
     required this.patientName,
     required this.chipLine,
@@ -46,21 +46,20 @@ class PatientAiContext {
     this.patientAge,
     this.patientGender,
     this.phone,
-    this.nationalId,
     this.householdId,
     this.villageId,
     this.memberId,
     this.programmes = const <Programme>[],
     this.diagnosisLabel,
     this.isDeceased = false,
-  });
+    AssistantPiiPlaceholders? piiPlaceholders,
+  }) : piiPlaceholders = piiPlaceholders ?? AssistantPiiPlaceholders();
 
   final String patientId;
   final String patientName;
   final int? patientAge;
   final String? patientGender;
   final String? phone;
-  final String? nationalId;
   final String? householdId;
   final String? villageId;
   final String? memberId;
@@ -79,13 +78,14 @@ class PatientAiContext {
   final bool isDeceased;
 
   /// Structured context sent to the backend so it can answer from the data.
-  /// Carries [piiPlaceholders] tokens, never the real [phone] or [nationalId].
+  /// Carries [piiPlaceholders] tokens, never the patient's real name,
+  /// village, date of birth, phone number or NID.
   final Map<String, dynamic> apiContext;
 
-  /// Stands in for [phone] and [nationalId] on the way to the model, and
-  /// swaps them back into an answer for display.
-  AssistantPiiPlaceholders get piiPlaceholders =>
-      AssistantPiiPlaceholders(phone: phone, nationalId: nationalId);
+  /// Built from the same values as [apiContext]'s tokens: masks the real
+  /// values in what the SK types, and swaps them back into an answer for
+  /// display.
+  final AssistantPiiPlaceholders piiPlaceholders;
 
   /// Up to 4 context-aware starter questions derived from [apiContext].
   /// Shown as chips in the intro state before the first message.
@@ -302,6 +302,9 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
     // Snapshot prior turns before appending this question — the backend
     // gets what led up to this question, not the question itself twice.
     final history = _recentHistory();
+    // What leaves the phone: the question with any of the patient's personal
+    // details the SK typed swapped for their tokens. The bubble shows [q].
+    final outgoing = widget.ctx.piiPlaceholders.mask(q);
     // Within-session repeat: did the SK already ask this exact question (after
     // normalisation) earlier in this chat? Computed BEFORE the current turn is
     // appended below. The global repeat rate is recomputed server-side.
@@ -343,7 +346,7 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
     _scrollToBottom();
     try {
       final answer = await context.read<AssistantRepository>().ask(
-            q,
+            outgoing,
             patientContext: widget.ctx.apiContext,
             history: history,
           );
@@ -369,7 +372,7 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
       unawaited(content
           ?.recordAsk(
             correlator: correlator,
-            question: q,
+            question: outgoing,
             answer: answer.text,
             patientId: widget.ctx.patientId,
             appLanguage: appLanguage,
@@ -445,13 +448,17 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
 
   /// Last [_maxHistoryTurns] messages as `{role, text}` pairs for multi-turn
   /// continuity — without this, a follow-up like "and what about her BP?"
-  /// loses all context from the answer it's referring to.
+  /// loses all context from the answer it's referring to. The SK's own turns
+  /// are masked like the question (answers already carry the tokens).
   List<Map<String, String>> _recentHistory() {
     final recent = _messages.length > _maxHistoryTurns
         ? _messages.sublist(_messages.length - _maxHistoryTurns)
         : _messages;
     return recent
-        .map((m) => {'role': m.role.name, 'text': m.text})
+        .map((m) => {
+              'role': m.role.name,
+              'text': widget.ctx.piiPlaceholders.mask(m.text),
+            })
         .toList();
   }
 
