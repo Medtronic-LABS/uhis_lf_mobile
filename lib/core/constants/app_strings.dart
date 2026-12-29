@@ -829,11 +829,29 @@ abstract final class SearchStrings {
   static String nid(Object nid) => getTranslatedString('nid', 'NID {nid}', params: {'nid': '$nid'}, localizeDigits: false);
   static String householdNo(Object no) => getTranslatedString('householdNo', 'No {no}', params: {'no': '$no'});
   static String memberCount(Object count) => getTranslatedString('memberCount', '{count} members', params: {'count': '$count'});
-  static String get scanNidTooltip => getTranslatedString('scanNidTooltip', 'Scan NID or QR to find patient');
+  static String get scanNidTooltip => getTranslatedString(
+      'scanNidTooltip', 'Scan NID or QR to find a member');
   static String get scanSearchTitle => getTranslatedString('scanSearchTitle', 'Scan to Search');
   static String get scanSearchSubtitle => getTranslatedString('scanSearchSubtitle', 'Point at NID card or QR code');
   static String get memberIdNotAvailable => getTranslatedString('Search.memberIdNotAvailable', 'Member ID not available');
   static String get householdIdNotAvailable => getTranslatedString('Search.householdIdNotAvailable', 'Household ID not available');
+
+  // ── Scan to search (LEAP-300) ──────────────────────────────────
+  static String get scanHint => getTranslatedString(
+      'Search.scanHint',
+      'Hold a QR card in the frame – it scans by itself. '
+          'For an NID card, fill the frame and tap Capture.');
+  static String get torchOn =>
+      getTranslatedString('Search.torchOn', 'Turn on torch');
+  static String get torchOff =>
+      getTranslatedString('Search.torchOff', 'Turn off torch');
+  static String get capture =>
+      getTranslatedString('Search.capture', 'Capture');
+  static String get cantReadCard =>
+      getTranslatedString('Search.cantReadCard', "Couldn't read this card");
+  static String get cantReadCardHint => getTranslatedString(
+      'Search.cantReadCardHint',
+      'Hold it flat, fill the frame and avoid glare, then try again.');
 }
 
 /// App-specific fallback PIN: setup (create + confirm), unlock, and management.

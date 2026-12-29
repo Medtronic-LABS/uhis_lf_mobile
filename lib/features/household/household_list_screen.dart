@@ -39,6 +39,7 @@ import 'household_detail_screen.dart';
 import 'members_service_type_dropdown.dart';
 import 'service_member_list_tile.dart';
 import 'service_static_filter.dart';
+import '../search/scan_search_screen.dart';
 import '../../core/analytics/analytics.dart';
 import '../../core/analytics/analytics_events.dart';
 
@@ -201,6 +202,48 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
   // Search
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+
+  /// The scanned card whose NID or code is in the search box (LEAP-300);
+  /// null once the SK edits the text. While set, the list shows the scan's
+  /// members instead of matching the text.
+  ScanSearchResult? _scan;
+
+  /// Ids of [_scan]'s members, local and server.
+  Set<String> get _scanIds => {
+        for (final h in _scan?.hits ?? const [])
+          ...[h.memberLocalId, h.id].whereType<String>(),
+      };
+
+  /// Whether [m] matches the search: the scan's members, else by name.
+  bool _memberMatches(_HouseholdMember m) {
+    if (_scan != null) {
+      final ids = _scanIds;
+      return ids.contains(m.id) || ids.contains(m.patientId);
+    }
+    return _searchQuery.isNotEmpty &&
+        (m.name?.toLowerCase().contains(_searchQuery) ?? false);
+  }
+
+  /// Search by an NID or QR card (LEAP-300): the scanned value goes in the
+  /// search box, and the list keeps its members.
+  Future<void> _scanSearch() async {
+    final result = await scanToSearch(context);
+    if (result == null || !mounted) return;
+    _searchController.value = TextEditingValue(
+      text: result.text,
+      selection: TextSelection.collapsed(offset: result.text.length),
+    );
+    setState(() {
+      _scan = result;
+      _searchQuery = result.text.toLowerCase();
+    });
+    _scheduleSearchMetaReload();
+  }
+
+  /// The text the service lists search by; none while a scan is shown,
+  /// whose members are kept by id instead.
+  String get _textSearch =>
+      _scan == null ? _searchController.text.trim() : '';
 
   // Household IDs whose "other members" panel is expanded.
   final Set<String> _expandedHouseholdIds = {};
@@ -436,7 +479,7 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
     try {
       final searchForDropdown = _serviceFilter == ServiceStaticFilter.allMembers
           ? ''
-          : _searchController.text.trim();
+          : _textSearch;
       final villageId = _selectedInlineVillageId;
       final inputKey = '$searchForDropdown\u0000${villageId ?? ''}';
       if (skipUnchangedCounts && inputKey == _countsInputKey) {
@@ -490,7 +533,7 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
     setState(() {
       _serviceMembersFuture = dao.getMembers(
         filter: _serviceFilter,
-        searchInput: _searchController.text.trim(),
+        searchInput: _textSearch,
         subVillageId: _selectedInlineVillageId,
       );
     });
@@ -860,7 +903,11 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
             ),
           );
         }
-        final rows = snapshot.data ?? [];
+        final all = snapshot.data ?? [];
+        final ids = _scanIds;
+        final rows = _scan == null
+            ? all
+            : all.where((r) => ids.contains(r.member.id)).toList();
         if (rows.isEmpty) {
           return Center(
             child: Padding(
@@ -982,13 +1029,23 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             child: Row(
               children: [
-                MockupIcons.search(),
+                if (_scan != null)
+                  const Icon(
+                    Icons.qr_code_2_rounded,
+                    color: AppColors.pink,
+                    size: 16,
+                  )
+                else
+                  MockupIcons.search(),
                 const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
                     controller: _searchController,
                     onChanged: (v) {
-                      setState(() => _searchQuery = v.trim().toLowerCase());
+                      setState(() {
+                        if (v != _scan?.text) _scan = null;
+                        _searchQuery = v.trim().toLowerCase();
+                      });
                       _scheduleSearchMetaReload();
                       _scheduleSearchTracking(_searchQuery);
                     },
@@ -1025,11 +1082,31 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
                     ),
                   ),
                 ),
-                if (_searchQuery.isNotEmpty)
+                if (_searchQuery.isEmpty)
+                  // Search only (LEAP-300), as on Home.
+                  IconButton(
+                    icon: const Icon(
+                      Icons.qr_code_2_rounded,
+                      color: AppColors.pink,
+                      size: 20,
+                    ),
+                    tooltip: SearchStrings.scanNidTooltip,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    onPressed: _scanSearch,
+                  )
+                else
                   GestureDetector(
                     onTap: () {
                       _searchController.clear();
-                      setState(() => _searchQuery = '');
+                      setState(() {
+                        _scan = null;
+                        _searchQuery = '';
+                      });
                       _scheduleSearchMetaReload();
                       _scheduleSearchTracking('');
                     },
@@ -1144,10 +1221,8 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
         final primary = _primaryMember(item);
         final others = item.members.where((m) => m != primary).toList();
         final id = item.id ?? '';
-        final q = _searchQuery;
-        final highlightPrimary = primary != null &&
-            q.isNotEmpty &&
-            (primary.name?.toLowerCase().contains(q) ?? false);
+        final highlightPrimary =
+            primary != null && _memberMatches(primary);
         final badgePending = !_householdMemberBadgesReady;
         return _HouseholdCard(
           item: item,
@@ -1161,7 +1236,7 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
                 )
               : const SizedBox.shrink(),
           highlightPrimary: highlightPrimary,
-          searchQuery: q,
+          isMatch: _memberMatches,
           primaryRelation: primary != null
               ? _displayRelation(primary.relation)
               : null,
@@ -1202,6 +1277,7 @@ class _HouseholdListScreenState extends State<HouseholdListScreen>
   /// Search predicate: household/member name or village name.
   /// Household number is intentionally excluded (product decision).
   bool _matchesSearch(_HouseholdItem h, String query) {
+    if (_scan != null) return h.members.any(_memberMatches);
     final villageName = _villageDisplayName(h.village) ?? '';
     final haystack = [
       h.name ?? '',
@@ -1476,7 +1552,7 @@ class _HouseholdCard extends StatelessWidget {
     required this.villageDisplayName,
     required this.primaryMemberRow,
     this.highlightPrimary = false,
-    this.searchQuery = '',
+    required this.isMatch,
     this.primaryRelation,
     required this.otherMembers,
     required this.isExpanded,
@@ -1494,9 +1570,9 @@ class _HouseholdCard extends StatelessWidget {
   /// Whether the primary member row should be highlighted (name matches query).
   final bool highlightPrimary;
 
-  /// Active search query — used to highlight matching other members and
-  /// auto-expand the panel when a non-primary member matches.
-  final String searchQuery;
+  /// Whether a member matches the search — used to highlight matching other
+  /// members and auto-expand the panel when a non-primary member matches.
+  final bool Function(_HouseholdMember) isMatch;
 
   /// The primary member's relation to the household head (e.g. "Husband"),
   /// or null when not shown (blank, or the member IS the head/self).
@@ -1621,10 +1697,7 @@ class _HouseholdCard extends StatelessWidget {
           ),
           if (otherMembers.isNotEmpty)
             Builder(builder: (context) {
-              final anyOtherMatches = searchQuery.isNotEmpty &&
-                  otherMembers.any(
-                    (m) => m.name?.toLowerCase().contains(searchQuery) ?? false,
-                  );
+              final anyOtherMatches = otherMembers.any(isMatch);
               final showExpanded = isExpanded || anyOtherMatches;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1668,11 +1741,7 @@ class _HouseholdCard extends StatelessWidget {
                             _OtherMemberRow(
                               member: other,
                               serviceBadgePending: serviceBadgePending,
-                              isHighlighted: searchQuery.isNotEmpty &&
-                                  (other.name
-                                          ?.toLowerCase()
-                                          .contains(searchQuery) ??
-                                      false),
+                              isHighlighted: isMatch(other),
                               onTap: () => onMemberTap(other),
                             ),
                         ],

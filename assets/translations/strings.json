@@ -3003,6 +3003,18 @@
     "bn": "সব পর্যালোচনা করুন",
     "en": "Review All"
   },
+  "Search.cantReadCard": {
+    "bn": "কার্ডটি পড়া যায়নি",
+    "en": "Couldn't read this card"
+  },
+  "Search.cantReadCardHint": {
+    "bn": "কার্ডটি সোজা করে ধরে ফ্রেম ভরে রাখুন, আলোর ঝলক এড়িয়ে আবার চেষ্টা করুন।",
+    "en": "Hold it flat, fill the frame and avoid glare, then try again."
+  },
+  "Search.capture": {
+    "bn": "ছবি তুলুন",
+    "en": "Capture"
+  },
   "Search.householdIdNotAvailable": {
     "bn": "খানা আইডি পাওয়া যায়নি",
     "en": "Household ID not available"
@@ -3010,6 +3022,18 @@
   "Search.memberIdNotAvailable": {
     "bn": "সদস্য আইডি পাওয়া যায়নি",
     "en": "Member ID not available"
+  },
+  "Search.scanHint": {
+    "bn": "কিউআর কার্ড ফ্রেমে ধরুন – নিজে থেকেই স্ক্যান হবে। এনআইডি কার্ডের জন্য ফ্রেম ভরে ধরে \"ছবি তুলুন\" চাপুন।",
+    "en": "Hold a QR card in the frame – it scans by itself. For an NID card, fill the frame and tap Capture."
+  },
+  "Search.torchOff": {
+    "bn": "টর্চ বন্ধ করুন",
+    "en": "Turn off torch"
+  },
+  "Search.torchOn": {
+    "bn": "টর্চ চালু করুন",
+    "en": "Turn on torch"
   },
   "ServiceFilter.allMembers": {
     "bn": "সব সদস্য তালিকা",
@@ -10428,8 +10452,8 @@
     "en": "Scan Again"
   },
   "scanNidTooltip": {
-    "bn": "রোগী খুঁজতে এনআইডি বা কিউআর স্ক্যান করুন",
-    "en": "Scan NID or QR to find patient"
+    "bn": "সদস্য খুঁজতে এনআইডি বা কিউআর স্ক্যান করুন",
+    "en": "Scan NID or QR to find a member"
   },
   "scanSearchSubtitle": {
     "bn": "এনআইডি কার্ড বা কিউআর কোডে নির্দেশ করুন",

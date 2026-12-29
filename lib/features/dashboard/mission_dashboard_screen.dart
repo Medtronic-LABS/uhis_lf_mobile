@@ -24,6 +24,7 @@ import '../../core/models/dashboard_tier.dart';
 import '../../core/models/mission_queue_item.dart';
 import '../../core/models/programme.dart';
 import '../search/member_search_repository.dart';
+import '../search/scan_search_screen.dart';
 import '../../core/rmnch/deceased_reason.dart';
 import '../../core/widgets/patient_filter_panel.dart';
 import 'widgets/dashboard_search_field.dart';
@@ -423,13 +424,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// Apply all active filters (village, need category, search query) to [queue]
   /// and return the matching subset. Pure — reads current filter state fields.
   List<MissionQueueItem> _buildFilteredList(List<MissionQueueItem> queue) {
-    return filterMissionQueue(
+    final scan = _filterState.scan;
+    final filtered = filterMissionQueue(
       queue: queue,
       village: _selectedVillageChipName,
       selectedNeeds: _selectedNeeds,
-      searchQuery: _searchQuery,
+      // A scanned code isn't matched as text: the scan's members are kept.
+      searchQuery: scan == null ? _searchQuery : '',
       completedPatientIds: _completedIds,
     );
+    if (scan == null) return filtered;
+    final ids = {for (final h in scan.hits) h.id};
+    return filtered.where((i) => ids.contains(i.patientId)).toList();
+  }
+
+  /// Search by an NID or QR card (LEAP-300): the scanned value goes in the
+  /// search box, and its members show as a typed search's do.
+  Future<void> _scanSearch() async {
+    final result = await scanToSearch(context);
+    if (result == null || !mounted) return;
+    _globalSearchDebounce?.cancel();
+    _filterState.setScan(result);
+    setState(() {
+      _globalSearchHits = const [];
+      _globalSearchBusy = false;
+    });
+    _applyFilters();
   }
 
   void _clearFilters() {
@@ -724,6 +744,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               onNotificationTap: () =>
                   _openCceAlerts(source: AnalyticsValue.bell),
               searchQuery: _searchQuery,
+              scanned: _filterState.scan != null,
+              onScan: _scanSearch,
               onSearchChanged: (q) {
                 _filterState.setSearchQuery(q);
                 _scheduleSearchTracking(q.trim());
@@ -804,13 +826,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         waiting || queue.isEmpty ? 1 : revealed;
 
                     // Global search section — patients not in today's queue.
-                    final globalHits = _searchQuery.length >= 2
-                        ? _globalSearchHits
-                        : const <MemberHit>[];
-                    final showGlobalSection = _searchQuery.length >= 2 &&
-                        (_globalSearchBusy || globalHits.isNotEmpty);
+                    // A scan lists its members not in the queue shown.
+                    final scan = _filterState.scan;
+                    final globalBusy = scan == null && _globalSearchBusy;
+                    final List<MemberHit> globalHits;
+                    if (scan != null) {
+                      final shown = {for (final i in queue) i.patientId};
+                      globalHits = [
+                        for (final h in scan.hits)
+                          if (!shown.contains(h.id)) h,
+                      ];
+                    } else {
+                      globalHits = _searchQuery.length >= 2
+                          ? _globalSearchHits
+                          : const <MemberHit>[];
+                    }
+                    final showGlobalSection =
+                        (scan != null || _searchQuery.length >= 2) &&
+                            (globalBusy || globalHits.isNotEmpty);
                     final globalItemCount = showGlobalSection
-                        ? (1 + (_globalSearchBusy ? 1 : globalHits.length))
+                        ? (1 + (globalBusy ? 1 : globalHits.length))
                         : 0;
 
                     final itemCount = headerCount +
@@ -915,7 +950,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                         color: Color(0xFF6B7280),
                                       ),
                                     ),
-                                    if (_globalSearchBusy) ...[
+                                    if (globalBusy) ...[
                                       const SizedBox(width: 8),
                                       const SizedBox(
                                         width: 12,
@@ -929,7 +964,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 ),
                               );
                             }
-                            if (_globalSearchBusy) {
+                            if (globalBusy) {
                               return const SizedBox.shrink();
                             }
                             final hit = globalHits[globalIndex - 1];
@@ -965,7 +1000,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           }
 
                           if (queue.isEmpty) {
-                            if (_globalSearchHits.isNotEmpty || _globalSearchBusy) {
+                            if (globalHits.isNotEmpty || globalBusy) {
                               return const SizedBox.shrink();
                             }
                             if (hasFilters) {
@@ -1303,6 +1338,8 @@ class _DashboardHeader extends StatelessWidget {
     required this.notificationCount,
     required this.onNotificationTap,
     required this.searchQuery,
+    required this.scanned,
+    required this.onScan,
     required this.onSearchChanged,
   });
 
@@ -1313,6 +1350,8 @@ class _DashboardHeader extends StatelessWidget {
   final int notificationCount;
   final VoidCallback onNotificationTap;
   final String searchQuery;
+  final bool scanned;
+  final VoidCallback onScan;
   final ValueChanged<String> onSearchChanged;
 
   @override
@@ -1371,6 +1410,8 @@ class _DashboardHeader extends StatelessWidget {
           const SizedBox(height: AppSpacing.xxl), // .header-row margin-bottom:14px
           DashboardSearchField(
             initialValue: searchQuery,
+            scanned: scanned,
+            onScan: onScan,
             onChanged: onSearchChanged,
           ),
         ],

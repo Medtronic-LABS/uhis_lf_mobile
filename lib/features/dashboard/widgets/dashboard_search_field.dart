@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/analytics/analytics.dart';
-import '../../../core/analytics/analytics_events.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../household/enrollment/enrollment_entry_sheet.dart';
 
 /// Inline search field for the Mission Dashboard header.
 ///
@@ -17,6 +14,8 @@ class DashboardSearchField extends StatefulWidget {
     super.key,
     this.initialValue = '',
     required this.onChanged,
+    required this.onScan,
+    this.scanned = false,
   });
 
   /// Current value of the backing filter state (e.g. `DashboardFilterState`),
@@ -26,6 +25,13 @@ class DashboardSearchField extends StatefulWidget {
   /// or an external "Clear filters" action.
   final String initialValue;
   final ValueChanged<String> onChanged;
+
+  /// The scan button: search by an NID or QR card (LEAP-300). Search only;
+  /// Add Household stays on the home + button.
+  final VoidCallback onScan;
+
+  /// The text is a scanned NID or QR code, not typed.
+  final bool scanned;
 
   @override
   State<DashboardSearchField> createState() => _DashboardSearchFieldState();
@@ -69,9 +75,19 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
             fontSize: 14,
             fontWeight: FontWeight.w400,
           ),
-          prefixIcon: const Padding(
-            padding: EdgeInsets.only(left: 10, right: 4),
-            child: Icon(Icons.search_rounded, color: AppColors.textDisabled, size: 16),
+          prefixIcon: Padding(
+            padding: const EdgeInsets.only(left: 10, right: 4),
+            child: widget.scanned
+                ? const Icon(
+                    Icons.qr_code_2_rounded,
+                    color: AppColors.pink,
+                    size: 16,
+                  )
+                : const Icon(
+                    Icons.search_rounded,
+                    color: AppColors.textDisabled,
+                    size: 16,
+                  ),
           ),
           prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
           suffixIcon: ValueListenableBuilder<TextEditingValue>(
@@ -87,12 +103,7 @@ class _DashboardSearchFieldState extends State<DashboardSearchField> {
                   tooltip: SearchStrings.scanNidTooltip,
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
-                  onPressed: () {
-                    Analytics.event(AnalyticsEvent.addHouseholdTapped,
-                        {AnalyticsParam.source: AnalyticsValue.searchScan});
-                    showEnrollmentEntrySheet(context,
-                        source: AnalyticsValue.searchScan);
-                  },
+                  onPressed: widget.onScan,
                 );
               }
               return IconButton(

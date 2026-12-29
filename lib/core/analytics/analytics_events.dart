@@ -54,6 +54,8 @@ abstract final class AnalyticsEvent {
 
   // Members page
   static const searchUsed = 'search_used';
+  /// Search scan on Home or Members (LEAP-300); `result` is nid / qr / none.
+  static const scanSearch = 'scan_search';
   static const householdExpanded = 'household_expanded';
   static const addMemberTapped = 'add_member_tapped';
   static const memberDeceased = 'member_deceased';
@@ -329,6 +331,8 @@ abstract final class AnalyticsValue {
   // sources / targets on the home screen
   static const fab = 'fab';
   static const searchScan = 'search_scan';
+  /// A search found nothing.
+  static const none = 'none';
   // Registration: scanner, capture method, sheet choices
   static const addMember = 'add_member';
   static const camera = 'camera';
