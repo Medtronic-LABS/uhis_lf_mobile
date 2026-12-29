@@ -112,6 +112,10 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
   bool _isScanning = false;
   NidCardData? _scanned;
 
+  /// Gender picked on the post-scan sheet, or read from the card
+  /// (LEAP-145): 'Male', 'Female' or null.
+  String? _gender;
+
   /// A gallery-picked still shown with the scan sweep while OCR runs.
   File? _picked;
 
@@ -164,6 +168,21 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
         navigator.pop();
       },
     ));
+  }
+
+  /// Closes the sheet and opens [location] without the Terms: linking to an
+  /// existing household adds a member to a household that accepted them
+  /// when it was registered. Spice shows them only on Add Household
+  /// (LEAP-145).
+  void _openWithoutConsent(
+    String location, {
+    required String gaAction,
+    Object? extra,
+  }) {
+    final router = GoRouter.of(context);
+    _gaPath(gaAction);
+    Navigator.of(context).pop();
+    unawaited(router.push(location, extra: extra));
   }
 
   @override
@@ -283,6 +302,7 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
       case NidScanStatus.success:
         setState(() {
           _scanned = result.data;
+          _gender = result.data?.gender?.label;
           _picked = null;
           _existingPatient = null;
           _overlayState = _OverlayState.postScan;
@@ -356,8 +376,10 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
                 _PostScanSheet(
                   data: _scanned,
                   existing: _existingPatient,
+                  gender: _gender,
+                  onGenderChanged: (g) => setState(() => _gender = g),
                   onLinkExisting: () {
-                    _openAfterConsent(
+                    _openWithoutConsent(
                       '/household/enrollment/select-household',
                       gaAction: AnalyticsValue.scanLink,
                       extra: {
@@ -365,8 +387,7 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
                         'nidNumber': _scanned?.nidNumber,
                         'name': _scanned?.name,
                         'dateOfBirth': _scanned?.dateOfBirth,
-                        if (_scanned?.gender != null)
-                          'gender': _scanned!.gender!.label,
+                        if (_gender != null) 'gender': _gender,
                       },
                     );
                   },
@@ -380,8 +401,7 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
                         'nidNumber': _scanned?.nidNumber,
                         'name': _scanned?.name,
                         'dateOfBirth': _scanned?.dateOfBirth,
-                        if (_scanned?.gender != null)
-                          'gender': _scanned!.gender!.label,
+                        if (_gender != null) 'gender': _gender,
                       },
                     );
                   },
@@ -689,6 +709,77 @@ class _MemberNidScanOverlayState extends State<_MemberNidScanOverlay>
   }
 }
 
+// ─── Gender toggle ───────────────────────────────────────────────────────
+
+/// Male / Female buttons shown right after an NID scan, as the card's Latin
+/// front rarely prints the gender. Used by both the Create Household and Add
+/// Member scan sheets (LEAP-145).
+class _GenderToggle extends StatelessWidget {
+  const _GenderToggle({required this.gender, required this.onChanged});
+
+  /// 'Male', 'Female', or null when none is picked.
+  final String? gender;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          EnrollmentStrings.genderLabel,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            for (final g in const ['Male', 'Female']) ...[
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => onChanged(g),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      color: gender == g
+                          ? AppColors.navy
+                          : Colors.white,
+                      border: Border.all(
+                        color: gender == g
+                            ? AppColors.navy
+                            : AppColors.border,
+                        width: 1.5,
+                      ),
+                      borderRadius: BorderRadius.circular(AppRadius.field),
+                    ),
+                    child: Center(
+                      child: Text(
+                        // Shown translated; 'Male' / 'Female' go to the form.
+                        EnrollmentStrings.optionDisplay(g),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: gender == g
+                              ? Colors.white
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (g == 'Male') const SizedBox(width: 10),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 // ─── Member scan review sheet (editable "what we found") ──────────────────────
 
 /// Slide-up sheet shown after a member NID scan: the fields OCR read, made
@@ -721,6 +812,11 @@ class _MemberReviewSheet extends StatelessWidget {
       right: 0,
       bottom: 0,
       child: Container(
+        // A bottom-only Positioned gives no height limit: without one the
+        // scroll view below never scrolls, and a tall sheet is clipped.
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -790,60 +886,7 @@ class _MemberReviewSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              // Gender selector.
-              Text(
-                EnrollmentStrings.genderLabel,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  for (final g in const ['Male', 'Female']) ...[
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => onGenderChanged(g),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          decoration: BoxDecoration(
-                            color: gender == g
-                                ? AppColors.navy
-                                : Colors.white,
-                            border: Border.all(
-                              color: gender == g
-                                  ? AppColors.navy
-                                  : AppColors.border,
-                              width: 1.5,
-                            ),
-                            borderRadius: BorderRadius.circular(AppRadius.field),
-                          ),
-                          child: Center(
-                            child: Text(
-                              g,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: gender == g
-                                    ? Colors.white
-                                    : AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (g == 'Male') const SizedBox(width: 10),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                EnrollmentStrings.nidReviewGenderHint,
-                style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
-              ),
+              _GenderToggle(gender: gender, onChanged: onGenderChanged),
               const SizedBox(height: 14),
               // Read-only DOB + NID summary.
               Container(
@@ -1584,11 +1627,17 @@ class _PostScanSheet extends StatelessWidget {
   const _PostScanSheet({
     required this.data,
     required this.existing,
+    required this.gender,
+    required this.onGenderChanged,
     required this.onLinkExisting,
     required this.onCreateNew,
   });
 
   final NidCardData? data;
+
+  /// 'Male', 'Female' or null; passed on to the member form (LEAP-145).
+  final String? gender;
+  final ValueChanged<String?> onGenderChanged;
 
   /// Non-null when the scanned NID matches a patient already registered.
   final Patient? existing;
@@ -1606,6 +1655,11 @@ class _PostScanSheet extends StatelessWidget {
       right: 0,
       bottom: 0,
       child: Container(
+        // A bottom-only Positioned gives no height limit: without one the
+        // scroll view below never scrolls, and a tall sheet is clipped.
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -1623,89 +1677,144 @@ class _PostScanSheet extends StatelessWidget {
           AppSpacing.h5xl,
           AppSpacing.h8xl,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Drag handle
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(2),
+        // Scrolls on short screens now that it also holds the gender.
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Drag handle
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          EnrollmentStrings.postScanSheetTitle,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          EnrollmentStrings.detailsReadOnDeviceLabel,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () => Navigator.of(context).pop(),
+                    child: const Icon(Icons.close, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              // Navy gradient card with the auto-filled fields
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [AppColors.navy, AppColors.navyMid],
+                  ),
+                  borderRadius: BorderRadius.circular(AppRadius.patRow),
+                ),
+                padding: const EdgeInsets.all(AppSpacing.xxxl),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _NidField(
+                      label: EnrollmentStrings.nidFieldNameLabel,
+                      value: name ?? EnrollmentStrings.nidFieldNotReadValue,
+                      dim: name == null,
+                    ),
+                    const _NidDivider(),
+                    _NidField(
+                      label: EnrollmentStrings.nidFieldDobLabel,
+                      value: dob ?? EnrollmentStrings.nidFieldNotReadValue,
+                      dim: dob == null,
+                    ),
+                    const _NidDivider(),
+                    _NidField(
+                      label: EnrollmentStrings.nidFieldNidLabel,
+                      value: nid ?? '—',
+                      emphasise: true,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              _GenderToggle(gender: gender, onChanged: onGenderChanged),
+              // Existing-registration de-duplication banner
+              if (existing != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xl,
+                    vertical: AppSpacing.lg,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.childSurface,
+                    border: Border.all(color: AppColors.infoAccent),
+                    borderRadius: BorderRadius.circular(AppRadius.field),
+                  ),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        EnrollmentStrings.postScanSheetTitle,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.navy,
-                        ),
+                      const Icon(
+                        Icons.badge_outlined,
+                        size: 16,
+                        color: AppColors.infoAccentDark,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        EnrollmentStrings.detailsReadOnDeviceLabel,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.textMuted,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              EnrollmentStrings.existingPatientFound(
+                                existingName ?? '',
+                              ),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.infoAccentDark,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              EnrollmentStrings.existingPatientHint,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppColors.infoAccentDark,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-                GestureDetector(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: const Icon(Icons.close, color: AppColors.textMuted),
-                ),
               ],
-            ),
-            const SizedBox(height: 14),
-            // Navy gradient card with the auto-filled fields
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [AppColors.navy, AppColors.navyMid],
-                ),
-                borderRadius: BorderRadius.circular(AppRadius.patRow),
-              ),
-              padding: const EdgeInsets.all(AppSpacing.xxxl),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _NidField(
-                    label: EnrollmentStrings.nidFieldNameLabel,
-                    value: name ?? EnrollmentStrings.nidFieldNotReadValue,
-                    dim: name == null,
-                  ),
-                  const _NidDivider(),
-                  _NidField(
-                    label: EnrollmentStrings.nidFieldDobLabel,
-                    value: dob ?? EnrollmentStrings.nidFieldNotReadValue,
-                    dim: dob == null,
-                  ),
-                  const _NidDivider(),
-                  _NidField(
-                    label: EnrollmentStrings.nidFieldNidLabel,
-                    value: nid ?? '—',
-                    emphasise: true,
-                  ),
-                ],
-              ),
-            ),
-            // Existing-registration de-duplication banner
-            if (existing != null) ...[
               const SizedBox(height: 10),
+              // Father / Mother cannot be OCR'd (Bengali only) — set expectation.
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
@@ -1713,130 +1822,80 @@ class _PostScanSheet extends StatelessWidget {
                   vertical: AppSpacing.lg,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.childSurface,
-                  border: Border.all(color: AppColors.infoAccent),
+                  color: AppColors.ncdSurface,
+                  border: Border.all(color: AppColors.warningBorderAlt),
                   borderRadius: BorderRadius.circular(AppRadius.field),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Icon(
-                      Icons.badge_outlined,
-                      size: 16,
-                      color: AppColors.infoAccentDark,
+                      Icons.info_outline,
+                      size: 15,
+                      color: AppColors.warningTextAlt,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            EnrollmentStrings.existingPatientFound(
-                              existingName ?? '',
-                            ),
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.infoAccentDark,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            EnrollmentStrings.existingPatientHint,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.infoAccentDark,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        EnrollmentStrings.banglaNamesHint,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.warningTextAlt,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
-            const SizedBox(height: 10),
-            // Father / Mother cannot be OCR'd (Bengali only) — set expectation.
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xl,
-                vertical: AppSpacing.lg,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.ncdSurface,
-                border: Border.all(color: AppColors.warningBorderAlt),
-                borderRadius: BorderRadius.circular(AppRadius.field),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(
-                    Icons.info_outline,
-                    size: 15,
-                    color: AppColors.warningTextAlt,
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  EnrollmentStrings.linkToHouseholdLabel,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
+                ),
+              ),
+              const SizedBox(height: 10),
+              _SheetOptionButton(
+                icon: Icons.link_rounded,
+                title: EnrollmentStrings.postScanLinkOptionTitle,
+                subtitle: EnrollmentStrings.postScanLinkOptionSubtitle,
+                bgColor: AppColors.cardSurfaceMuted,
+                onTap: onLinkExisting,
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Expanded(child: Divider(color: AppColors.border)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Text(
-                      EnrollmentStrings.banglaNamesHint,
+                      CommonStrings.or,
                       style: const TextStyle(
                         fontSize: 11,
-                        color: AppColors.warningTextAlt,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textDisabled,
                       ),
                     ),
                   ),
+                  const Expanded(child: Divider(color: AppColors.border)),
                 ],
               ),
-            ),
-            const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                EnrollmentStrings.linkToHouseholdLabel,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
+              const SizedBox(height: 10),
+              _SheetOptionButton(
+                icon: Icons.home_outlined,
+                title: EnrollmentStrings.postScanCreateOptionTitle,
+                subtitle: EnrollmentStrings.postScanCreateOptionSubtitle,
+                bgColor: Colors.white,
+                bordered: true,
+                onTap: onCreateNew,
               ),
-            ),
-            const SizedBox(height: 10),
-            _SheetOptionButton(
-              icon: Icons.link_rounded,
-              title: EnrollmentStrings.postScanLinkOptionTitle,
-              subtitle: EnrollmentStrings.postScanLinkOptionSubtitle,
-              bgColor: AppColors.cardSurfaceMuted,
-              onTap: onLinkExisting,
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Expanded(child: Divider(color: AppColors.border)),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Text(
-                    CommonStrings.or,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textDisabled,
-                    ),
-                  ),
-                ),
-                const Expanded(child: Divider(color: AppColors.border)),
-              ],
-            ),
-            const SizedBox(height: 10),
-            _SheetOptionButton(
-              icon: Icons.home_outlined,
-              title: EnrollmentStrings.postScanCreateOptionTitle,
-              subtitle: EnrollmentStrings.postScanCreateOptionSubtitle,
-              bgColor: Colors.white,
-              bordered: true,
-              onTap: onCreateNew,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
