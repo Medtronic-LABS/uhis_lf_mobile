@@ -87,6 +87,13 @@ abstract final class PatientAssistantContext {
     // NCD
     ('diagnosis', ['confirmDiagnosis']),
     ('symptoms', ['ncdSymptoms']),
+    ('takingNcdMedication', ['ncdSymptomsMedication']),
+    ('cvdRisk', ['cvdRisk']),
+    // NCD history conditions (Yes / No), shown on the visit detail sheet
+    ('heartAttack', ['heartAttack']),
+    ('stroke', ['stroke']),
+    ('kidneyDisease', ['kidneyDisease']),
+    ('copd', ['copd']),
     // Any programme
     ('referredTo', ['referralFacilityType', 'referPlace']),
     ('followUpDate', ['followUpVisit']),
