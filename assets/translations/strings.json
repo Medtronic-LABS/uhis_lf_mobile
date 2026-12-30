@@ -2571,9 +2571,17 @@
     "bn": "উপজেলা স্বাস্থ্য কমপ্লেক্স",
     "en": "Upazila Health Complex"
   },
+  "OtherServices.noSymptoms": {
+    "bn": "কোনোটি নয়",
+    "en": "None"
+  },
   "OtherServices.notReferred": {
     "bn": "রেফার করা হয়নি",
     "en": "Not Referred"
+  },
+  "OtherServices.others": {
+    "bn": "অন্যান্য",
+    "en": "Others"
   },
   "OtherServices.reasonForReferral": {
     "bn": "রেফারের কারণ",
@@ -2602,6 +2610,10 @@
   "OtherServices.selectPlaceholder": {
     "bn": "--নির্বাচন করুন--",
     "en": "--Select--"
+  },
+  "OtherServices.symptomsReported": {
+    "bn": "উল্লেখিত লক্ষণসমূহ",
+    "en": "Symptoms Reported"
   },
   "Pathway.programmeAnc": {
     "bn": "এএনসি",
@@ -14521,7 +14533,7 @@
   },
   "Performance.kpiOtherServices": {
     "bn": "সংক্রামক রোগের সেবা",
-    "en": "CD services"
+    "en": "CD Services"
   },
   "Performance.kpiNcdScreening": {
     "bn": "এনসিডি স্ক্রিনিং",

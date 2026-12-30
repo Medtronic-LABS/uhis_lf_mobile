@@ -17,7 +17,7 @@ enum ServiceStaticFilter {
   eyeScreening,
   otherServices;
 
-  /// Members screen dropdown (Leapfrog SK — no external / communicable cohorts).
+  /// Members screen dropdown for the SK, in Spice's order.
   static List<ServiceStaticFilter> allowedForSk() => const [
         ServiceStaticFilter.allMembers,
         // Spice's second option (LEAP-307): with an Add button.
@@ -31,6 +31,8 @@ enum ServiceStaticFilter {
         ServiceStaticFilter.pendingDeliveries,
         ServiceStaticFilter.ncdServices,
         ServiceStaticFilter.eyeScreening,
+        // Communicable Diseases (LEAP-312), after Eye Screening as in Spice.
+        ServiceStaticFilter.otherServices,
       ];
 
   /// FO/PO service list (no RMNCH cohorts; includes cataract).

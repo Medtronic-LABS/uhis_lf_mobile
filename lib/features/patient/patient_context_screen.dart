@@ -70,6 +70,7 @@ import '../../core/i18n/app_date_format.dart';
 import '../../core/analytics/analytics_events.dart';
 import '../../core/analytics/analytics.dart';
 import '../../core/clinical/assessment_thresholds.dart';
+import '../../core/clinical/other_services_referral.dart';
 
 /// Combined data type that can hold either a local patient or remote member.
 class PatientOrMemberData {
@@ -1887,11 +1888,16 @@ bool _shouldShowReferralStatus(Programme prog) =>
 /// Spice MemberAssessmentHistoryAdapterUtil, OTHER_SERVICES: "Reason for
 /// Referral" (the stored reasons, else "Not Referred") and, when referred,
 /// "Referred To" with the picked facility ("--" when none was picked).
+///
+/// Leapwell adds "Symptoms Reported" after the reason when [answers] (the
+/// visit's raw data) holds the screening answers; a visit known only from
+/// sync has none, and keeps Spice's rows.
 @visibleForTesting
 List<MapEntry<String, String>> otherServicesHistoryRows({
   required Object? reasons,
   required bool referred,
   String? facilityKey,
+  Map<String, dynamic> answers = const {},
 }) {
   final reasonText = parseReferralReasonTokens(reasons)
       .map((r) => r.trim())
@@ -1903,6 +1909,18 @@ List<MapEntry<String, String>> otherServicesHistoryRows({
       OtherServicesStrings.reasonForReferral,
       reasonText.isEmpty ? OtherServicesStrings.notReferred : reasonText,
     ),
+    if (_screeningAnswers(answers) case final a?)
+      if (OtherServicesReferral.reportedSymptoms(
+        a,
+        othersLabel: OtherServicesStrings.others,
+      )
+          case final symptoms?)
+        MapEntry(
+          OtherServicesStrings.symptomsReported,
+          symptoms.isEmpty
+              ? OtherServicesStrings.noSymptoms
+              : symptoms.join(', '),
+        ),
     if (referred)
       MapEntry(
         OtherServicesStrings.referredTo,
@@ -1911,6 +1929,19 @@ List<MapEntry<String, String>> otherServicesHistoryRows({
             : OtherServicesStrings.facility(key),
       ),
   ];
+}
+
+/// The screening answers in a visit's raw data: under `screeningQuestions`
+/// (saved on this phone), inside `other_services`, or flat.
+Map<String, dynamic>? _screeningAnswers(Map<String, dynamic> raw) {
+  for (final m in [
+    raw['screeningQuestions'],
+    if (raw['other_services'] case final Map os) os['screeningQuestions'],
+    raw,
+  ]) {
+    if (m is Map && m.isNotEmpty) return Map<String, dynamic>.from(m);
+  }
+  return null;
 }
 
 /// The visit/encounter id for [a], for looking up a
@@ -4634,6 +4665,7 @@ class _TimelineEventSheet extends StatelessWidget {
             assessment.notes,
         referred: status == 'referred' || raw['isReferred'] == true,
         facilityKey: raw['referralFacilityType']?.toString(),
+        answers: raw,
       ));
     }
 
