@@ -53,6 +53,13 @@ void main() {
     );
   });
 
+  test('Child Health is left as on develop, even when its card is hidden',
+      () {
+    // 30 months: card hidden (under 25 months only), but sync marks
+    // under-5s as enrolled; the selection is not changed.
+    expect(withoutHiddenCards({Programme.imci}, _ctx(30)), {Programme.imci});
+  });
+
   test('services without a card of their own keep their own rules', () {
     expect(
       withoutHiddenCards({Programme.pw, Programme.epi}, _ctx(12)),

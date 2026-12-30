@@ -3744,6 +3744,12 @@ enum _GreetWarmlyService { pregnancy, postpartum, general }
 abstract final class SymptomPickerStrings {
   SymptomPickerStrings._();
 
+  /// Step 1 Continue with no service selected (LEAP-331).
+  static String get noServiceSelected => getTranslatedString(
+        'SymptomPicker.noServiceSelected',
+        'No service selected. Select a service to continue.',
+      );
+
   // ── AI Scribe triage banner (spec §4.1.2 / §5.1.1) ───────────────────────
   static String scribeBannerTitleFor({required bool isFemale}) => isFemale
       ? getTranslatedString('SymptomPicker.scribeBannerTitleFemale', '🎙 AI Scribe — tap and let her speak')

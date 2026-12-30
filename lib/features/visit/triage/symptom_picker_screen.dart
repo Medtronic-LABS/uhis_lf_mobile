@@ -931,6 +931,25 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
     bool vaccinationOnly = false,
     bool vaccinationSelected = false,
   }) async {
+    // No service left to open (nothing picked, or only hidden / locked
+    // ones): stay on Step 1 and say so, like "No eligible programmes".
+    if (!vaccinationOnly && !vaccinationSelected && _patientContext != null) {
+      var usable = withoutHiddenCards(_selectedProgrammes, _patientContext!);
+      if (_ncdServiceGap.locked) {
+        usable = Set<Programme>.from(usable)..remove(Programme.ncd);
+      }
+      if (usable.isEmpty) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            content: Text(SymptomPickerStrings.noServiceSelected),
+            duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+          ));
+        return;
+      }
+    }
+
     // If the rule engine produced no pathways but the patient has enrolled
     // programmes, synthesize a pathway from enrolment so the form always
     // opens the correct section (guards against sex/data quality issues
@@ -2615,6 +2634,10 @@ bool programmeCardVisible(Programme p, PatientContext ctx) {
 
 /// [selected] without programmes whose card is hidden for [ctx]. Programmes
 /// with no card of their own (PW, EPI, ...) keep their own rules.
+///
+/// Child Health (IMCI) is left as it was: sync marks every under-5 as
+/// enrolled while its card shows under 25 months, and which age is right is
+/// still to be confirmed, so its selection is not changed here.
 @visibleForTesting
 Set<Programme> withoutHiddenCards(
   Set<Programme> selected,
@@ -2622,7 +2645,8 @@ Set<Programme> withoutHiddenCards(
 ) =>
     {
       for (final p in selected)
-        if (!_kProgrammeCardProgrammes.contains(p) ||
+        if (p == Programme.imci ||
+            !_kProgrammeCardProgrammes.contains(p) ||
             programmeCardVisible(p, ctx))
           p,
     };

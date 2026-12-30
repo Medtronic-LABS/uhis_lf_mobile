@@ -3207,6 +3207,10 @@
     "bn": "আজ তার কেমন লাগছে? 🎙️",
     "en": "How is he feeling today? 🎙️"
   },
+  "SymptomPicker.noServiceSelected": {
+    "bn": "কোনো সেবা নির্বাচন করা হয়নি। চালিয়ে যেতে একটি সেবা নির্বাচন করুন।",
+    "en": "No service selected. Select a service to continue."
+  },
   "SymptomPicker.scribeBannerTitleFemale": {
     "bn": "🎙 AI স্ক্রাইব — ট্যাপ করুন এবং তাকে বলতে দিন",
     "en": "🎙 AI Scribe — tap and let her speak"
