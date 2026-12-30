@@ -5110,6 +5110,11 @@ abstract final class UnifiedFormStrings {
         return getTranslatedString('UnifiedForm.badgeEyeCare', 'Eye Care');
       case 'family_planning':
         return getTranslatedString('UnifiedForm.badgeFamilyPlanning', 'FP');
+      // Communicable Diseases (LEAP-312): the Members filter's label and
+      // Bangla, so the form divider doesn't fall back to "OTHER_SERVICES".
+      case 'other_services':
+        return getTranslatedString(
+            'ServiceFilter.otherServices', 'Communicable Diseases');
       case 'pwProfile':
         return getTranslatedString('UnifiedForm.badgeProfile', 'Profile');
       default:

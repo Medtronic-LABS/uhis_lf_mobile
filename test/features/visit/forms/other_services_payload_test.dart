@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uhis_next/core/constants/app_strings.dart';
 import 'package:uhis_next/core/db/local_assessment_dao.dart';
 import 'package:uhis_next/core/models/programme.dart';
 import 'package:uhis_next/features/visit/assessment_repository.dart';
@@ -211,5 +212,13 @@ void main() {
       );
       expect(AssessmentRepository.anyVisitToday(const [], now), isFalse);
     });
+  });
+
+  test('the form divider is labelled Communicable Diseases, not the id', () {
+    // Before, the label fell back to formType.toUpperCase(): OTHER_SERVICES.
+    expect(
+      UnifiedFormStrings.programmeBadgeLabel('other_services'),
+      'Communicable Diseases',
+    );
   });
 }
