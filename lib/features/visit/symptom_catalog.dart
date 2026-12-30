@@ -100,6 +100,7 @@ class SymptomCatalog {
       case Programme.familyPlanning:
       case Programme.cataract:
       case Programme.eyeCare:
+      case Programme.otherServices:
       case Programme.unknown:
         return []; // Generic/empty
     }
@@ -343,6 +344,8 @@ class VitalCatalog {
       case Programme.epi:
       case Programme.nutrition:
       case Programme.familyPlanning:
+      // Communicable Diseases is Yes/No screening only (Spice).
+      case Programme.otherServices:
         break;
       case Programme.cataract:
       case Programme.eyeCare:

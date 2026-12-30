@@ -11,7 +11,8 @@ import 'package:uhis_next/core/db/local_assessment_dao.dart';
 void main() {
   // Source: Spice backend fhir-mapper
   // assessment/service/impl/AssessmentServiceImpl.java, createAssessment
-  // `switch (assessmentType)` on Constants.* (checked 2026-12-18). Update
+  // `switch (assessmentType)` on Constants.* (checked 2026-12-18;
+  // OTHER_SERVICES on upstream/uhis-dev 2026-12-22). Update
   // this set when that switch changes.
   const backendTypes = {
     'ANC',
@@ -23,6 +24,7 @@ void main() {
     'FAMILY_PLANNING',
     'ICCM',
     'NCD',
+    'OTHER_SERVICES',
     'OTHER_SYMPTOMS',
     'PNC_MOTHER',
     'PNC_NEONATE',

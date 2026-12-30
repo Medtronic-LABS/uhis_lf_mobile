@@ -70,6 +70,7 @@ abstract final class ServiceSelectionResolver {
     Programme.familyPlanning: 45,
     Programme.cataract: 46,
     Programme.eyeCare: 47,
+    Programme.otherServices: 48,
     Programme.epi: 100,
     Programme.unknown: 999,
   };

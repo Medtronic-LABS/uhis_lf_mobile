@@ -516,6 +516,7 @@ abstract final class UnifiedSectionRules {
     'cataract' => 'Cataract',
     'eye_care' => 'Eye Care',
     'family_planning' => 'Family Planning',
+    'other_services' => 'Communicable Diseases',
     'pwProfile' => 'PW Profile',
     _ => formType.toUpperCase(),
   };

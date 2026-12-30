@@ -11458,5 +11458,511 @@
       }
     ],
     "condition": []
+  },
+  "osQ1Fever": {
+    "id": "osQ1Fever",
+    "label": "Is the fever or body temperature higher than 100°F?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Is the fever or body temperature higher than 100°F?",
+    "family": "screeningQuestions",
+    "orderId": 1,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "জ্বর বা তাপমাত্রা ১০০ ডিগ্রি ফারেনহাইটের বেশি কি?",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ2Diarrhea": {
+    "id": "osQ2Diarrhea",
+    "label": "Is there diarrhea or vomiting?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Is there diarrhea or vomiting?",
+    "family": "screeningQuestions",
+    "orderId": 2,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "পাতলা পায়খানা বা বমি আছে কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ3HeadacheFever": {
+    "id": "osQ3HeadacheFever",
+    "label": "Is there a severe headache along with the fever?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Is there a severe headache along with the fever?",
+    "family": "screeningQuestions",
+    "orderId": 3,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "জ্বরের সাথে অতিরিক্ত মাথা ব্যাথা আছে কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ4BlistersRashes": {
+    "id": "osQ4BlistersRashes",
+    "label": "Are there any fluid-filled blisters or red rashes on the body?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Are there any fluid-filled blisters or red rashes on the body?",
+    "family": "screeningQuestions",
+    "orderId": 4,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "শরীরের উপরে মেঘতা ফোসকাড়ি বা লাল লাল দাগ/গাঁটা আছে কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ5Cough": {
+    "id": "osQ5Cough",
+    "label": "Is there excessive cough or sputum?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Is there excessive cough or sputum?",
+    "family": "screeningQuestions",
+    "orderId": 5,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "অতিরিক্ত কাশি বা কফ আছে কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ6ChestWall": {
+    "id": "osQ6ChestWall",
+    "label": "Does the lower chest wall cave in during breathing?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Does the lower chest wall cave in during breathing?",
+    "family": "screeningQuestions",
+    "orderId": 6,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "বুকের নিচের অংশ ভিতরে ঢেবে যায় কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ7RapidBreathing": {
+    "id": "osQ7RapidBreathing",
+    "label": "Is the person breathing very rapidly?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Is the person breathing very rapidly?",
+    "family": "screeningQuestions",
+    "orderId": 7,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "অতি দ্রুত শ্বাস-শ্বাস নিচ্ছে কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ8Convulsions": {
+    "id": "osQ8Convulsions",
+    "label": "Are there convulsions/seizures with the fever?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Are there convulsions/seizures with the fever?",
+    "family": "screeningQuestions",
+    "orderId": 8,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "জ্বরের সাথে খিঁচুনি আছে কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ9Itching": {
+    "id": "osQ9Itching",
+    "label": "Is there itching? If yes, is it worse at night or do other family members also have itching?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Is there itching? If yes, is it worse at night or do other family members also have itching?",
+    "family": "screeningQuestions",
+    "orderId": 9,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "চুলকানি আছে কিনা, থাকলে রাতে বাড়ে কিনা বা পরিবারের অন্যান্য সদস্যের আছে কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ10CoughTwoWeeks": {
+    "id": "osQ10CoughTwoWeeks",
+    "label": "Has the cough lasted for more than 2 weeks?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Has the cough lasted for more than 2 weeks?",
+    "family": "screeningQuestions",
+    "orderId": 10,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "২ সপ্তাহের বেশি কাশি আছে কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ11WeightLoss": {
+    "id": "osQ11WeightLoss",
+    "label": "Is the person losing weight rapidly?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Is the person losing weight rapidly?",
+    "family": "screeningQuestions",
+    "orderId": 11,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "দ্রুত ওজন কমে যাচ্ছে কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ12AfternoonFever": {
+    "id": "osQ12AfternoonFever",
+    "label": "Is there fever in the afternoon/evening, and does it subside after sweating?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Is there fever in the afternoon/evening, and does it subside after sweating?",
+    "family": "screeningQuestions",
+    "orderId": 12,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "সন্ধ্যার পর অনিয়মিতভাবে জ্বর আছে কিনা এবং ঘাম দিয়ে ছেড় যায় কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ13EyeProblem": {
+    "id": "osQ13EyeProblem",
+    "label": "Is there any eye problem?",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Is there any eye problem?",
+    "family": "screeningQuestions",
+    "orderId": 13,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "চোখের সমস্যা আছে কিনা।",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ]
+  },
+  "osQ14Others": {
+    "id": "osQ14Others",
+    "label": "Others",
+    "widgetHint": "SingleSelectionView",
+    "fieldName": "Others",
+    "family": "screeningQuestions",
+    "orderId": 14,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "visible",
+    "titleCulture": "অন্যান্য",
+    "errorMessage": "Please select a valid option",
+    "errorMessageCulture": "অনুগ্রহ করে বৈধ নির্বাচন করুন",
+    "isSummary": true,
+    "optionType": "boolean",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ],
+    "optionsList": [
+      {
+        "cultureValue": "হ্যাঁ",
+        "id": "yes",
+        "name": "Yes"
+      },
+      {
+        "cultureValue": "না",
+        "id": "no",
+        "name": "No"
+      }
+    ],
+    "condition": [
+      {
+        "eq": "yes",
+        "targetId": "osQ14OthersDescription",
+        "visibility": "visible"
+      }
+    ]
+  },
+  "osQ14OthersDescription": {
+    "id": "osQ14OthersDescription",
+    "label": "Others - description",
+    "widgetHint": "EditText",
+    "fieldName": "Others description",
+    "family": "screeningQuestions",
+    "orderId": 15,
+    "isMandatory": true,
+    "isEnabled": true,
+    "visibility": "gone",
+    "titleCulture": "অন্যান্য - বর্ণনা",
+    "isSummary": true,
+    "inputType": "text",
+    "maxLength": 250,
+    "hint": "Describe the observation (max 250 characters)",
+    "hintCulture": "পর্যবেক্ষণ বর্ণনা করুন (সর্বোচ্চ ২৫০ অক্ষর)",
+    "programmes": [
+      {
+        "id": "other_services",
+        "workflowName": "Communicable Diseases"
+      }
+    ]
   }
 }

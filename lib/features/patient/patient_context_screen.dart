@@ -758,11 +758,20 @@ class _PatientContextScreenState
         // that hasn't synced yet (its own MemberAssessment.id is only this
         // draft row's local UUID, not the visit id).
         String? encounterId;
+        // Communicable Diseases' picked facility lives in the summary; the
+        // history sheet's "Referred To" reads it (synced rows carry it
+        // top-level from the server).
+        String? osFacility;
         final odRaw = d.otherDetails;
         if (odRaw != null && odRaw.isNotEmpty) {
           try {
             final decoded = jsonDecode(odRaw);
-            if (decoded is Map) encounterId = decoded['encounterId'] as String?;
+            if (decoded is Map) {
+              encounterId = decoded['encounterId'] as String?;
+              if (d.assessmentType.toUpperCase() == 'OTHER_SERVICES') {
+                osFacility = decoded['referralFacilityType']?.toString();
+              }
+            }
           } catch (_) {}
         }
 
@@ -773,6 +782,7 @@ class _PatientContextScreenState
           'assessmentDetails': details,
           if (customStatus != null) 'customStatus': customStatus,
           if (encounterId != null) 'encounterId': encounterId,
+          'referralFacilityType': ?osFacility,
           if (myName.isNotEmpty) 'serviceProvidedByName': myName,
           'serviceProvidedByRole': HouseholdWireBuilder.skRole,
         };
@@ -1870,7 +1880,38 @@ String? _pncVisitNumberFrom(MemberAssessment a, Map<String, dynamic> raw) {
 /// RMNCH and family-planning services omit referral status from history
 /// summaries — mirrors Spice `MemberAssessmentHistoryAdapterUtil.shouldShowReferralStatus`.
 bool _shouldShowReferralStatus(Programme prog) =>
-    prog != Programme.familyPlanning;
+    prog != Programme.familyPlanning &&
+    // Communicable Diseases has its own Spice rows (no status row).
+    prog != Programme.otherServices;
+
+/// Spice MemberAssessmentHistoryAdapterUtil, OTHER_SERVICES: "Reason for
+/// Referral" (the stored reasons, else "Not Referred") and, when referred,
+/// "Referred To" with the picked facility ("--" when none was picked).
+@visibleForTesting
+List<MapEntry<String, String>> otherServicesHistoryRows({
+  required Object? reasons,
+  required bool referred,
+  String? facilityKey,
+}) {
+  final reasonText = parseReferralReasonTokens(reasons)
+      .map((r) => r.trim())
+      .where((r) => r.isNotEmpty)
+      .join(', ');
+  final key = facilityKey?.trim();
+  return [
+    MapEntry(
+      OtherServicesStrings.reasonForReferral,
+      reasonText.isEmpty ? OtherServicesStrings.notReferred : reasonText,
+    ),
+    if (referred)
+      MapEntry(
+        OtherServicesStrings.referredTo,
+        key == null || key.isEmpty || key == '-1'
+            ? '--'
+            : OtherServicesStrings.facility(key),
+      ),
+  ];
+}
 
 /// The visit/encounter id for [a], for looking up a
 /// [TeleconsultPrescriptionDao] row. For a server-synced assessment,
@@ -4365,11 +4406,13 @@ class _TimelineEventSheet extends StatelessWidget {
       PatientDetailStrings.copd,
       valueMapper: ClinicalStatusStrings.label,
     );
-    addIfPresent(
-      'referralFacilityType',
-      PatientDetailStrings.referredTo,
-      valueMapper: RmnchReferralFacility.resolveReferredToLabel,
-    );
+    if (prog != Programme.otherServices) {
+      addIfPresent(
+        'referralFacilityType',
+        PatientDetailStrings.referredTo,
+        valueMapper: RmnchReferralFacility.resolveReferredToLabel,
+      );
+    }
 
     // ── ANC / PW obstetric ─────────────────────────────────────────────────
     addIfPresent('hemoglobin', PatientDetailStrings.hb);
@@ -4579,6 +4622,21 @@ class _TimelineEventSheet extends StatelessWidget {
       }
     }
 
+    // ── Communicable Diseases (Spice history rows) ────────────────────────
+    if (prog == Programme.otherServices) {
+      final status =
+          (raw['referralStatus']?.toString() ?? assessment.status ?? '')
+              .trim()
+              .toLowerCase();
+      entries.addAll(otherServicesHistoryRows(
+        reasons: raw['referralReason'] ??
+            raw['referredReasons'] ??
+            assessment.notes,
+        referred: status == 'referred' || raw['isReferred'] == true,
+        facilityKey: raw['referralFacilityType']?.toString(),
+      ));
+    }
+
     // ── customStatus — only if distinct from referralStatus (avoid duplicate) ──
     final cs = raw['customStatus'];
     if (cs is List && cs.isNotEmpty) {
@@ -4698,7 +4756,10 @@ class _TimelineEventSheet extends StatelessWidget {
                       fontStyle: FontStyle.italic,
                     ),
                   ),
-                if (assessment.notes != null && assessment.notes!.isNotEmpty) ...[
+                // Communicable Diseases shows its reasons as a row above.
+                if (prog != Programme.otherServices &&
+                    assessment.notes != null &&
+                    assessment.notes!.isNotEmpty) ...[
                   const Divider(height: 24),
                   Text(
                     PatientProfileStrings.notesLabel,

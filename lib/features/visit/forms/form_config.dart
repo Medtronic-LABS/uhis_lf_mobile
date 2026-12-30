@@ -358,6 +358,7 @@ class FieldDef {
     this.isSummary = false,
     this.minDays,
     this.disableFutureDate = false,
+    this.maxLength,
   });
 
   final String id;
@@ -457,6 +458,10 @@ class FieldDef {
   /// date is today (past/today-only).
   final bool disableFutureDate;
 
+  /// Most characters a free-text field takes (Spice `maxLength`, e.g. 250
+  /// for the Communicable Diseases "Others" description). Null = no limit.
+  final int? maxLength;
+
   /// This definition with [options] swapped in — used to apply a layout's
   /// [FieldRef.options] override without mutating the shared library entry.
   FieldDef withOptions(List<FieldOption> options) => FieldDef(
@@ -481,6 +486,7 @@ class FieldDef {
         isSummary: isSummary,
         minDays: minDays,
         disableFutureDate: disableFutureDate,
+        maxLength: maxLength,
       );
 
   factory FieldDef.fromJson(String id, Map<String, dynamic> json) {
@@ -530,6 +536,7 @@ class FieldDef {
       isSummary: json['isSummary'] as bool? ?? false,
       minDays: (json['minDays'] as num?)?.toInt(),
       disableFutureDate: json['disableFutureDate'] as bool? ?? false,
+      maxLength: (json['maxLength'] as num?)?.toInt(),
     );
   }
 }

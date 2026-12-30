@@ -1931,6 +1931,10 @@
     "bn": "কিউআর কোড স্ক্যান করুন",
     "en": "Scan QR Code"
   },
+  "FormSection.screeningQuestions": {
+    "bn": "স্ক্রিনিং প্রশ্নাবলী",
+    "en": "Screening Questions"
+  },
   "FormSection.tbScreening": {
     "bn": "যক্ষ্মার লক্ষণ স্ক্রিনিং",
     "en": "TB Symptom Screening"
@@ -2538,6 +2542,66 @@
   "Onboarding.title": {
     "bn": "আপনার অ্যাকাউন্ট সুরক্ষিত করুন",
     "en": "Secure Your Account"
+  },
+  "OtherServices.facilityCommunityClinic": {
+    "bn": "কমিউনিটি ক্লিনিক",
+    "en": "Community Clinic"
+  },
+  "OtherServices.facilityDistrictHospital": {
+    "bn": "জেলা হাসপাতাল",
+    "en": "District Hospital"
+  },
+  "OtherServices.facilityPhysician": {
+    "bn": "চিকিৎসক",
+    "en": "Physician"
+  },
+  "OtherServices.facilityPspCamp": {
+    "bn": "পিএসপি ক্যাম্প",
+    "en": "PSP Camp"
+  },
+  "OtherServices.facilityTbDiagnosticCenter": {
+    "bn": "টিবি নির্ণয় কেন্দ্র",
+    "en": "TB Diagnostic Center"
+  },
+  "OtherServices.facilityUhfwc": {
+    "bn": "ইউএইচএফডব্লিউসি",
+    "en": "UHFWC"
+  },
+  "OtherServices.facilityUpazilaHealthComplex": {
+    "bn": "উপজেলা স্বাস্থ্য কমপ্লেক্স",
+    "en": "Upazila Health Complex"
+  },
+  "OtherServices.notReferred": {
+    "bn": "রেফার করা হয়নি",
+    "en": "Not Referred"
+  },
+  "OtherServices.reasonForReferral": {
+    "bn": "রেফারের কারণ",
+    "en": "Reason for Referral"
+  },
+  "OtherServices.referTb": {
+    "bn": "টিবি মূল্যায়নের জন্য উপজেলা স্বাস্থ্য কমপ্লেক্স/টিবি নির্ণয় কেন্দ্রে রেফার করুন।",
+    "en": "Refer to UHC/TB Diagnostic Center for TB evaluation."
+  },
+  "OtherServices.referralHealthFacility": {
+    "bn": "রেফারেল স্বাস্থ্য কেন্দ্র",
+    "en": "Referral Health Facility"
+  },
+  "OtherServices.referredFurther": {
+    "bn": "আরও মূল্যায়নের জন্য রেফার করা হয়েছে",
+    "en": "Referred for Further Assessment"
+  },
+  "OtherServices.referredTo": {
+    "bn": "রেফার করা হয়েছে",
+    "en": "Referred To"
+  },
+  "OtherServices.selectFacilityError": {
+    "bn": "অনুগ্রহ করে একটি সঠিক স্বাস্থ্যসেবা কেন্দ্র নির্বাচন করুন",
+    "en": "Please select a valid site"
+  },
+  "OtherServices.selectPlaceholder": {
+    "bn": "--নির্বাচন করুন--",
+    "en": "--Select--"
   },
   "Pathway.programmeAnc": {
     "bn": "এএনসি",
@@ -4826,6 +4890,10 @@
   "Worklist.programmeNutrition": {
     "bn": "পুষ্টি",
     "en": "Nutrition"
+  },
+  "Worklist.programmeOtherServices": {
+    "bn": "সংক্রামক রোগ",
+    "en": "Communicable Diseases"
   },
   "Worklist.programmePnc": {
     "bn": "পিএনসি",

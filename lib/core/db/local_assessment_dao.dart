@@ -537,6 +537,9 @@ class LocalAssessmentEntity {
     if (decoded.isNotEmpty) return decoded;
     final t = assessmentType.toUpperCase();
     if (t == 'CHILDHOOD_VISIT' || t == 'CHILD_MENU') return null;
+    // Spice AssessmentStatusGenerator has no other_services branch either;
+    // its Referred / Recovered travels as patientStatus.
+    if (t == 'OTHER_SERVICES') return null;
     if (isReferred) return ['Referred'];
     if (t == 'FAMILY_PLANNING' || t == 'FP') {
       return [_familyPlanningStatus(details)];
@@ -655,6 +658,9 @@ class LocalAssessmentEntity {
       // Eye care: FormResultComposer.addToMenuGroup(menuType = "eye_care")
       // nests the eyeCare / generalInformation card families under the menu id.
       'EYE_CARE' => 'eye_care',
+      // Communicable Diseases: Spice groupValues(menuType = "other_services");
+      // the backend reads assessmentDetails.other_services.screeningQuestions.
+      'OTHER_SERVICES' => 'other_services',
       'CHILD_IMMUNIZATION' => 'childImmunization',
       // All others — TB, EPI, CATARACT — are flat pass-through
       // (Android OfflineSyncRepository default branch).

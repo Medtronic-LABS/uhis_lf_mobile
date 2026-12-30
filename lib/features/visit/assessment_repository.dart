@@ -215,6 +215,7 @@ class AssessmentRepository extends ChangeNotifier {
     required bool isReferred,
     String? referralFacilityType,
     String? referredSiteId,
+    String? otherServicesFacilityType,
   }) async {
     final position = await LocationService.getCurrentPosition(source: 'visit');
     final rows = await _dao.forEncounter(encounterId);
@@ -231,6 +232,7 @@ class AssessmentRepository extends ChangeNotifier {
         ),
         referralFacilityType: referralFacilityType,
         referredSiteId: referredSiteId,
+        otherServicesFacilityType: otherServicesFacilityType,
       ),
     );
     // Android updateOtherAssessmentDetails overwrites lat/lng with lastLocation
@@ -809,6 +811,42 @@ class AssessmentRepository extends ChangeNotifier {
           DateTime.fromMillisecondsSinceEpoch(r.occurredAt!),
     ];
     return (device: device, synced: synced);
+  }
+
+  /// True when [patientId] already had a Communicable Diseases visit
+  /// (`OTHER_SERVICES`) today, on this device or synced. Spice hides the
+  /// service then (`checkIfLastServiceProvidedIsAfter`, threshold 1 day).
+  Future<bool> otherServicesVisitedToday(
+    String patientId, {
+    String? alsoId,
+    Iterable<String>? extraIds,
+    DateTime? now,
+  }) async {
+    final ids = _idsFor(patientId, alsoId, extraIds: extraIds);
+    if (ids.isEmpty) return false;
+    bool isOs(String? kind) {
+      final k = kind?.trim().toUpperCase();
+      return k == 'OTHER_SERVICES' || k == 'OTHERSERVICES';
+    }
+    final times = [
+      for (final r in await _localRows(ids))
+        if (isOs(r.assessmentType) && r.createdAt != null) r.createdAt!,
+      for (final r in await _historyRows(ids))
+        if (isOs(r.kind) && r.occurredAt != null)
+          DateTime.fromMillisecondsSinceEpoch(r.occurredAt!),
+    ];
+    return anyVisitToday(times, now ?? DateTime.now());
+  }
+
+  /// Spice `isIsoOffsetDateTimeOnLocalCalendarAfter(visit, today - 1 day)`:
+  /// a visit on today's local calendar day (or later) counts.
+  @visibleForTesting
+  static bool anyVisitToday(Iterable<DateTime> visits, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    return visits.any((v) {
+      final l = v.toLocal();
+      return !DateTime(l.year, l.month, l.day).isBefore(today);
+    });
   }
 
   /// Number of childhood visits already recorded for [patientId], across this

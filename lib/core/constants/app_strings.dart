@@ -6810,6 +6810,11 @@ abstract final class ProgrammeLabels {
         return getTranslatedString('Worklist.programmeCataract', 'Cataract');
       case Programme.eyeCare:
         return getTranslatedString('Worklist.programmeEyeCare', 'Eye Care');
+      case Programme.otherServices:
+        return getTranslatedString(
+          'Worklist.programmeOtherServices',
+          'Communicable Diseases',
+        );
       case Programme.unknown:
         return getTranslatedString(
             'Worklist.programmeUnknown', 'Scheduled Visit');
@@ -7776,4 +7781,80 @@ abstract final class NcdScanStrings {
       getTranslatedString('Ncd.glucoseLabel', 'Blood glucose');
   static String get notFoundValue =>
       getTranslatedString('Ncd.notFoundValue', 'Not found');
+}
+
+/// Communicable Diseases (Spice other_services) copy. Bangla is Spice's.
+abstract final class OtherServicesStrings {
+  OtherServicesStrings._();
+  static String get notReferred =>
+      getTranslatedString('OtherServices.notReferred', 'Not Referred');
+  static String get referTb =>
+      getTranslatedString(
+        'OtherServices.referTb',
+        'Refer to UHC/TB Diagnostic Center for TB evaluation.',
+      );
+  static String get referredFurther =>
+      getTranslatedString(
+        'OtherServices.referredFurther',
+        'Referred for Further Assessment',
+      );
+  static String get referralHealthFacility =>
+      getTranslatedString(
+        'OtherServices.referralHealthFacility',
+        'Referral Health Facility',
+      );
+  static String get facilityTbDiagnosticCenter =>
+      getTranslatedString(
+        'OtherServices.facilityTbDiagnosticCenter',
+        'TB Diagnostic Center',
+      );
+  static String get facilityUpazilaHealthComplex =>
+      getTranslatedString(
+        'OtherServices.facilityUpazilaHealthComplex',
+        'Upazila Health Complex',
+      );
+  static String get facilityDistrictHospital =>
+      getTranslatedString(
+        'OtherServices.facilityDistrictHospital',
+        'District Hospital',
+      );
+  static String get facilityPhysician =>
+      getTranslatedString('OtherServices.facilityPhysician', 'Physician');
+  static String get facilityCommunityClinic =>
+      getTranslatedString(
+        'OtherServices.facilityCommunityClinic',
+        'Community Clinic',
+      );
+  static String get facilityUhfwc =>
+      getTranslatedString('OtherServices.facilityUhfwc', 'UHFWC');
+  static String get facilityPspCamp =>
+      getTranslatedString('OtherServices.facilityPspCamp', 'PSP Camp');
+
+  static String get reasonForReferral => getTranslatedString(
+        'OtherServices.reasonForReferral',
+        'Reason for Referral',
+      );
+  static String get referredTo =>
+      getTranslatedString('OtherServices.referredTo', 'Referred To');
+  static String get selectPlaceholder => getTranslatedString(
+        'OtherServices.selectPlaceholder',
+        '--Select--',
+      );
+  static String get selectFacilityError => getTranslatedString(
+        'OtherServices.selectFacilityError',
+        'Please select a valid site',
+      );
+
+  /// Label for a facility key from OtherServicesReferral (the stored
+  /// value stays the English key, as Spice).
+  static String facility(String key) => switch (key) {
+        'TB Diagnostic Center' => facilityTbDiagnosticCenter,
+        'Upazila Health Complex' => facilityUpazilaHealthComplex,
+        'District Hospital' => facilityDistrictHospital,
+        'Physician' => facilityPhysician,
+        'Community Clinic' => facilityCommunityClinic,
+        'UHFWC' => facilityUhfwc,
+        'PSP Camp' => facilityPspCamp,
+        _ => key,
+      };
 }

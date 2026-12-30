@@ -257,6 +257,10 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
   /// visit, and after 2 NCD visits in a day.
   NcdServiceGap _ncdServiceGap = NcdServiceGap.open;
 
+  /// The member already had Communicable Diseases today: its card is
+  /// hidden, as Spice hides the menu tile.
+  bool _otherServicesDoneToday = false;
+
   /// The NCD visit times [_ncdServiceGap] was evaluated from, kept so the
   /// lock can be re-evaluated when it is due to lift.
   ({List<DateTime> device, List<DateTime> synced}) _ncdVisits =
@@ -409,6 +413,10 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
         patientId: ctx.patientId,
         aliasIds: aliasIds,
       );
+      final otherServicesDoneToday = await _computeOtherServicesDoneToday(
+        patientId: ctx.patientId,
+        aliasIds: aliasIds,
+      );
       // Pregnancy Outcome is an explicit SK choice — never auto-on.
       // Postpartum mothers get PNC via [enrolledSeed], not this flag.
       final isMale = ctx.sex == Sex.male;
@@ -449,6 +457,9 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
         }
         // An enrolled NCD patient is pre-selected; a locked card must not be.
         if (ncdServiceGap.locked) _selectedProgrammes.remove(Programme.ncd);
+        if (otherServicesDoneToday) {
+          _selectedProgrammes.remove(Programme.otherServices);
+        }
         _pathwayActivatedProgrammes
           ..clear()
           ..addAll(gatedPathwaySet);
@@ -457,6 +468,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
         _ancVisitedToday = ancToday;
         _ancRevisitStatus = ancRevisitStatus;
         _ncdServiceGap = ncdServiceGap;
+        _otherServicesDoneToday = otherServicesDoneToday;
         // Spice `MetaRepository.setCustomStatus` — only RMNCH-relevant episodes
         // gate PW/ANC/PO/FP; stale open rows are ignored for Step 1.
         _openPregnancyEpisode = relevantEpisode;
@@ -1143,6 +1155,26 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
       ))
           .tooSoon;
 
+  /// Whether the member had Communicable Diseases today. False when the
+  /// lookup fails, so the service stays available.
+  Future<bool> _computeOtherServicesDoneToday({
+    required String patientId,
+    required List<String> aliasIds,
+  }) async {
+    try {
+      return await context
+          .read<AssessmentRepository>()
+          .otherServicesVisitedToday(
+            patientId,
+            alsoId: widget.memberId,
+            extraIds: aliasIds,
+          );
+    } catch (e) {
+      debugPrint('[SymptomPicker] Communicable Diseases lookup failed: $e');
+      return false;
+    }
+  }
+
   /// The NCD lock for this member, from every NCD visit saved on this device
   /// or synced from the server. Open when the lookup fails: a missed lock
   /// is the old behaviour, a wrong lock would stop a needed visit.
@@ -1464,6 +1496,7 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
                         isDelivery: _isDelivery,
                         ancRevisitStatus: _ancRevisitStatus,
                         ncdServiceGap: _ncdServiceGap,
+                        otherServicesDoneToday: _otherServicesDoneToday,
                         recheckNcdLock: _recheckNcdLock,
                         openPregnancyEpisode: _openPregnancyEpisode,
                         onProgrammeToggle: (programme, selected) {
@@ -2571,6 +2604,8 @@ const _kAllServiceCards = [
   _ServiceCardDef(kind: _ServiceCardKind.programme,   emoji: '💊', label: 'NCD',               programme: Programme.ncd),
   _ServiceCardDef(kind: _ServiceCardKind.programme,   emoji: '👁️', label: 'Eye Care',          programme: Programme.eyeCare),
   _ServiceCardDef(kind: _ServiceCardKind.programme,   emoji: '🔍', label: 'Cataract',           programme: Programme.cataract),
+  // Communicable Diseases (Spice other_services): every member, SK only.
+  _ServiceCardDef(kind: _ServiceCardKind.programme,   emoji: '🦠', label: 'Communicable Diseases', programme: Programme.otherServices),
   // Young-child cards — shown only when ctx.isYoungChild
   _ServiceCardDef(kind: _ServiceCardKind.vaccination, emoji: '💉', label: 'Vaccination'),
   _ServiceCardDef(kind: _ServiceCardKind.programme,   emoji: '🧒', label: 'Child Health',      programme: Programme.imci),
@@ -2586,6 +2621,7 @@ class _InlineServiceSelector extends StatelessWidget {
     required this.isDelivery,
     this.ancRevisitStatus = _AncRevisitStatus.unknown,
     this.ncdServiceGap = NcdServiceGap.open,
+    this.otherServicesDoneToday = false,
     this.recheckNcdLock,
     this.openPregnancyEpisode,
     required this.onProgrammeToggle,
@@ -2613,6 +2649,9 @@ class _InlineServiceSelector extends StatelessWidget {
 
   /// Locks the NCD card inside Spice's 2-hour gap / 2-per-day cap.
   final NcdServiceGap ncdServiceGap;
+
+  /// Hides the Communicable Diseases card (done today, as Spice).
+  final bool otherServicesDoneToday;
 
   /// Re-checks the NCD lock against the clock on a tap of the locked card;
   /// returns whether it still holds.
@@ -2660,6 +2699,8 @@ class _InlineServiceSelector extends StatelessWidget {
           // Paused for the SK (Programme.kPausedProgrammes; LEAP-308:
           // Cataract). Its Eye Care card stays.
           if (p.isPaused) return false;
+          // Spice: every gender and age, hidden after a visit today.
+          if (p == Programme.otherServices) return !otherServicesDoneToday;
           if (p == Programme.imci) return ctx.isYoungChild;
           if (ctx.isYoungChild) return false;
           if (p == Programme.anc ||

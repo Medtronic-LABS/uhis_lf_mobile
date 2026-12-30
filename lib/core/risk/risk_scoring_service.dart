@@ -207,6 +207,7 @@ class RiskScoringService {
           case Programme.familyPlanning:
           case Programme.cataract:
           case Programme.eyeCare:
+          case Programme.otherServices:
           case Programme.anc:
           case Programme.pw:
           case Programme.ncd:
