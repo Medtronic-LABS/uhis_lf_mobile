@@ -133,6 +133,30 @@ abstract final class VisitSummaryDetails {
     return normalized.length == 1 && normalized.contains('EYE_CARE');
   }
 
+  /// Communicable Diseases alone on the visit: Spice's summary has no
+  /// follow-up date (only the referral facility), so none is scheduled.
+  static bool isOtherServicesOnlyVisit({
+    required Set<Programme> programmes,
+    Programme primaryProgramme = Programme.unknown,
+    Iterable<String>? assessmentTypes,
+  }) {
+    final types = assessmentTypes
+        ?.map((t) => t.trim().toUpperCase())
+        .where((t) => t.isNotEmpty)
+        .toSet();
+    if (types != null &&
+        types.length == 1 &&
+        types.single == 'OTHER_SERVICES') {
+      return true;
+    }
+    final effective = _effectiveProgrammes(
+      programmes: programmes,
+      primaryProgramme: primaryProgramme,
+    );
+    return effective.length == 1 &&
+        effective.contains(Programme.otherServices);
+  }
+
   /// Cataract-only visit (no combined NCD/ANC/etc. on this encounter).
   static bool isCataractOnlyVisit({
     required Set<Programme> programmes,
@@ -260,6 +284,13 @@ abstract final class VisitSummaryDetails {
     if (isPregnancyOutcomeOnlyVisit(assessmentTypes: assessmentTypes)) {
       return false;
     }
+    if (isOtherServicesOnlyVisit(
+      programmes: programmes,
+      primaryProgramme: primaryProgramme,
+      assessmentTypes: assessmentTypes,
+    )) {
+      return false;
+    }
     return true;
   }
 
@@ -367,7 +398,8 @@ abstract final class VisitSummaryDetails {
               !isFamilyPlanningWireType(i.programme) &&
               !isPwProfileWireType(i.programme) &&
               !isEyeCareWireType(i.programme) &&
-              !isCataractWireType(i.programme),
+              !isCataractWireType(i.programme) &&
+              (i.programme ?? '').trim().toUpperCase() != 'OTHER_SERVICES',
         )
         .toList();
     // PO+PNC: PNC summary dates the next visit — drop ANC rows while the
@@ -468,9 +500,22 @@ abstract final class VisitSummaryDetails {
     required bool isReferred,
     String? referralFacilityType,
     String? referredSiteId,
+    String? otherServicesFacilityType,
   }) {
     final type = assessmentType.toUpperCase();
     final patch = <String, dynamic>{};
+
+    // Communicable Diseases: Spice updateOtherServicesAssessmentDetails —
+    // only the facility the SK picked from this service's own options, no
+    // nextVisitDate or referredSiteId. The visit-wide facility (RMNCH / NCD)
+    // never applies here.
+    if (type == 'OTHER_SERVICES') {
+      final picked = otherServicesFacilityType?.trim();
+      if (isReferred && picked != null && picked.isNotEmpty) {
+        patch['referralFacilityType'] = picked;
+      }
+      return patch;
+    }
 
     final stampNextVisit = switch (type) {
       // Spice AssessmentRMNCHSummaryFragment — always stamps nextVisitDate.

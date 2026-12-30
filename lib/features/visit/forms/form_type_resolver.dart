@@ -38,6 +38,9 @@ abstract final class FormTypeResolver {
           out.add('eye_care');
         case 'familyPlanning':
           out.add('family_planning');
+        // Communicable Diseases: Spice's other_services form.
+        case 'otherServices':
+          out.add('other_services');
         default:
           out.add(p);
       }

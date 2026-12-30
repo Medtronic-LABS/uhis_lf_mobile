@@ -36,6 +36,7 @@ import '../../core/db/app_database.dart';
 import '../../core/db/audio_sample_dao.dart';
 import '../../core/db/encounter_dao.dart';
 import '../../core/clinical/assessment_thresholds.dart';
+import '../../core/clinical/other_services_referral.dart';
 import '../../core/clinical/referral_evaluator.dart';
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_strings.dart';
@@ -222,6 +223,10 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   /// After immunization on a combined Child Health + Vaccination visit, show
   /// the childhood visit form next (immunization timeline itself is unchanged).
   final bool _childhoodFormAfterVaccination = false;
+
+  /// Vaccination step finished on a visit that also has Communicable
+  /// Diseases: its form opens next, before Step 3.
+  bool _vaccinationDoneForOtherServices = false;
 
   /// Local `patients.id` for [widget.patientId]. Household routes often pass
   /// `members.patient_id` (server id); pregnancy snapshot + programmes are
@@ -656,13 +661,20 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   /// contain EPI/IMCI. Age-based detection handles the no-symptoms case (no
   /// pathways activated → _confirmedProgrammes empty) so the vaccination
   /// path still fires for children who have no complaints on this visit.
-  bool get _isChildVisit =>
-      _confirmedProgrammes.any(
-        (p) => p == Programme.epi || p == Programme.imci,
-      ) ||
-      // Calendar-aware months, not patientAge*12, so this stays precise at
-      // the 25-month boundary even when only years-of-age is on record.
-      (_ageInMonths != null && _ageInMonths! < 25);
+  ///
+  /// Communicable Diseases without Vaccination / Child Health uses the
+  /// general form, as it does at every other age.
+  bool get _isChildVisit {
+    if (_confirmedProgrammes.any(
+      (p) => p == Programme.epi || p == Programme.imci,
+    )) {
+      return true;
+    }
+    if (_confirmedProgrammes.contains(Programme.otherServices)) return false;
+    // Calendar-aware months, not patientAge*12, so this stays precise at
+    // the 25-month boundary even when only years-of-age is on record.
+    return _ageInMonths != null && _ageInMonths! < 25;
+  }
 
   /// Programme for the navy header — prefer SK-confirmed / form programmes
   /// over pathway ranking so Step 2 title matches the form (e.g. NCD vs ANC).
@@ -874,6 +886,7 @@ class _VisitFlowState extends State<VisitFlowScreen> {
             }
             setState(() {
               _step = 1;
+              _vaccinationDoneForOtherServices = false;
               _step2AncSuppressed = false;
               _withheldProgrammes = const {};
             });
@@ -886,6 +899,8 @@ class _VisitFlowState extends State<VisitFlowScreen> {
         if (_isChildVisit) {
           final hasImci = _confirmedProgrammes.contains(Programme.imci);
           final hasEpi = _confirmedProgrammes.contains(Programme.epi);
+          final hasOtherServices =
+              _confirmedProgrammes.contains(Programme.otherServices);
 
           Widget childhoodForm() {
             return _Step2VitalsForm(
@@ -898,7 +913,10 @@ class _VisitFlowState extends State<VisitFlowScreen> {
               householdMemberLocalId: _householdMemberLocalId,
               patientAge: widget.patientAge,
               ageInMonths: _ageInMonths,
-              pathwayNames: const ['imci'],
+              pathwayNames: [
+                'imci',
+                if (hasOtherServices) Programme.otherServices.name,
+              ],
               confirmedSymptoms: _confirmedSymptoms.toList(),
               aiPickedSymptoms: _aiPickedSymptoms,
               enrolledProgrammes: const {},
@@ -921,6 +939,44 @@ class _VisitFlowState extends State<VisitFlowScreen> {
                       .toList();
                   _nabaReferralAssessments = [
                     ...epiAssessments,
+                    ...nabaAssessments.where(
+                      (a) => a.assessmentType != 'CHILD_IMMUNIZATION',
+                    ),
+                  ];
+                  _step = 2;
+                });
+              },
+            );
+          }
+
+          // After vaccination: the Communicable Diseases form.
+          if (hasEpi && hasOtherServices && _vaccinationDoneForOtherServices) {
+            return _Step2VitalsForm(
+              key: ValueKey('flow-step2-other-services-${widget.visitId}'),
+              visitId: widget.visitId,
+              patientId: widget.patientId,
+              memberId: widget.memberId,
+              householdId: widget.householdId,
+              villageId: widget.villageId,
+              householdMemberLocalId: _householdMemberLocalId,
+              patientAge: widget.patientAge,
+              ageInMonths: _ageInMonths,
+              pathwayNames: [Programme.otherServices.name],
+              confirmedSymptoms: _confirmedSymptoms.toList(),
+              aiPickedSymptoms: _aiPickedSymptoms,
+              enrolledProgrammes: const {},
+              onAdvance: (prog, referred, reasons, facility, pwRisks,
+                  nabaAssessments, _) {
+                setState(() {
+                  // Keep the vaccination result; add this form's.
+                  _referralRecommended = referred || _referralRecommended;
+                  _referredReasons = {
+                    ..._referredReasons,
+                    ...reasons,
+                  }.toList();
+                  _referralFacility = facility ?? _referralFacility;
+                  _nabaReferralAssessments = [
+                    ..._nabaReferralAssessments,
                     ...nabaAssessments.where(
                       (a) => a.assessmentType != 'CHILD_IMMUNIZATION',
                     ),
@@ -984,7 +1040,12 @@ class _VisitFlowState extends State<VisitFlowScreen> {
                     referralInputs: summary.toNabaReferralInputs(),
                   ),
                 ];
-                _step = 2;
+                // Communicable Diseases selected too: its form next.
+                if (hasOtherServices) {
+                  _vaccinationDoneForOtherServices = true;
+                } else {
+                  _step = 2;
+                }
               });
             },
           );
@@ -1692,6 +1753,11 @@ class _Step3AiRecoState extends State<_Step3AiReco>
 
   /// Spice ANC/PNC summary facility spinner selection (option id).
   String? _selectedRmnchFacilityId;
+
+  /// Communicable Diseases facility the SK picked (an English facility key,
+  /// as Spice); null until picked. Required on Accept when referred.
+  String? _selectedOsFacility;
+  bool _osFacilityError = false;
 
   /// NCD Community Clinic PHU sites from offline `health_facilities`.
   List<HealthFacilityRow> _ncdFacilities = const [];
@@ -2603,6 +2669,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         isReferred: isReferred,
         referralFacilityType: referralFacilityType,
         referredSiteId: referredSiteId,
+        otherServicesFacilityType: _selectedOsFacility,
       );
       // Now that summary is stamped, release the hold and push (Spice Done).
       unawaited(assessmentRepo.syncPendingAssessments().then(
@@ -2896,6 +2963,40 @@ class _Step3AiRecoState extends State<_Step3AiReco>
   bool get _ncdReferred => widget.nabaReferralAssessments
       .any((a) => a.assessmentType == 'NCD' && a.referred);
 
+  /// Communicable Diseases result, re-run on the answers Step 2 passed on
+  /// (null when the visit has no such service).
+  OtherServicesReferralResult? get _otherServicesResult {
+    final a = widget.nabaReferralAssessments
+        .where((a) => a.assessmentType == 'OTHER_SERVICES')
+        .firstOrNull;
+    if (a == null) return null;
+    return OtherServicesReferral.evaluate(
+      a.referralInputs,
+      notReferredLabel: OtherServicesStrings.notReferred,
+    );
+  }
+
+  /// Banner reasons: Communicable Diseases' per-answer reasons give way to
+  /// its referral message (Spice's summary banner); the visit and its
+  /// history keep every answer.
+  List<String> get _bannerReasons {
+    final os = _otherServicesResult;
+    if (os == null || !os.referred) return widget.referredReasons;
+    final answers = os.reasons.toSet();
+    return [
+      ...widget.referredReasons.where((r) => !answers.contains(r)),
+      if (os.message == OtherServicesMessage.referTb)
+        OtherServicesStrings.referTb
+      else
+        OtherServicesStrings.referredFurther,
+    ];
+  }
+
+  /// Spice blocks Done until a referred visit has a facility.
+  bool get _osFacilityMissing =>
+      (_otherServicesResult?.referred ?? false) &&
+      (_selectedOsFacility == null || _selectedOsFacility!.isEmpty);
+
   List<String> get _submittedAssessmentTypes => widget.nabaReferralAssessments
       .map((a) => a.assessmentType)
       .toList(growable: false);
@@ -2991,9 +3092,14 @@ class _Step3AiRecoState extends State<_Step3AiReco>
   }
 
   /// Online → NABA `referral_recommendation.reason`; offline → Step 2 reasons.
-  String _referralCardReason(NabaResponse naba) {
+  /// [compact] is the on-screen banner: Communicable Diseases' answers give
+  /// way to its referral message there ([_bannerReasons]); telemetry keeps
+  /// every reason.
+  String _referralCardReason(NabaResponse naba, {bool compact = false}) {
     final clinical = widget.referredReasons.isNotEmpty
-        ? widget.referredReasons.join('\n')
+        ? (compact
+            ? _bannerReasons.join('\n')
+            : widget.referredReasons.join('\n'))
         : null;
     final isOffline = naba.isOffline;
     if (isOffline) {
@@ -3050,7 +3156,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
           // offline copy from Step 2 referredReasons. PW uses Risk Factors.
           if (referral) ...[
             _ReferralAlertCard(
-              reason: _referralCardReason(naba),
+              reason: _referralCardReason(naba, compact: true),
               urgency: naba.referralRecommendation?.urgency ?? 'Today',
             ),
             Container(height: 1.5, color: const Color(0xFFFECACA)),
@@ -3191,6 +3297,23 @@ class _Step3AiRecoState extends State<_Step3AiReco>
             ),
             const SizedBox(height: 16),
           ],
+
+          // Spice AssessmentOtherServicesSummaryFragment facility picker.
+          // Referred only: the Step 3 header already shows the referral, as
+          // for the other services, and a non-referred visit adds nothing.
+          if (_otherServicesResult case final os?
+              when os.referred && os.facilityOptions.isNotEmpty) ...[
+            _OtherServicesSummary(
+              result: os,
+              selected: _selectedOsFacility,
+              showError: _osFacilityError,
+              onChanged: (key) => setState(() {
+                _selectedOsFacility = key;
+                _osFacilityError = false;
+              }),
+            ),
+            const SizedBox(height: 16),
+          ],
               ], // end inner Column children
             ),   // end inner Column
           ),     // end Padding
@@ -3216,6 +3339,15 @@ class _Step3AiRecoState extends State<_Step3AiReco>
             confirmedSymptoms: widget.confirmedSymptoms,
             referredReasons: widget.referredReasons,
             onAccepted: () async {
+              if (_osFacilityMissing) {
+                setState(() => _osFacilityError = true);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(OtherServicesStrings.selectFacilityError),
+                  ),
+                );
+                return;
+              }
               if (!await widget.passRating() || !mounted) return;
               await _onAccepted(naba);
             },
@@ -3380,6 +3512,96 @@ class _NcdReferralFacilityPicker extends StatelessWidget {
                 ),
               )
               .toList(),
+        ),
+      ],
+    );
+  }
+}
+
+/// Communicable Diseases "Referral Health Facility" picker (Spice
+/// AssessmentOtherServicesSummaryFragment): this visit's facility options,
+/// none picked at first, required on Accept. A TB referral adds Spice's
+/// TB message under it.
+class _OtherServicesSummary extends StatelessWidget {
+  const _OtherServicesSummary({
+    required this.result,
+    required this.selected,
+    required this.showError,
+    required this.onChanged,
+  });
+
+  final OtherServicesReferralResult result;
+  final String? selected;
+  final bool showError;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    // Rebuild on language toggle so labels re-resolve.
+    final locale = context.watch<LocaleProvider>();
+    final theme = Theme.of(context);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide(
+        color: showError ? AppColors.statusCritical : AppColors.border,
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '${OtherServicesStrings.referralHealthFacility} '
+          '(${ProgrammeLabels.of(Programme.otherServices)})',
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          key: ValueKey('os_${locale.language}_$selected'),
+          isExpanded: true,
+          initialValue: selected,
+          hint: Text(OtherServicesStrings.selectPlaceholder),
+          onChanged: (key) {
+            if (key != null) onChanged(key);
+          },
+          decoration: InputDecoration(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
+            border: border,
+            enabledBorder: border,
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: AppColors.navy, width: 1.5),
+            ),
+            filled: true,
+            fillColor: AppColors.cardSurface,
+            errorText:
+                showError ? OtherServicesStrings.selectFacilityError : null,
+            // Spice's SK message for a TB referral (rule L1).
+            helperText: result.message == OtherServicesMessage.referTb
+                ? OtherServicesStrings.referTb
+                : null,
+            helperMaxLines: 3,
+            helperStyle: theme.textTheme.bodySmall?.copyWith(
+              color: AppColors.statusCriticalText,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          items: [
+            for (final key in result.facilityOptions)
+              DropdownMenuItem<String>(
+                value: key,
+                child: Text(
+                  OtherServicesStrings.facility(key),
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+          ],
         ),
       ],
     );

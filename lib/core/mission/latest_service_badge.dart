@@ -163,6 +163,11 @@ Programme _programmeForBadgeColour(Programme programme) => programme;
         reason: ProgrammeLabels.of(Programme.eyeCare),
         badgeProgramme: _programmeForBadgeColour(Programme.eyeCare),
       );
+    case Programme.otherServices:
+      return (
+        reason: ProgrammeLabels.of(Programme.otherServices),
+        badgeProgramme: _programmeForBadgeColour(Programme.otherServices),
+      );
     case Programme.nutrition:
       return (
         reason: ProgrammeLabels.of(Programme.nutrition),

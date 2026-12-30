@@ -1595,5 +1595,95 @@
         ]
       }
     ]
+  },
+  {
+    "formType": "other_services",
+    "workflowName": "Communicable Diseases",
+    "clinicalWorkflowId": null,
+    "sections": [
+      {
+        "sectionId": "screeningQuestions",
+        "title": "Screening Questions",
+        "titleCulture": "স্ক্রিনিং প্রশ্নাবলী",
+        "fieldRefs": [
+          {
+            "fieldName": "Is the fever or body temperature higher than 100°F?",
+            "isMandatory": true,
+            "id": "osQ1Fever"
+          },
+          {
+            "fieldName": "Is there diarrhea or vomiting?",
+            "isMandatory": true,
+            "id": "osQ2Diarrhea"
+          },
+          {
+            "fieldName": "Is there a severe headache along with the fever?",
+            "isMandatory": true,
+            "id": "osQ3HeadacheFever"
+          },
+          {
+            "fieldName": "Are there any fluid-filled blisters or red rashes on the body?",
+            "isMandatory": true,
+            "id": "osQ4BlistersRashes"
+          },
+          {
+            "fieldName": "Is there excessive cough or sputum?",
+            "isMandatory": true,
+            "id": "osQ5Cough"
+          },
+          {
+            "fieldName": "Does the lower chest wall cave in during breathing?",
+            "isMandatory": true,
+            "id": "osQ6ChestWall"
+          },
+          {
+            "fieldName": "Is the person breathing very rapidly?",
+            "isMandatory": true,
+            "id": "osQ7RapidBreathing"
+          },
+          {
+            "fieldName": "Are there convulsions/seizures with the fever?",
+            "isMandatory": true,
+            "id": "osQ8Convulsions"
+          },
+          {
+            "fieldName": "Is there itching? If yes, is it worse at night or do other family members also have itching?",
+            "isMandatory": true,
+            "id": "osQ9Itching"
+          },
+          {
+            "fieldName": "Has the cough lasted for more than 2 weeks?",
+            "isMandatory": true,
+            "id": "osQ10CoughTwoWeeks"
+          },
+          {
+            "fieldName": "Is the person losing weight rapidly?",
+            "isMandatory": true,
+            "id": "osQ11WeightLoss"
+          },
+          {
+            "fieldName": "Is there fever in the afternoon/evening, and does it subside after sweating?",
+            "isMandatory": true,
+            "id": "osQ12AfternoonFever"
+          },
+          {
+            "fieldName": "Is there any eye problem?",
+            "isMandatory": true,
+            "id": "osQ13EyeProblem"
+          },
+          {
+            "fieldName": "Others",
+            "isMandatory": true,
+            "id": "osQ14Others"
+          },
+          {
+            "fieldName": "Others description",
+            "inputType": 0,
+            "isMandatory": true,
+            "id": "osQ14OthersDescription"
+          }
+        ]
+      }
+    ]
   }
 ]

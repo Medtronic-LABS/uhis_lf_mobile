@@ -1,5 +1,6 @@
 import '../../../core/clinical/anc_spice_labels.dart';
 import '../../../core/clinical/cvd_risk_calculator.dart';
+import '../../../core/clinical/other_services_referral.dart';
 import '../../../core/clinical/pnc_spice_rules.dart';
 import '../../../core/clinical/referral_evaluator.dart';
 import '../../../core/debug/console_log.dart';
@@ -173,6 +174,13 @@ abstract final class UnifiedPayloadMapper {
       payloads.add(ProgrammePayload(
         assessmentType: 'FAMILY_PLANNING',
         details: _toFamilyPlanning(data),
+      ));
+    }
+
+    if (activeFormTypes.contains('other_services')) {
+      payloads.add(ProgrammePayload(
+        assessmentType: 'OTHER_SERVICES',
+        details: _toOtherServices(data),
       ));
     }
 
@@ -1454,6 +1462,29 @@ abstract final class UnifiedPayloadMapper {
       'familyPlanningMethods':
           _asStringList(d.getValue('familyPlanningMethods')),
     });
+  }
+
+  /// Communicable Diseases screening answers, in form order (Spice
+  /// `FormResultComposer.groupValues` for `other_services`):
+  /// `{screeningQuestions: {osQ1Fever: 'yes', ...}}`. Unanswered and hidden
+  /// fields (the Others description when Others is No) are left out.
+
+  static Map<String, dynamic> _toOtherServices(CanonicalVisitData d) =>
+      {'screeningQuestions': otherServicesAnswers(d)};
+
+  /// The answered screening questions (and the Others text when Others is
+  /// Yes): the inner map of [_toOtherServices], also what Step 3 re-runs
+  /// [OtherServicesReferral.evaluate] on.
+  static Map<String, dynamic> otherServicesAnswers(CanonicalVisitData d) {
+    final answers = <String, dynamic>{
+      for (final id in OtherServicesReferral.questionIds) id: d.getValue(id),
+    };
+    if (d.getValue('osQ14Others')?.toString().toLowerCase() == 'yes') {
+      final text = d.getValue('osQ14OthersDescription')?.toString().trim();
+      answers['osQ14OthersDescription'] =
+          text == null || text.isEmpty ? null : text;
+    }
+    return _compact(answers);
   }
 
   // ── ICCM / Sick-Child Visit ────────────────────────────────────────────────

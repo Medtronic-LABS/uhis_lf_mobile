@@ -32,6 +32,9 @@ enum Programme {
   familyPlanning,
   cataract,
   eyeCare,
+  /// Communicable Diseases: Spice's `other_services` screening (14 Yes/No
+  /// questions, referral on the phone). SK only, any member.
+  otherServices,
   unknown;
 
   // ---------------------------------------------------------------------------
@@ -49,6 +52,7 @@ enum Programme {
     Programme.familyPlanning,
     Programme.cataract,
     Programme.eyeCare,
+    Programme.otherServices,
   };
 
   /// True when this programme is included in the v1 pilot scope.
@@ -171,6 +175,10 @@ enum Programme {
       case 'EYE':
       case 'EYECARE':
         return Programme.eyeCare;
+      case 'OTHER_SERVICES':
+      case 'OTHERSERVICES':
+      case 'COMMUNICABLE_DISEASES':
+        return Programme.otherServices;
     }
     return null;
   }
@@ -201,6 +209,8 @@ enum Programme {
         return 'CATARACT';
       case Programme.eyeCare:
         return 'EYE_CARE';
+      case Programme.otherServices:
+        return 'OTHER_SERVICES';
       case Programme.unknown:
         return 'UNKNOWN';
     }
@@ -232,6 +242,8 @@ enum Programme {
         return Programme.cataract;
       case 'EYE_CARE':
         return Programme.eyeCare;
+      case 'OTHER_SERVICES':
+        return Programme.otherServices;
     }
     return null;
   }
@@ -261,6 +273,8 @@ enum Programme {
         return 'Cataract';
       case Programme.eyeCare:
         return 'Eye Care';
+      case Programme.otherServices:
+        return 'Communicable Diseases';
       case Programme.unknown:
         return 'Scheduled Visit';
     }

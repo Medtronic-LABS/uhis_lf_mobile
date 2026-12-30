@@ -10,8 +10,10 @@ import '../../../core/analytics/visit_analytics.dart';
 import '../../../core/clinical/anc_spice_labels.dart';
 import '../../../core/clinical/assessment_thresholds.dart';
 import '../../../core/clinical/cvd_risk_calculator.dart';
+import '../../../core/clinical/other_services_referral.dart';
 import '../../../core/clinical/pnc_mandatory_rules.dart';
 import '../../../core/clinical/referral_evaluator.dart';
+import '../../../core/constants/app_strings.dart';
 import '../../../core/db/local_assessment_dao.dart';
 import '../../../core/db/patient_dao.dart';
 import '../../../core/telemetry/telemetry_service.dart';
@@ -2709,6 +2711,17 @@ class UnifiedFormNotifier extends ChangeNotifier {
         );
       }
 
+      // Communicable Diseases, referred: Spice calculateOtherDetails stamps
+      // DEFAULT_SITE_ID (else "-1"); Step 3's picked facility replaces it.
+      // Not referred: no summary.
+      final otherServicesOtherDetails =
+          referredBy.contains('OTHER_SERVICES')
+              ? ChildhoodVisit.summary(
+                  referred: true,
+                  defaultSiteId: _defaultReferralSiteId,
+                )
+              : null;
+
       // Spice NCDAssessmentFragment scores CVD risk before save.
       final cvdRiskTable = hasNcd ? await _cvdRiskTable() : null;
       // PNC pregnancy-history card: read the ANC count at submit rather
@@ -2915,6 +2928,7 @@ class UnifiedFormNotifier extends ChangeNotifier {
             'CATARACT' => cataractNcdProvided ? ncdOtherDetails : null,
             'EYE_CARE' => eyeCareOtherDetails,
             'CHILDHOOD_VISIT' => childhoodOtherDetails,
+            'OTHER_SERVICES' => otherServicesOtherDetails,
             _ => null,
           },
         );
@@ -4529,6 +4543,22 @@ class UnifiedFormNotifier extends ChangeNotifier {
       );
     }
 
+    // Communicable Diseases: the answers ride to Step 3, which re-runs the
+    // rules for its banner and facility picker (Spice summary screen).
+    if (formTypes.contains('other_services')) {
+      final answers = UnifiedPayloadMapper.otherServicesAnswers(_data);
+      out.add(
+        NabaReferralAssessment(
+          assessmentType: 'OTHER_SERVICES',
+          referralInputs: answers,
+          referred: OtherServicesReferral.evaluate(
+            answers,
+            notReferredLabel: '',
+          ).referred,
+        ),
+      );
+    }
+
     return List<NabaReferralAssessment>.unmodifiable(out);
   }
 
@@ -4802,6 +4832,23 @@ class UnifiedFormNotifier extends ChangeNotifier {
             visitNo: pnc['visitNo'],
           ),
         );
+      }
+    }
+
+    // Communicable Diseases: Spice OtherServicesReferralEvaluator. Reasons
+    // are English; "Not Referred" (UI language) when no rule matched, kept
+    // off the visit-level reasons like the childhood visit's.
+    if (formTypes.contains('other_services')) {
+      final os = OtherServicesReferral.evaluate(
+        _data.values,
+        notReferredLabel: OtherServicesStrings.notReferred,
+      );
+      if (os.referred) {
+        referred = true;
+        referredBy.add('OTHER_SERVICES');
+        addReasons('OTHER_SERVICES', os.reasons);
+      } else {
+        (reasonsByType['OTHER_SERVICES'] ??= <String>[]).addAll(os.reasons);
       }
     }
 

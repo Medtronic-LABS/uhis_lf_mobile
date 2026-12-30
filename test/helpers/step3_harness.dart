@@ -143,6 +143,7 @@ class FakeAssessmentRepository extends ChangeNotifier
     required bool isReferred,
     String? referralFacilityType,
     String? referredSiteId,
+    String? otherServicesFacilityType,
   }) async => ++saves;
 
   @override

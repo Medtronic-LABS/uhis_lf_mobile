@@ -3693,6 +3693,10 @@ class _SectionCard extends StatelessWidget {
             style: Theme.of(context).textTheme.bodyMedium,
             decoration: _filledInputDecoration(hintText: def.displayHint),
             maxLines: 3,
+            inputFormatters: [
+              if (def.maxLength != null)
+                LengthLimitingTextInputFormatter(def.maxLength),
+            ],
             onChanged: (v) => onFieldChanged(def.id, v.isEmpty ? null : v),
           );
         }

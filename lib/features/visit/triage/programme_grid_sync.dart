@@ -65,6 +65,10 @@ abstract final class ProgrammeGridSync {
           return !isMale && isPostpartum;
         case Programme.unknown:
           return false;
+        // Communicable Diseases is picked by the SK (a Spice menu tile),
+        // never seeded from enrolment.
+        case Programme.otherServices:
+          return false;
         // FP: hidden during pregnancy; after delivery only once PNC is enrolled.
         case Programme.familyPlanning:
           if (isMale) return false;
