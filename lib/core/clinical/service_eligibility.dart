@@ -85,3 +85,13 @@ YoungChildCta youngChildCta({
   }
   return YoungChildCta.checkup;
 }
+
+/// Whether the patient page's Start Visit can open Step 1. Communicable
+/// Diseases is offered at every age unless already done today, so a
+/// 3–14-year-old can still start a visit for it.
+bool canStartVisit({
+  required int? ageYears,
+  required bool communicableDiseasesDoneToday,
+}) =>
+    hasAnyEligibleProgramme(ageYears: ageYears) ||
+    !communicableDiseasesDoneToday;

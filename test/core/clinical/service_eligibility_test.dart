@@ -86,4 +86,31 @@ void main() {
       expect(cta(v: true, ch: true), YoungChildCta.checkup);
     });
   });
+
+  group('canStartVisit (patient page)', () {
+    test('a 3-year-old can start a visit for Communicable Diseases', () {
+      expect(
+        canStartVisit(ageYears: 3, communicableDiseasesDoneToday: false),
+        isTrue,
+      );
+    });
+
+    test('3–14 after a Communicable Diseases visit today: blocked', () {
+      expect(
+        canStartVisit(ageYears: 3, communicableDiseasesDoneToday: true),
+        isFalse,
+      );
+    });
+
+    test('other ages are unchanged', () {
+      expect(
+        canStartVisit(ageYears: 2, communicableDiseasesDoneToday: true),
+        isTrue,
+      );
+      expect(
+        canStartVisit(ageYears: 40, communicableDiseasesDoneToday: true),
+        isTrue,
+      );
+    });
+  });
 }

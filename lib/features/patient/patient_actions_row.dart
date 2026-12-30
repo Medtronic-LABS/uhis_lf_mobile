@@ -7,6 +7,7 @@ import '../../core/analytics/analytics.dart';
 import '../../core/analytics/analytics_events.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/models/programme.dart';
+import '../visit/assessment_repository.dart';
 import '../visit/visit_controller.dart';
 import '../visit/visit_start_helper.dart';
 
@@ -53,6 +54,35 @@ class PatientActionsRow extends StatefulWidget {
 class _PatientActionsRowState extends State<PatientActionsRow> {
   bool _starting = false;
 
+  /// A Communicable Diseases visit today hides that card in Step 1 (Spice
+  /// once per day). Open on a failed lookup: Step 1 checks again.
+  bool _otherServicesDoneToday = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOtherServicesDoneToday();
+  }
+
+  Future<void> _loadOtherServicesDoneToday() async {
+    try {
+      final done = await context
+          .read<AssessmentRepository>()
+          .otherServicesVisitedToday(
+            widget.patientId,
+            alsoId: widget.memberId,
+          );
+      if (mounted && done) setState(() => _otherServicesDoneToday = true);
+    } catch (e) {
+      debugPrint('[PatientActionsRow] Communicable Diseases lookup: $e');
+    }
+  }
+
+  bool get _canStart => canStartVisit(
+        ageYears: widget.patientAge,
+        communicableDiseasesDoneToday: _otherServicesDoneToday,
+      );
+
   void _showNotEligibleToast() {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -72,7 +102,7 @@ class _PatientActionsRowState extends State<PatientActionsRow> {
           ? widget.programmes.first.name
           : null,
     });
-    if (!hasAnyEligibleProgramme(ageYears: widget.patientAge)) {
+    if (!_canStart) {
       _showNotEligibleToast();
       return;
     }
@@ -126,8 +156,7 @@ class _PatientActionsRowState extends State<PatientActionsRow> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final eligible =
-        !widget.isDeceased && hasAnyEligibleProgramme(ageYears: widget.patientAge);
+    final eligible = !widget.isDeceased && _canStart;
     final visitDisabled = widget.isDeceased || _starting;
 
     return Column(
