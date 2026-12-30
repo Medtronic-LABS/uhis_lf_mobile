@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uhis_next/core/constants/app_strings.dart';
+import 'package:uhis_next/core/models/programme.dart';
+import 'package:uhis_next/features/patient/member_detail_repository.dart';
 import 'package:uhis_next/features/patient/patient_context_screen.dart';
 
 /// Communicable Diseases rows in the Care history sheet (Spice
@@ -115,12 +117,62 @@ void main() {
           'Diarrhea or vomiting');
     });
 
+    test('referred: no row, the reasons already list the Yes answers', () {
+      final rows = Map.fromEntries(otherServicesHistoryRows(
+        reasons: 'Diarrhea or vomiting, Eye problem',
+        referred: true,
+        facilityKey: 'Physician',
+        answers: {
+          'screeningQuestions': {
+            'osQ2Diarrhea': 'Yes',
+            'osQ13EyeProblem': 'Yes',
+          },
+        },
+      ));
+      expect(
+        rows.containsKey(OtherServicesStrings.symptomsReported),
+        isFalse,
+      );
+    });
+
     test('synced only (no answers): no row, as in Spice', () {
       expect(
         withAnswers({'osQ14OthersDescription': 'Ear pain'})
             .containsKey(OtherServicesStrings.symptomsReported),
         isFalse,
       );
+    });
+  });
+
+  group('Care history list row', () {
+    MemberAssessment visit({String? notes, String? status}) =>
+        MemberAssessment(
+          id: 'os-1',
+          type: 'OTHER_SERVICES',
+          date: DateTime(2026, 12, 30, 9),
+          status: status,
+          notes: notes,
+          rawJson: {
+            'referralStatus': ?status,
+            'referralReason': ?notes,
+          },
+        );
+
+    test('shows the service name, not a made-up past illness', () {
+      final row = timelineSummaryFor(visit(
+        notes: 'Diarrhea or vomiting, Fever or body temperature above 100°F',
+        status: 'Referred',
+      ));
+      expect(row.emoji, '🦠');
+      expect(row.title, ProgrammeLabels.of(Programme.otherServices));
+      expect(row.description, isNull);
+      expect(row.badge, isNull);
+    });
+
+    test('not referred: the service name too', () {
+      final row = timelineSummaryFor(visit(notes: 'Not Referred'));
+      expect(row.title, ProgrammeLabels.of(Programme.otherServices));
+      expect(row.description, isNull);
     });
   });
 }
