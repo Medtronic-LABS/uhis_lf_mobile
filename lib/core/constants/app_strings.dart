@@ -5290,7 +5290,7 @@ abstract final class PerformanceStrings {
   static String get kpiFamilyPlanning => getTranslatedString(
       'Performance.kpiFamilyPlanning', 'Family planning counselled');
   static String get kpiOtherServices =>
-      getTranslatedString('Performance.kpiOtherServices', 'CD services');
+      getTranslatedString('Performance.kpiOtherServices', 'CD Services');
   static String get kpiNcdScreening =>
       getTranslatedString('Performance.kpiNcdScreening', 'NCD screening');
   static String get kpiNcdReferred =>
@@ -7798,6 +7798,15 @@ abstract final class NcdScanStrings {
 /// Communicable Diseases (Spice other_services) copy. Bangla is Spice's.
 abstract final class OtherServicesStrings {
   OtherServicesStrings._();
+  /// Care history: the symptoms answered Yes (Leapwell; Spice has no row).
+  static String get symptomsReported => getTranslatedString(
+        'OtherServices.symptomsReported',
+        'Symptoms Reported',
+      );
+  static String get noSymptoms =>
+      getTranslatedString('OtherServices.noSymptoms', 'None');
+  static String get others =>
+      getTranslatedString('OtherServices.others', 'Others');
   static String get notReferred =>
       getTranslatedString('OtherServices.notReferred', 'Not Referred');
   static String get referTb =>

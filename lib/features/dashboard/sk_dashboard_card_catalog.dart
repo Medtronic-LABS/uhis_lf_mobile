@@ -25,8 +25,8 @@ abstract final class SkDashboardCardCatalog {
   ) {
     return [
       SkDashboardServicesCategory.rmnch,
-      // CD Services (communicable-disease KPIs) — Spice-only; not in Leapfrog.
-      // SkDashboardServicesCategory.cd,
+      // CD Services: Communicable Diseases visits (LEAP-312).
+      SkDashboardServicesCategory.cd,
       if (gating.showNcd) SkDashboardServicesCategory.ncd,
       if (gating.showEyeCare) SkDashboardServicesCategory.eye,
       if (gating.showCataract) SkDashboardServicesCategory.cataract,

@@ -70,6 +70,7 @@ import '../../core/i18n/app_date_format.dart';
 import '../../core/analytics/analytics_events.dart';
 import '../../core/analytics/analytics.dart';
 import '../../core/clinical/assessment_thresholds.dart';
+import '../../core/clinical/other_services_referral.dart';
 
 /// Combined data type that can hold either a local patient or remote member.
 class PatientOrMemberData {
@@ -1887,22 +1888,43 @@ bool _shouldShowReferralStatus(Programme prog) =>
 /// Spice MemberAssessmentHistoryAdapterUtil, OTHER_SERVICES: "Reason for
 /// Referral" (the stored reasons, else "Not Referred") and, when referred,
 /// "Referred To" with the picked facility ("--" when none was picked).
+///
+/// Leapwell adds "Symptoms Reported" after the reason when [answers] (the
+/// visit's raw data) holds the screening answers and they say something
+/// the reason doesn't: a referred visit's reasons already are its Yes
+/// answers, so the row shows for "Not Referred". A visit known only from
+/// sync has no answers, and keeps Spice's rows.
 @visibleForTesting
 List<MapEntry<String, String>> otherServicesHistoryRows({
   required Object? reasons,
   required bool referred,
   String? facilityKey,
+  Map<String, dynamic> answers = const {},
 }) {
   final reasonText = parseReferralReasonTokens(reasons)
       .map((r) => r.trim())
       .where((r) => r.isNotEmpty)
       .join(', ');
   final key = facilityKey?.trim();
+  final symptoms = switch (_screeningAnswers(answers)) {
+    final a? => OtherServicesReferral.reportedSymptoms(
+        a,
+        othersLabel: OtherServicesStrings.others,
+      ),
+    null => null,
+  };
+  final symptomsText = symptoms == null
+      ? null
+      : symptoms.isEmpty
+          ? OtherServicesStrings.noSymptoms
+          : symptoms.join(', ');
   return [
     MapEntry(
       OtherServicesStrings.reasonForReferral,
       reasonText.isEmpty ? OtherServicesStrings.notReferred : reasonText,
     ),
+    if (symptomsText != null && symptomsText != reasonText)
+      MapEntry(OtherServicesStrings.symptomsReported, symptomsText),
     if (referred)
       MapEntry(
         OtherServicesStrings.referredTo,
@@ -1911,6 +1933,19 @@ List<MapEntry<String, String>> otherServicesHistoryRows({
             : OtherServicesStrings.facility(key),
       ),
   ];
+}
+
+/// The screening answers in a visit's raw data: under `screeningQuestions`
+/// (saved on this phone), inside `other_services`, or flat.
+Map<String, dynamic>? _screeningAnswers(Map<String, dynamic> raw) {
+  for (final m in [
+    raw['screeningQuestions'],
+    if (raw['other_services'] case final Map os) os['screeningQuestions'],
+    raw,
+  ]) {
+    if (m is Map && m.isNotEmpty) return Map<String, dynamic>.from(m);
+  }
+  return null;
 }
 
 /// The visit/encounter id for [a], for looking up a
@@ -1923,6 +1958,19 @@ List<MapEntry<String, String>> otherServicesHistoryRows({
 /// match any teleconsult record (no false positives, just a miss).
 String? _visitIdForAssessment(MemberAssessment a) =>
     a.rawJson['encounterId'] as String? ?? a.id;
+
+/// The Care history row text for [a]: emoji, title, description, badge.
+@visibleForTesting
+({String emoji, String title, String? description, String? badge})
+    timelineSummaryFor(MemberAssessment a) {
+  final e = _assessmentToEntry(a);
+  return (
+    emoji: e.emoji,
+    title: e.title,
+    description: e.description,
+    badge: e.badge,
+  );
+}
 
 _TimelineEntry _assessmentToEntry(MemberAssessment a, {bool showAsReferral = true}) {
   final raw = _normalizeRaw(a.rawJson);
@@ -2295,6 +2343,16 @@ _TimelineEntry _assessmentToEntry(MemberAssessment a, {bool showAsReferral = tru
       description = fpM.isNotEmpty
           ? PatientContextStrings.timelineMethodFp(fpM)
           : null;
+
+    // ─── Communicable Diseases (LEAP-312) ─────────────────────────────────
+    // The service name only: its screening reasons ("Diarrhea or
+    // vomiting") must not be read as a treated past illness below.
+    case Programme.otherServices:
+      emoji = '🦠';
+      title = ProgrammeLabels.of(prog);
+      category = ProgrammeLabels.of(prog);
+      dotColor = _kDotGeneral;
+      description = null;
 
     // ─── General / Unknown ────────────────────────────────────────────────
     default:
@@ -4634,6 +4692,7 @@ class _TimelineEventSheet extends StatelessWidget {
             assessment.notes,
         referred: status == 'referred' || raw['isReferred'] == true,
         facilityKey: raw['referralFacilityType']?.toString(),
+        answers: raw,
       ));
     }
 

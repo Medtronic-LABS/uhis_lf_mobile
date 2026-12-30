@@ -107,4 +107,48 @@ void main() {
     expect(r.matchedLogicIds, ['L1', 'L5']);
     expect(r.message, OtherServicesMessage.referTb);
   });
+
+  group('reportedSymptoms', () {
+    List<String>? symptoms(Map<String, dynamic> a) =>
+        OtherServicesReferral.reportedSymptoms(a, othersLabel: 'Others');
+
+    test('a Yes that refers nobody still shows (fever alone)', () {
+      final a = {
+        for (final id in OtherServicesReferral.questionIds) id: 'no',
+        'osQ1Fever': 'yes',
+      };
+      expect(eval(a).referred, isFalse);
+      expect(symptoms(a), ['Fever or body temperature above 100°F']);
+    });
+
+    test('form order, and Others gives its description', () {
+      expect(
+        symptoms({
+          'osQ13EyeProblem': 'Yes',
+          'osQ2Diarrhea': 'yes',
+          'osQ14Others': 'yes',
+          'osQ14OthersDescription': 'Ear pain',
+        }),
+        ['Diarrhea or vomiting', 'Eye problem', 'Ear pain'],
+      );
+    });
+
+    test('Others with no description gives the label', () {
+      expect(symptoms({'osQ14Others': 'yes'}), ['Others']);
+    });
+
+    test('all No: empty', () {
+      expect(
+        symptoms({
+          for (final id in OtherServicesReferral.questionIds) id: 'no',
+        }),
+        isEmpty,
+      );
+    });
+
+    test('no answers (a synced visit): null', () {
+      expect(symptoms({'osQ14OthersDescription': 'Ear pain'}), isNull);
+      expect(symptoms(const {}), isNull);
+    });
+  });
 }

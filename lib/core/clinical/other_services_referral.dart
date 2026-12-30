@@ -54,6 +54,28 @@ abstract final class OtherServicesReferral {
     'osQ13EyeProblem': 'Eye problem',
   };
 
+  /// The symptoms answered Yes, in form order, with the same English text
+  /// as the referral reasons; Q14 gives its description, else [othersLabel].
+  /// Empty when every answer is No. Null when [answers] has none of the
+  /// questions: a synced visit's history carries only the Q14 text.
+  static List<String>? reportedSymptoms(
+    Map<String, dynamic> answers, {
+    required String othersLabel,
+  }) {
+    if (!questionIds.any(answers.containsKey)) return null;
+    bool yes(String id) =>
+        answers[id]?.toString().trim().toLowerCase() == 'yes';
+    final out = [
+      for (final e in reasonByQuestion.entries)
+        if (yes(e.key)) e.value,
+    ];
+    if (yes('osQ14Others')) {
+      final text = answers['osQ14OthersDescription']?.toString().trim();
+      out.add(text == null || text.isEmpty ? othersLabel : text);
+    }
+    return out;
+  }
+
   /// [answers] keyed by question id ("yes" / "no", any case).
   /// [notReferredLabel] is Spice's `not_referred` in the app's language,
   /// the one reason stored when nothing matched.
