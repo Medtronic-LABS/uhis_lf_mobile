@@ -431,6 +431,11 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
           // (e.g. skip enrolled PNC while still pregnant). SK can still add
           // or remove cards after load.
           ..addAll(enrolledSeed);
+        // LEAP-331: never pre-select a service whose card is hidden (e.g.
+        // an Eye Care enrolment for a member under 35).
+        _selectedProgrammes.retainAll(
+          withoutHiddenCards(_selectedProgrammes, ctx),
+        );
         if (relevantEpisode != null &&
             PregnancyRmnchMenuGating.isPwRegistrationLocked(
               relevantEpisode.obstetric,
@@ -685,9 +690,13 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
   ) async {
     // The NCD card is locked; this keeps any other path from carrying NCD
     // past Step 1 (LEAP-309).
-    final programmes = _ncdServiceGap.locked
+    var programmes = _ncdServiceGap.locked
         ? (Set<Programme>.from(selected)..remove(Programme.ncd))
         : selected;
+    // LEAP-331: a service the SK cannot see (its card is hidden for this
+    // member) never reaches Step 2, whatever selected it.
+    final ctx = _patientContext;
+    if (ctx != null) programmes = withoutHiddenCards(programmes, ctx);
     final needsPwCheck = programmes.contains(Programme.pw) ||
         programmes.contains(Programme.anc);
     final pwBlocked =
@@ -2576,6 +2585,48 @@ const _kAllServiceCards = [
   _ServiceCardDef(kind: _ServiceCardKind.programme,   emoji: '🧒', label: 'Child Health',      programme: Programme.imci),
 ];
 
+/// Programmes that have their own card in the service grid.
+final Set<Programme> _kProgrammeCardProgrammes = {
+  for (final c in _kAllServiceCards)
+    if (c.kind == _ServiceCardKind.programme) c.programme!,
+};
+
+/// Whether [p]'s service card shows for this member (age / sex rules). The
+/// grid and the Step 1 selection both use it, so a hidden card is never
+/// selected (LEAP-331: an Eye Care enrolment under 35 reached Step 2).
+@visibleForTesting
+bool programmeCardVisible(Programme p, PatientContext ctx) {
+  // Paused for the SK (Programme.kPausedProgrammes; LEAP-308: Cataract).
+  // Its Eye Care card stays.
+  if (p.isPaused) return false;
+  if (p == Programme.imci) return ctx.isYoungChild;
+  if (ctx.isYoungChild) return false;
+  if (p == Programme.anc ||
+      p == Programme.pnc ||
+      p == Programme.familyPlanning) {
+    return ctx.isFemale && ctx.isReproductiveAge;
+  }
+  if (p == Programme.ncd) return ctx.isAdult;
+  if (p == Programme.eyeCare || p == Programme.cataract) {
+    return ctx.isEyeCareCataractEligible;
+  }
+  return ctx.ageYears >= 15;
+}
+
+/// [selected] without programmes whose card is hidden for [ctx]. Programmes
+/// with no card of their own (PW, EPI, ...) keep their own rules.
+@visibleForTesting
+Set<Programme> withoutHiddenCards(
+  Set<Programme> selected,
+  PatientContext ctx,
+) =>
+    {
+      for (final p in selected)
+        if (!_kProgrammeCardProgrammes.contains(p) ||
+            programmeCardVisible(p, ctx))
+          p,
+    };
+
 class _InlineServiceSelector extends StatelessWidget {
   const _InlineServiceSelector({
     required this.patientContext,
@@ -2656,22 +2707,7 @@ class _InlineServiceSelector extends StatelessWidget {
           // check needed.
           return ctx.isFemale && ctx.isReproductiveAge;
         case _ServiceCardKind.programme:
-          final p = c.programme!;
-          // Paused for the SK (Programme.kPausedProgrammes; LEAP-308:
-          // Cataract). Its Eye Care card stays.
-          if (p.isPaused) return false;
-          if (p == Programme.imci) return ctx.isYoungChild;
-          if (ctx.isYoungChild) return false;
-          if (p == Programme.anc ||
-              p == Programme.pnc ||
-              p == Programme.familyPlanning) {
-            return ctx.isFemale && ctx.isReproductiveAge;
-          }
-          if (p == Programme.ncd) return ctx.isAdult;
-          if (p == Programme.eyeCare || p == Programme.cataract) {
-            return ctx.isEyeCareCataractEligible;
-          }
-          return ctx.ageYears >= 15;
+          return programmeCardVisible(c.programme!, ctx);
         case _ServiceCardKind.rmnch:
         case _ServiceCardKind.general:
           return false;
