@@ -29,3 +29,59 @@ bool hasAnyEligibleProgramme({required int? ageYears}) {
   if (ageYears == null) return true;
   return ageYears < 3 || ageYears >= 15;
 }
+
+/// What Start Checkup does for a member who is not a young child.
+enum StartCheckupGate {
+  /// Go on to Step 2.
+  proceed,
+
+  /// Only Communicable Diseases applies and it isn't ticked yet.
+  selectService,
+
+  /// No service applies at this age ("No eligible programmes").
+  noEligible,
+}
+
+/// Start Checkup for a member 25 months or older. Communicable Diseases
+/// is offered at every age (Spice `other_services`: minAge 0, no maxAge),
+/// so it opens the 3–14 gap that [hasAnyEligibleProgramme] leaves.
+StartCheckupGate startCheckupGate({
+  required int? ageYears,
+  required bool communicableDiseasesVisible,
+  required bool communicableDiseasesSelected,
+}) {
+  if (hasAnyEligibleProgramme(ageYears: ageYears)) {
+    return StartCheckupGate.proceed;
+  }
+  if (communicableDiseasesSelected) return StartCheckupGate.proceed;
+  if (communicableDiseasesVisible) return StartCheckupGate.selectService;
+  return StartCheckupGate.noEligible;
+}
+
+/// The young-child (under 25 months) Step 1 button.
+enum YoungChildCta {
+  /// Nothing selected: button disabled.
+  disabled,
+
+  /// Vaccination only: opens the immunisation step.
+  vaccination,
+
+  /// Anything else: Start Checkup.
+  checkup,
+}
+
+/// Which young-child button shows. Communicable Diseases counts as a
+/// selection, and with it Vaccination no longer means vaccination-only.
+YoungChildCta youngChildCta({
+  required bool vaccination,
+  required bool childHealth,
+  required bool communicableDiseases,
+}) {
+  if (!vaccination && !childHealth && !communicableDiseases) {
+    return YoungChildCta.disabled;
+  }
+  if (vaccination && !childHealth && !communicableDiseases) {
+    return YoungChildCta.vaccination;
+  }
+  return YoungChildCta.checkup;
+}

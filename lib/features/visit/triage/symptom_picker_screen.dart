@@ -1531,20 +1531,23 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
                         if (_patientContext!.isYoungChild) ...[
                           const SizedBox(height: 4),
                           Builder(builder: (context) {
-                            final imciSelected = _selectedProgrammes
-                                .contains(Programme.imci);
-                            final bothSelected =
-                                _vaccinationSelected && imciSelected;
+                            final cta = youngChildCta(
+                              vaccination: _vaccinationSelected,
+                              childHealth: _selectedProgrammes
+                                  .contains(Programme.imci),
+                              communicableDiseases: _selectedProgrammes
+                                  .contains(Programme.otherServices),
+                            );
                             final neitherSelected =
-                                !_vaccinationSelected && !imciSelected;
-                            final label = bothSelected || imciSelected
+                                cta == YoungChildCta.disabled;
+                            final label = cta == YoungChildCta.checkup
                                 ? SymptomPickerStrings.ctaStartCheckup
                                 : ChildAssessmentStrings.vaccinationCta;
-                            final VoidCallback? onPressed = neitherSelected
-                                ? null
-                                : (_vaccinationSelected && !imciSelected
-                                    ? _onVaccination
-                                    : _onContinue);
+                            final VoidCallback? onPressed = switch (cta) {
+                              YoungChildCta.disabled => null,
+                              YoungChildCta.vaccination => _onVaccination,
+                              YoungChildCta.checkup => _onContinue,
+                            };
                             return SizedBox(
                               width: double.infinity,
                               child: FilledButton(
@@ -1569,18 +1572,29 @@ class _SymptomPickerScreenState extends State<SymptomPickerScreen> {
                         if (!(_patientContext!.isYoungChild)) ...[
                           const SizedBox(height: 4),
                           Builder(builder: (context) {
-                            final eligible = hasAnyEligibleProgramme(
-                                ageYears: _patientContext!.ageYears);
+                            final gate = startCheckupGate(
+                              ageYears: _patientContext!.ageYears,
+                              communicableDiseasesVisible:
+                                  !_otherServicesDoneToday,
+                              communicableDiseasesSelected: _selectedProgrammes
+                                  .contains(Programme.otherServices),
+                            );
+                            final eligible =
+                                gate != StartCheckupGate.noEligible;
                             return SizedBox(
                               width: double.infinity,
                               child: FilledButton(
                                 onPressed: () {
-                                  if (!eligible) {
+                                  if (gate != StartCheckupGate.proceed) {
                                     ScaffoldMessenger.of(context)
                                       ..hideCurrentSnackBar()
                                       ..showSnackBar(SnackBar(
-                                        content:
-                                            Text(EnrollStrings.noProgrammes),
+                                        content: Text(
+                                          gate == StartCheckupGate.noEligible
+                                              ? EnrollStrings.noProgrammes
+                                              : SymptomPickerStrings
+                                                  .selectService,
+                                        ),
                                         duration:
                                             const Duration(seconds: 2),
                                         behavior: SnackBarBehavior.floating,

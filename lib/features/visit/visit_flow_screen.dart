@@ -224,6 +224,10 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   /// the childhood visit form next (immunization timeline itself is unchanged).
   final bool _childhoodFormAfterVaccination = false;
 
+  /// Vaccination step finished on a visit that also has Communicable
+  /// Diseases: its form opens next, before Step 3.
+  bool _vaccinationDoneForOtherServices = false;
+
   /// Local `patients.id` for [widget.patientId]. Household routes often pass
   /// `members.patient_id` (server id); pregnancy snapshot + programmes are
   /// keyed by the member PK. Cached after the first [PatientDao.byAnyId].
@@ -657,13 +661,20 @@ class _VisitFlowState extends State<VisitFlowScreen> {
   /// contain EPI/IMCI. Age-based detection handles the no-symptoms case (no
   /// pathways activated → _confirmedProgrammes empty) so the vaccination
   /// path still fires for children who have no complaints on this visit.
-  bool get _isChildVisit =>
-      _confirmedProgrammes.any(
-        (p) => p == Programme.epi || p == Programme.imci,
-      ) ||
-      // Calendar-aware months, not patientAge*12, so this stays precise at
-      // the 25-month boundary even when only years-of-age is on record.
-      (_ageInMonths != null && _ageInMonths! < 25);
+  ///
+  /// Communicable Diseases without Vaccination / Child Health uses the
+  /// general form, as it does at every other age.
+  bool get _isChildVisit {
+    if (_confirmedProgrammes.any(
+      (p) => p == Programme.epi || p == Programme.imci,
+    )) {
+      return true;
+    }
+    if (_confirmedProgrammes.contains(Programme.otherServices)) return false;
+    // Calendar-aware months, not patientAge*12, so this stays precise at
+    // the 25-month boundary even when only years-of-age is on record.
+    return _ageInMonths != null && _ageInMonths! < 25;
+  }
 
   /// Programme for the navy header — prefer SK-confirmed / form programmes
   /// over pathway ranking so Step 2 title matches the form (e.g. NCD vs ANC).
@@ -875,6 +886,7 @@ class _VisitFlowState extends State<VisitFlowScreen> {
             }
             setState(() {
               _step = 1;
+              _vaccinationDoneForOtherServices = false;
               _step2AncSuppressed = false;
               _withheldProgrammes = const {};
             });
@@ -887,6 +899,8 @@ class _VisitFlowState extends State<VisitFlowScreen> {
         if (_isChildVisit) {
           final hasImci = _confirmedProgrammes.contains(Programme.imci);
           final hasEpi = _confirmedProgrammes.contains(Programme.epi);
+          final hasOtherServices =
+              _confirmedProgrammes.contains(Programme.otherServices);
 
           Widget childhoodForm() {
             return _Step2VitalsForm(
@@ -899,7 +913,10 @@ class _VisitFlowState extends State<VisitFlowScreen> {
               householdMemberLocalId: _householdMemberLocalId,
               patientAge: widget.patientAge,
               ageInMonths: _ageInMonths,
-              pathwayNames: const ['imci'],
+              pathwayNames: [
+                'imci',
+                if (hasOtherServices) Programme.otherServices.name,
+              ],
               confirmedSymptoms: _confirmedSymptoms.toList(),
               aiPickedSymptoms: _aiPickedSymptoms,
               enrolledProgrammes: const {},
@@ -922,6 +939,44 @@ class _VisitFlowState extends State<VisitFlowScreen> {
                       .toList();
                   _nabaReferralAssessments = [
                     ...epiAssessments,
+                    ...nabaAssessments.where(
+                      (a) => a.assessmentType != 'CHILD_IMMUNIZATION',
+                    ),
+                  ];
+                  _step = 2;
+                });
+              },
+            );
+          }
+
+          // After vaccination: the Communicable Diseases form.
+          if (hasEpi && hasOtherServices && _vaccinationDoneForOtherServices) {
+            return _Step2VitalsForm(
+              key: ValueKey('flow-step2-other-services-${widget.visitId}'),
+              visitId: widget.visitId,
+              patientId: widget.patientId,
+              memberId: widget.memberId,
+              householdId: widget.householdId,
+              villageId: widget.villageId,
+              householdMemberLocalId: _householdMemberLocalId,
+              patientAge: widget.patientAge,
+              ageInMonths: _ageInMonths,
+              pathwayNames: [Programme.otherServices.name],
+              confirmedSymptoms: _confirmedSymptoms.toList(),
+              aiPickedSymptoms: _aiPickedSymptoms,
+              enrolledProgrammes: const {},
+              onAdvance: (prog, referred, reasons, facility, pwRisks,
+                  nabaAssessments, _) {
+                setState(() {
+                  // Keep the vaccination result; add this form's.
+                  _referralRecommended = referred || _referralRecommended;
+                  _referredReasons = {
+                    ..._referredReasons,
+                    ...reasons,
+                  }.toList();
+                  _referralFacility = facility ?? _referralFacility;
+                  _nabaReferralAssessments = [
+                    ..._nabaReferralAssessments,
                     ...nabaAssessments.where(
                       (a) => a.assessmentType != 'CHILD_IMMUNIZATION',
                     ),
@@ -985,7 +1040,12 @@ class _VisitFlowState extends State<VisitFlowScreen> {
                     referralInputs: summary.toNabaReferralInputs(),
                   ),
                 ];
-                _step = 2;
+                // Communicable Diseases selected too: its form next.
+                if (hasOtherServices) {
+                  _vaccinationDoneForOtherServices = true;
+                } else {
+                  _step = 2;
+                }
               });
             },
           );

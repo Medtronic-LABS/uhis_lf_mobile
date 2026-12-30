@@ -3279,6 +3279,10 @@
     "bn": "🎙 AI স্ক্রাইব — ট্যাপ করুন এবং তাকে কথা বলতে দিন",
     "en": "🎙 AI Scribe — tap and let him speak"
   },
+  "SymptomPicker.selectService": {
+    "bn": "চালিয়ে যেতে একটি সেবা নির্বাচন করুন।",
+    "en": "Select a service to continue."
+  },
   "Sync.connectingToServer": {
     "bn": "সার্ভারে সংযোগ করা হচ্ছে",
     "en": "Connecting to server"

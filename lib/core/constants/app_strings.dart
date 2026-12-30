@@ -3744,6 +3744,13 @@ enum _GreetWarmlyService { pregnancy, postpartum, general }
 abstract final class SymptomPickerStrings {
   SymptomPickerStrings._();
 
+  /// Start Checkup when Communicable Diseases is the only service offered
+  /// and it isn't ticked (LEAP-312).
+  static String get selectService => getTranslatedString(
+        'SymptomPicker.selectService',
+        'Select a service to continue.',
+      );
+
   // ── AI Scribe triage banner (spec §4.1.2 / §5.1.1) ───────────────────────
   static String scribeBannerTitleFor({required bool isFemale}) => isFemale
       ? getTranslatedString('SymptomPicker.scribeBannerTitleFemale', '🎙 AI Scribe — tap and let her speak')
