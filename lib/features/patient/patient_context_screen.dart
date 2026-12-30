@@ -45,6 +45,7 @@ import 'member_detail_repository.dart';
 import 'service_provider.dart';
 import 'patient_actions_row.dart';
 import 'patient_repository.dart';
+import '../assistant/assistant_pii_placeholders.dart';
 import '../assistant/patient_ai_sheet.dart';
 import '../assistant/patient_assistant_context.dart';
 import 'contact_sheet.dart';
@@ -1192,6 +1193,16 @@ class _PatientContextScreenState
     if (data.isPregnant) summary.write('  ·  ${PatientDetailStrings.pregnantSuffix}');
 
     final extras = await _clinicalContextExtras(data);
+    // Name, village, date of birth, phone and NID reach the assistant only as
+    // placeholder tokens; the sheet swaps the real values back into the answer
+    // on this device.
+    final pii = AssistantPiiPlaceholders(
+      name: data.name,
+      village: data.villageName,
+      dateOfBirth: data.dateOfBirth,
+      phone: data.phoneNumber,
+      nationalId: data.nationalId,
+    );
 
     return PatientAiContext(
       patientId: data.patientId ?? widget.patientId,
@@ -1205,20 +1216,19 @@ class _PatientContextScreenState
       programmes: progs,
       diagnosisLabel: reasons.isNotEmpty ? reasons.first : null,
       isDeceased: data.isDeceased,
+      piiPlaceholders: pii,
       chipLine: chip,
       summary: summary.toString(),
       apiContext: <String, dynamic>{
         'patientId': data.patientId ?? widget.patientId,
-        'patientName': data.name,
+        ...pii.contextFields,
         'ageYears': data.age,
         'gender': data.gender,
-        'dateOfBirth': data.dateOfBirth,
         'activeProgrammes': progs.map((p) => p.name).toList(),
         'riskBand': bandLabel,
         'riskReasons': reasons,
         'isPregnant': data.isPregnant,
         'isDeceased': data.isDeceased,
-        'villageName': data.villageName,
         if (data.enrolledAt != null)
           'registrationDate': data.enrolledAt!.toIso8601String().split('T').first,
         if (data.pregnancySnapshot?.eddDate != null)
