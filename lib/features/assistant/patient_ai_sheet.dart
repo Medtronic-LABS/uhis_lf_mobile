@@ -673,8 +673,8 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
             borderRadius: BorderRadius.circular(14),
           ),
           child: Text(
-            // Stored text keeps the phone / NID tokens (it is sent back as
-            // history); only the bubble shows the real values.
+            // Stored text keeps the personal-detail tokens (it is sent back
+            // as history); only the bubble shows the real values.
             isUser ? m.text : widget.ctx.piiPlaceholders.reveal(m.text),
             style: TextStyle(
                 fontSize: 14,
@@ -702,7 +702,8 @@ class _PatientAiSheetState extends State<PatientAiSheet> {
           return FilledButton.tonalIcon(
             onPressed: () => _runAction(a.type),
             icon: Icon(_actionIcon(a.type), size: 16),
-            label: Text(a.label),
+            // The label is the model's, so it may carry a token too.
+            label: Text(widget.ctx.piiPlaceholders.reveal(a.label)),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               visualDensity: VisualDensity.compact,
