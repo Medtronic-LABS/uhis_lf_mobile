@@ -806,12 +806,12 @@ class _UhisNextAppState extends State<UhisNextApp>
             create: (_) => EpiDateExtractionRepository(_spiceNextAiClient)),
         // AI Card Extraction — Gemini-vision vitals read for scanned ANC cards
         Provider<AncVisitExtractionRepository>(
-            create: (_) => const bool.fromEnvironment('LOCAL_CARD_READER')
+            create: (_) => AppConfig.localCardReader
                 ? LocalAncVisitExtractionRepository()
                 : AncVisitExtractionRepository(_spiceNextAiClient)),
         // AI Card Extraction — Gemini-vision vitals read for scanned NCD cards
         Provider<NcdVisitExtractionRepository>(
-            create: (_) => const bool.fromEnvironment('LOCAL_CARD_READER')
+            create: (_) => AppConfig.localCardReader
                 ? LocalNcdVisitExtractionRepository()
                 : NcdVisitExtractionRepository(_spiceNextAiClient)),
         // AI Assistant — conversational Q&A (Tab 3)

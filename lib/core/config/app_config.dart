@@ -25,6 +25,12 @@ class AppConfig {
   static bool get showEnvironmentBanner =>
       isTrainingBuild && const bool.fromEnvironment('SHOW_ENV_BANNER');
 
+  /// Whether card scans are read on the phone by the on-device reader
+  /// (`--dart-define=LOCAL_CARD_READER=true`) instead of being sent to the
+  /// online reader. Off unless the build turns it on.
+  static bool get localCardReader =>
+      const bool.fromEnvironment('LOCAL_CARD_READER');
+
   /// Base URL for the UHIS nginx gateway. Required: supply via `API_BASE_URL`
   /// (see `env.example.json`); there is no built-in default.
   /// Prefer `API_BASE_URL`; `BASE_URL` is accepted for older docs/scripts.

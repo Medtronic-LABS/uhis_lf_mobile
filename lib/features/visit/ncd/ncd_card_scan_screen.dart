@@ -13,6 +13,7 @@ import '../immunisation/card_extraction_transport.dart' show CardBoundingBox;
 import '../immunisation/card_highlight_overlay.dart';
 import '../anc/debug_cells_sheet.dart';
 import '../immunisation/card_scan_failure.dart';
+import '../local_reader/card_scan_resolution.dart';
 import 'ncd_visit_extraction_models.dart';
 import 'ncd_visit_extraction_repository.dart';
 import '../../../core/device/permission_gate.dart';
@@ -100,7 +101,7 @@ class _NcdCardScanScreenState extends State<NcdCardScanScreen>
         orElse: () => cameras.first,
       );
       final controller =
-          CameraController(back, ResolutionPreset.high, enableAudio: false);
+          CameraController(back, cardScanResolution(), enableAudio: false);
       await controller.initialize();
       if (!mounted) {
         await controller.dispose();

@@ -12,6 +12,7 @@ import '../immunisation/card_capture_quality_gate.dart';
 import '../immunisation/card_extraction_transport.dart' show CardBoundingBox;
 import '../immunisation/card_highlight_overlay.dart';
 import '../immunisation/card_scan_failure.dart';
+import '../local_reader/card_scan_resolution.dart';
 import 'anc_visit_extraction_models.dart';
 import 'anc_visit_extraction_repository.dart';
 import '../../../core/device/permission_gate.dart';
@@ -98,7 +99,7 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
         orElse: () => cameras.first,
       );
       final controller =
-          CameraController(back, ResolutionPreset.high, enableAudio: false);
+          CameraController(back, cardScanResolution(), enableAudio: false);
       await controller.initialize();
       if (!mounted) {
         await controller.dispose();
