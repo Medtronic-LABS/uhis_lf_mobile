@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -11,9 +12,11 @@ import '../immunisation/card_capture_quality_gate.dart';
 import '../immunisation/card_extraction_transport.dart' show CardBoundingBox;
 import '../immunisation/card_highlight_overlay.dart';
 import '../immunisation/card_scan_failure.dart';
+import '../local_reader/card_scan_resolution.dart';
 import 'anc_visit_extraction_models.dart';
 import 'anc_visit_extraction_repository.dart';
 import '../../../core/device/permission_gate.dart';
+import 'debug_cells_sheet.dart';
 
 /// Full-screen "scan" surface for the ANC "মা ও নবজাতক স্বাস্থ্য তথ্যকার্ড"
 /// card — a live rear-camera viewfinder with a capture button and an
@@ -31,6 +34,7 @@ class AncCardScanScreen extends StatefulWidget {
     required this.visitNumber,
     required this.repository,
     this.onFailure,
+    this.onResult,
   });
 
   /// Which visit column to target (1-indexed, left-to-right on the card).
@@ -42,6 +46,12 @@ class AncCardScanScreen extends StatefulWidget {
   /// The screen then closes with null, same as a cancel, so the caller
   /// needs this to tell a failed scan from a cancelled one in analytics.
   final ValueChanged<CardScanFailure>? onFailure;
+
+  /// Called once with a read that found values, as soon as the read returns
+  /// and before the reveal animation. A screen closed during the animation
+  /// pops null like a cancel; the caller keeps the finished read from here
+  /// (LEAP-334).
+  final ValueChanged<AncVisitExtractionResult>? onResult;
 
   @override
   State<AncCardScanScreen> createState() => _AncCardScanScreenState();
@@ -89,7 +99,7 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
         orElse: () => cameras.first,
       );
       final controller =
-          CameraController(back, ResolutionPreset.high, enableAudio: false);
+          CameraController(back, cardScanResolution(), enableAudio: false);
       await controller.initialize();
       if (!mounted) {
         await controller.dispose();
@@ -247,13 +257,19 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
   }
 
   Future<void> _runExtraction(File image) async {
-    await _controller?.dispose();
+    // Take the camera off the tree before disposing it. Disposing first let
+    // a rebuild in between build a CameraPreview on a disposed controller
+    // (LEAP-334).
+    final controller = _controller;
     _controller = null;
+    if (mounted) {
+      setState(() {
+        _preview = image;
+        _cameraReady = false;
+      });
+    }
+    await controller?.dispose();
     if (!mounted) return;
-    setState(() {
-      _preview = image;
-      _cameraReady = false;
-    });
 
     AncVisitExtractionResult result;
     try {
@@ -276,6 +292,10 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
       return;
     }
 
+    // The read is complete: hand it over now. Everything below is the reveal
+    // animation, and a screen closed during it must not lose the read.
+    widget.onResult?.call(result);
+
     if (mounted) {
       setState(() {
         _columnBox = visit.columnBoundingBox;
@@ -291,6 +311,11 @@ class _AncCardScanScreenState extends State<AncCardScanScreen>
       setState(() => _found.add(entry));
     }
     await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+    if (kDebugMode && result.debugCells.isNotEmpty) {
+      LastScanDebug.last.value = LastScanDebug(widget.visitNumber, result.debugCells);
+      await showDebugCellsSheet(context, widget.visitNumber, result.debugCells);
+    }
     if (!mounted) return;
     Navigator.of(context).pop(result);
   }

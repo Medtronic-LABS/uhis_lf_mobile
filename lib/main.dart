@@ -115,6 +115,8 @@ import 'features/visit/naba/offline/offline_naba_service.dart';
 import 'core/api/frappe_client.dart';
 import 'features/visit/immunisation/epi_date_extraction_repository.dart';
 import 'features/visit/anc/anc_visit_extraction_repository.dart';
+import 'features/visit/local_reader/local_anc_visit_extraction_repository.dart';
+import 'features/visit/local_reader/local_ncd_visit_extraction_repository.dart';
 import 'features/visit/ncd/ncd_visit_extraction_repository.dart';
 import 'features/visit/visit_controller.dart';
 import 'core/config/app_config.dart';
@@ -804,10 +806,14 @@ class _UhisNextAppState extends State<UhisNextApp>
             create: (_) => EpiDateExtractionRepository(_spiceNextAiClient)),
         // AI Card Extraction — Gemini-vision vitals read for scanned ANC cards
         Provider<AncVisitExtractionRepository>(
-            create: (_) => AncVisitExtractionRepository(_spiceNextAiClient)),
+            create: (_) => AppConfig.localCardReader
+                ? LocalAncVisitExtractionRepository()
+                : AncVisitExtractionRepository(_spiceNextAiClient)),
         // AI Card Extraction — Gemini-vision vitals read for scanned NCD cards
         Provider<NcdVisitExtractionRepository>(
-            create: (_) => NcdVisitExtractionRepository(_spiceNextAiClient)),
+            create: (_) => AppConfig.localCardReader
+                ? LocalNcdVisitExtractionRepository()
+                : NcdVisitExtractionRepository(_spiceNextAiClient)),
         // AI Assistant — conversational Q&A (Tab 3)
         Provider<AssistantRepository>(
             create: (_) => AssistantRepository(_spiceNextAiClient)),

@@ -1,3 +1,4 @@
+import '../anc/anc_visit_extraction_models.dart' show DebugCell;
 import '../immunisation/card_extraction_transport.dart' show CardBoundingBox;
 
 /// Data models for the Gemini-vision NCD card visit-vitals extraction
@@ -83,7 +84,11 @@ class NcdVisitExtractionResult {
     this.visit,
     this.flagged = false,
     this.flagReason,
+    this.debugCells = const [],
   });
+
+  /// Every cell of the visit row the local reader read, with its crop; empty for the cloud reader.
+  final List<DebugCell> debugCells;
 
   /// Null when the requested visit row wasn't found on the card at all.
   final NcdVisitExtraction? visit;

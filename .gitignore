@@ -161,3 +161,6 @@ demo_jul_1/
 # them from the team vault (see README "Firebase Analytics config").
 android/app/src/*/google-services.json
 google-services*.json
+# Trained card packs hold readers trained on real cards: never commit them (add them through Settings > Card packs, or drop one in locally)
+assets/packs/*.cardpack
+env.training.json
