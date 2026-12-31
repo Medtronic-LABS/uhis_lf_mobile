@@ -218,6 +218,30 @@ abstract final class VisitSummaryDetails {
     return tag.toUpperCase().replaceAll('_', '').replaceAll(' ', '') == 'ANC';
   }
 
+  /// Spice AssessmentRMNCHSummaryFragment.bindAncSummary: today + 28 days,
+  /// whatever the gestation, visit number, risk or referral.
+  static DateTime ancNextVisitDate([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    // Calendar days, not 672 hours: correct across a daylight-saving change.
+    return DateTime(n.year, n.month, n.day + 28);
+  }
+
+  static bool includesAncAssessment({Iterable<String>? assessmentTypes}) =>
+      normalizedAssessmentTypes(assessmentTypes).contains('ANC');
+
+  /// No dated programme on the visit but ANC (NCD counts as undated here:
+  /// its +5 is handled on its own).
+  static bool _isAncOnlyDated(Iterable<String>? assessmentTypes) =>
+      normalizedAssessmentTypes(assessmentTypes)
+          .every((t) => t == 'ANC' || _undatedOrNcdTypes.contains(t));
+
+  /// An NCD visit with no other dated programme. Spice's NCD summary dates
+  /// only a referred visit, so a cleared one has no next visit date.
+  static bool isNcdOnlyVisit({Iterable<String>? assessmentTypes}) {
+    final types = normalizedAssessmentTypes(assessmentTypes);
+    return types.contains('NCD') && !_hasOtherDatedProgramme(types);
+  }
+
   static Set<String> normalizedAssessmentTypes(Iterable<String>? types) {
     if (types == null) return {};
     return types
@@ -291,6 +315,10 @@ abstract final class VisitSummaryDetails {
     )) {
       return false;
     }
+    // Spice's NCD summary has no date unless the visit is referred.
+    if (isNcdOnlyVisit(assessmentTypes: assessmentTypes) && !isReferred) {
+      return false;
+    }
     return true;
   }
 
@@ -320,6 +348,12 @@ abstract final class VisitSummaryDetails {
     if (date == null &&
         includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
       date = pncMotherNextVisitDate();
+    }
+    // ANC (without PNC on the visit): Spice's +28 when no row is dated.
+    if (date == null &&
+        includesAncAssessment(assessmentTypes: assessmentTypes) &&
+        !includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
+      date = ancNextVisitDate();
     }
     // Referred NCD: Spice's +5 is always a candidate. A sooner date from
     // another programme is kept, but a later one (or an NCD row NABA left
@@ -423,6 +457,39 @@ abstract final class VisitSummaryDetails {
                     resolvedDate: pncDate,
                   )
                 : i,
+      ];
+    }
+    // ANC (no PNC on the visit, which drops ANC rows above): ANC rows show
+    // Spice's +28 instead of NABA's "1 week", so the date the SK sees is
+    // the one sent. Untagged rows too, but only when ANC is the only dated
+    // programme on the visit: there they may be another programme's advice.
+    if (includesAncAssessment(assessmentTypes: assessmentTypes) &&
+        !includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
+      final ancDate = ancNextVisitDate();
+      final ancOnly = _isAncOnlyDated(assessmentTypes);
+      filtered = [
+        for (final i in filtered)
+          isAncWireType(i.programme) ||
+                  (ancOnly && (i.programme ?? '').trim().isEmpty)
+              ? NabaFollowUpItem(
+                  activity: i.activity,
+                  timeline: i.timeline,
+                  programme: i.programme,
+                  resolvedDate: ancDate,
+                )
+              : i,
+      ];
+    }
+    // NCD not referred: Spice's NCD summary has no date, so NCD rows go.
+    // Untagged rows too when no other dated programme is on the visit.
+    if (!ncdReferred &&
+        normalizedAssessmentTypes(assessmentTypes).contains('NCD')) {
+      final ncdOnly = !_hasOtherDatedProgramme(assessmentTypes);
+      filtered = [
+        for (final i in filtered)
+          if (!isNcdWireType(i.programme) &&
+              !(ncdOnly && (i.programme ?? '').trim().isEmpty))
+            i,
       ];
     }
     // NCD itself referred (not just another programme on the visit): NCD

@@ -378,4 +378,137 @@ void main() {
       expect(filtered.first.programme, 'PNC');
     });
   });
+
+  group('ANC next visit (Spice bindAncSummary: today + 28)', () {
+    final in28 = VisitSummaryDetails.ancNextVisitDate();
+    const week = NabaFollowUpItem(
+      activity: 'ANC follow-up',
+      timeline: '1 week',
+      programme: 'ANC',
+    );
+
+    test('ancNextVisitDate counts calendar days', () {
+      expect(
+        VisitSummaryDetails.ancNextVisitDate(DateTime(2026, 12, 21, 15)),
+        DateTime(2027, 1, 18),
+      );
+    });
+
+    test('ANC and untagged rows show +28 on an ANC-only visit', () {
+      final rows = VisitSummaryDetails.followUpItemsForSummary(
+        const [
+          week,
+          NabaFollowUpItem(activity: 'Check', timeline: '7 days'),
+        ],
+        assessmentTypes: const ['ANC'],
+      );
+      expect(rows.map((r) => r.resolvedDate), [in28, in28]);
+    });
+
+    test('untagged rows keep their date when another programme is on', () {
+      final rows = VisitSummaryDetails.followUpItemsForSummary(
+        const [
+          week,
+          NabaFollowUpItem(activity: 'Fever check', timeline: '2 days'),
+        ],
+        assessmentTypes: const ['ANC', 'ICCM'],
+      );
+      expect(rows[0].resolvedDate, in28);
+      expect(rows[1].resolvedDate, isNull);
+    });
+
+    test('no dated row: resolve gives +28; the SK pick still wins', () {
+      DateTime? resolve({DateTime? sk}) =>
+          VisitSummaryDetails.resolveStep3FollowUpDate(
+            programmes: const {Programme.anc},
+            isReferred: false,
+            skSelected: sk,
+            assessmentTypes: const ['ANC'],
+          );
+      expect(resolve(), in28);
+      expect(resolve(sk: DateTime(2027, 1, 2)), DateTime(2027, 1, 2));
+    });
+
+    test('PNC on the visit: ANC rows still dropped, PNC +3 kept', () {
+      final rows = VisitSummaryDetails.followUpItemsForSummary(
+        const [week],
+        assessmentTypes: const ['ANC', 'PNC_MOTHER'],
+      );
+      expect(rows, isEmpty);
+    });
+  });
+
+  group('NCD not referred (Spice: no next visit date)', () {
+    const ncdRow = NabaFollowUpItem(
+      activity: 'NCD follow-up',
+      timeline: '2 weeks',
+      programme: 'NCD',
+    );
+
+    test('NCD-only visit: no rows, no schedule, no date', () {
+      expect(
+        VisitSummaryDetails.followUpItemsForSummary(
+          const [
+            ncdRow,
+            NabaFollowUpItem(activity: 'Check', timeline: '7 days'),
+          ],
+          assessmentTypes: const ['NCD'],
+        ),
+        isEmpty,
+      );
+      expect(
+        VisitSummaryDetails.shouldScheduleStep3FollowUp(
+          programmes: const {Programme.ncd},
+          isReferred: false,
+          assessmentTypes: const ['NCD'],
+        ),
+        isFalse,
+      );
+      expect(
+        VisitSummaryDetails.resolveStep3FollowUpDate(
+          programmes: const {Programme.ncd},
+          isReferred: false,
+          firstTimelineDate: DateTime(2027, 1, 7),
+          assessmentTypes: const ['NCD'],
+        ),
+        isNull,
+      );
+    });
+
+    test('another dated programme keeps its own and untagged rows', () {
+      final rows = VisitSummaryDetails.followUpItemsForSummary(
+        const [
+          ncdRow,
+          NabaFollowUpItem(activity: 'Fever check', timeline: '2 days'),
+          NabaFollowUpItem(
+            activity: 'TB',
+            timeline: '2 weeks',
+            programme: 'TB',
+          ),
+        ],
+        assessmentTypes: const ['NCD', 'TB'],
+      );
+      expect(rows.map((r) => r.activity), ['Fever check', 'TB']);
+    });
+
+    test('NCD referred is unchanged: +5 and scheduled', () {
+      expect(
+        VisitSummaryDetails.shouldScheduleStep3FollowUp(
+          programmes: const {Programme.ncd},
+          isReferred: true,
+          assessmentTypes: const ['NCD'],
+        ),
+        isTrue,
+      );
+      expect(
+        VisitSummaryDetails.resolveStep3FollowUpDate(
+          programmes: const {Programme.ncd},
+          isReferred: true,
+          assessmentTypes: const ['NCD'],
+          ncdReferred: true,
+        ),
+        VisitSummaryDetails.ncdReferredNextVisitDate(),
+      );
+    });
+  });
 }
