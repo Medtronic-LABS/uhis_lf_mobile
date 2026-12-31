@@ -598,6 +598,7 @@ class MissionDashboardService {
           ? CalendarDay.daysBetween(entry.nextDueAt!, now).clamp(0, 999)
           : null,
       dueAt: entry.nextDueAt,
+      dueAtRecorded: entry.nextDueAt != null,
       aiInsight: aiInsight,
       aiDrivers: drivers,
       clinicalReasons: entry.reasons,
@@ -943,6 +944,7 @@ class MissionDashboardService {
         // Always stamp calendar due — required for This week need/tier chips
         // (due-in-1–7).
         dueAt: stampedDueAt,
+        dueAtRecorded: entry.nextDueAt != null,
         daysOverdue: stampedDaysOverdue,
       ));
     }

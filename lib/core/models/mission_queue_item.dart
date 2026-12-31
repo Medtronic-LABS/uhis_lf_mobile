@@ -121,6 +121,7 @@ class MissionQueueItem {
     this.slaTier,
     this.diagnosisLabel,
     this.dueAt,
+    this.dueAtRecorded = false,
     this.tier = DashboardTier.upcoming,
     this.drivers = const <String>[],
     this.modifier = Modifier.none,
@@ -226,6 +227,11 @@ class MissionQueueItem {
   /// often unknown for low-risk routine patients.
   final DateTime? dueAt;
 
+  /// True when [dueAt] is a saved date (the visit summary's next visit, an
+  /// open follow-up or a vaccine due date), not one estimated from the last
+  /// visit. Only a saved date may show a calendar status tag on a child.
+  final bool dueAtRecorded;
+
   /// 5-tier dashboard priority — drives Mission Dashboard grouping + CTA.
   /// Defaults to [DashboardTier.upcoming] so existing call sites compile
   /// unchanged during Phase 0; `MissionDashboardService.computeTieredQueue`
@@ -311,6 +317,7 @@ class MissionQueueItem {
     SlaTier? slaTier,
     String? diagnosisLabel,
     DateTime? dueAt,
+    bool? dueAtRecorded,
     DashboardTier? tier,
     List<String>? drivers,
     Modifier? modifier,
@@ -348,6 +355,7 @@ class MissionQueueItem {
       slaTier: slaTier ?? this.slaTier,
       diagnosisLabel: diagnosisLabel ?? this.diagnosisLabel,
       dueAt: dueAt ?? this.dueAt,
+      dueAtRecorded: dueAtRecorded ?? this.dueAtRecorded,
       tier: tier ?? this.tier,
       drivers: drivers ?? this.drivers,
       modifier: modifier ?? this.modifier,

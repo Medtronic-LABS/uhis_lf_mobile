@@ -4,11 +4,13 @@ import '../models/mission_queue_item.dart';
 import '../models/programme.dart';
 
 /// Programmes that can show calendar urgency on the home queue (Overdue / Today /
-/// This week). IMCI, EPI, TB, FP, PW, pregnancy outcome, etc. do not.
+/// This week). TB, FP, PW, pregnancy outcome, etc. do not. Child visits
+/// (IMCI badge) only do from a saved due date (LEAP-298).
 const missionScheduleUrgencyProgrammes = <Programme>{
   Programme.anc,
   Programme.pnc,
   Programme.ncd,
+  Programme.imci,
 };
 
 /// Uses the **service badge** on the card ([MissionQueueItem.reason] +
@@ -38,6 +40,11 @@ bool missionItemSupportsScheduleUrgency(MissionQueueItem item) {
       return reason.contains(MissionDashboardStrings.ancVisitLabel);
     case Programme.pnc:
       return reason.contains(MissionDashboardStrings.pncVisitLabel);
+    case Programme.imci:
+      // A child's estimated due date (last visit + 7 days) would show a
+      // false Overdue: only the age-band / follow-up / vaccine date counts.
+      return reason == MissionDashboardStrings.childImmunisation &&
+          item.dueAtRecorded;
     default:
       return false;
   }
