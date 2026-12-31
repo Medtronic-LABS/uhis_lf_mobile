@@ -67,6 +67,13 @@ abstract final class NcdStatus {
     return (bpUpazila || bgUpazila) ? facilityUpazila : facilityCommunityClinic;
   }
 
+  /// Top-level sync `summary` for an NCD assessment that is not referred:
+  /// Spice's NCD summary Done saves `referralFacilityType` "-1" when no
+  /// facility was set.
+  static const Map<String, dynamic> notReferredSummary = {
+    'referralFacilityType': '-1',
+  };
+
   /// Top-level sync `summary` for a referred NCD assessment.
   static Map<String, dynamic> referredSummary({
     required String referralFacilityType,

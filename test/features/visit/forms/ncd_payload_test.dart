@@ -260,6 +260,15 @@ void main() {
       );
     });
 
+    // LEAP-260 QA: UHIS sends biometric.bmi whenever height and weight are
+    // entered; the form's own BMI field can be empty.
+    test('biometric.bmi falls back to height/weight', () {
+      final d = ncd(visit);
+      expect((d['biometric'] as Map)['bmi'], 27.55);
+      final given = ncd({...visit, 'bmi': 30.1});
+      expect((given['biometric'] as Map)['bmi'], 30.1);
+    });
+
     test('weight 0 gives no BMI and no CVD fields', () {
       expect(UnifiedPayloadMapper.spiceBmi(165, 0), isNull);
       expect(UnifiedPayloadMapper.spiceBmi(165, -5), isNull);

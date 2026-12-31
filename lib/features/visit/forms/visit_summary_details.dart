@@ -569,7 +569,13 @@ abstract final class VisitSummaryDetails {
       if (referralFacilityType != null && referralFacilityType.isNotEmpty) {
         patch['referralFacilityType'] = referralFacilityType;
       }
-      if (referredSiteId != null && referredSiteId.isNotEmpty) {
+      // Only Spice's NCD and cataract summaries keep referredSiteId (they
+      // set referralFacilityType first). The RMNCH summaries fold the site
+      // into referralFacilityType and drop it, so ANC, TB, etc. on the same
+      // visit as a referred NCD must not get the NCD spinner's site.
+      if (referredSiteId != null &&
+          referredSiteId.isNotEmpty &&
+          (type == 'NCD' || type == 'CATARACT')) {
         patch['referredSiteId'] = referredSiteId;
       }
     }

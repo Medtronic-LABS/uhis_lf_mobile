@@ -818,7 +818,10 @@ abstract final class UnifiedPayloadMapper {
     final biometric = <String, dynamic>{};
     final height = asNum(d.getValue('height'));
     final weight = asNum(d.getValue('weight'));
-    final bmi = asNum(d.getValue('bmi'));
+    // The form's BMI, else height/weight (Spice always sends it when both
+    // are entered; the form field can be empty).
+    final bmi = asNum(d.getValue('bmi')) ??
+        spiceBmi(height?.toDouble(), weight?.toDouble());
     if (height != null) biometric['height'] = height;
     if (weight != null) biometric['weight'] = weight;
     if (bmi != null) biometric['bmi'] = bmi;
