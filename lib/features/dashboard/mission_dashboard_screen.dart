@@ -32,6 +32,7 @@ import '../visit/assessment_repository.dart';
 import '../visit/visit_controller.dart';
 import '../../core/db/patient_programmes_dao.dart';
 import '../../core/mission/programme_reason.dart';
+import '../../core/mission/visited_today.dart';
 import '../visit/visit_start_helper.dart';
 import '../visit/widgets/widgets.dart';
 import 'dashboard_filter_state.dart';
@@ -364,14 +365,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     MissionDashboardRepository missionRepo,
     EncounterDao encounterDao,
   ) async {
-    final completedIds = await encounterDao.completedTodayPatientIds();
+    final encounterCompletedIds =
+        await encounterDao.completedTodayPatientIds();
 
     // Persist completed IDs so filtering + card "done" state use the same set.
     // Assign before loadQueue so any concurrent filter apply sees them;
     // setState after so the first paint also marks DONE correctly.
-    _completedIds = completedIds;
+    _completedIds = encounterCompletedIds;
 
     final rawQueue = await missionRepo.loadQueue(limit: 500);
+    // A visit saved on this phone is done today before its encounter syncs.
+    final completedIds = {
+      ...encounterCompletedIds,
+      ...visitedTodayPatientIds(rawQueue),
+    };
+    _completedIds = completedIds;
 
     // Keep completed-today patients in the cache so programme filters can still
     // show them (done state) in clinical priority order. Unfiltered dashboard

@@ -599,6 +599,7 @@ class MissionDashboardService {
           : null,
       dueAt: entry.nextDueAt,
       dueAtRecorded: entry.nextDueAt != null,
+      lastVisitAt: entry.lastVisitAt,
       aiInsight: aiInsight,
       aiDrivers: drivers,
       clinicalReasons: entry.reasons,

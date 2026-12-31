@@ -122,6 +122,7 @@ class MissionQueueItem {
     this.diagnosisLabel,
     this.dueAt,
     this.dueAtRecorded = false,
+    this.lastVisitAt,
     this.tier = DashboardTier.upcoming,
     this.drivers = const <String>[],
     this.modifier = Modifier.none,
@@ -232,6 +233,10 @@ class MissionQueueItem {
   /// visit. Only a saved date may show a calendar status tag on a child.
   final bool dueAtRecorded;
 
+  /// Latest visit for a patient visit (synced, or saved on this phone).
+  /// Lets Home mark a visit done today before its encounter syncs back.
+  final DateTime? lastVisitAt;
+
   /// 5-tier dashboard priority — drives Mission Dashboard grouping + CTA.
   /// Defaults to [DashboardTier.upcoming] so existing call sites compile
   /// unchanged during Phase 0; `MissionDashboardService.computeTieredQueue`
@@ -318,6 +323,7 @@ class MissionQueueItem {
     String? diagnosisLabel,
     DateTime? dueAt,
     bool? dueAtRecorded,
+    DateTime? lastVisitAt,
     DashboardTier? tier,
     List<String>? drivers,
     Modifier? modifier,
@@ -356,6 +362,7 @@ class MissionQueueItem {
       diagnosisLabel: diagnosisLabel ?? this.diagnosisLabel,
       dueAt: dueAt ?? this.dueAt,
       dueAtRecorded: dueAtRecorded ?? this.dueAtRecorded,
+      lastVisitAt: lastVisitAt ?? this.lastVisitAt,
       tier: tier ?? this.tier,
       drivers: drivers ?? this.drivers,
       modifier: modifier ?? this.modifier,
