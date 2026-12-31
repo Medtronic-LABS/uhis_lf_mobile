@@ -28,8 +28,10 @@ abstract final class EnrollmentIdNumber {
   /// R.string.national_id_validation
   static String get nidFormatError => EnrollmentStrings.nidFormatError;
 
-  /// R.string.national_id_already_exists
-  static String get duplicateError => EnrollmentStrings.nidDuplicateAssignedError;
+  /// R.string.national_id_already_exists, or its BRN form.
+  static String duplicateError(String? idType) => isNid(idType)
+      ? EnrollmentStrings.nidDuplicateAssignedError
+      : EnrollmentStrings.brnDuplicateAssignedError;
 
   static final RegExp _digitsOnly = RegExp(r'^\d+$');
 
@@ -70,6 +72,25 @@ abstract final class EnrollmentIdNumber {
           LengthLimitingTextInputFormatter(nidMaxLength),
         ]
       : const [];
+
+  /// Whether a saved ID of type [savedType] is the same kind (NID or BRN)
+  /// as [idType]. A saved row with no type counts as a match: the number
+  /// alone is already the same.
+  static bool sameKind(String? idType, String? savedType) {
+    if ((savedType ?? '').trim().isEmpty) return true;
+    if (!isCollected(savedType)) return false;
+    return isNid(idType) == isNid(savedType);
+  }
+
+  /// Whether [number] under [idType] is already held by another member, given
+  /// the types saved for that number ([savedTypes]). Spice
+  /// `MemberRegistrationFragment.onFormSubmit` blocks a duplicate National
+  /// ID; LEAP-297 blocks a duplicate BRN too.
+  static bool isTaken(String? idType, String? number, Iterable<String?> savedTypes) {
+    if (!isCollected(idType)) return false;
+    if ((number ?? '').trim().isEmpty) return false;
+    return savedTypes.any((t) => sameKind(idType, t));
+  }
 
   /// Validation message for [value] under [idType], or null when it passes.
   /// [requiredMessage] lets the inline field errors stay terse ("Required")

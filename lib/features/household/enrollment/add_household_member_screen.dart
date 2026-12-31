@@ -49,7 +49,6 @@ import 'enrollment_form_config.dart';
 
 /// Screen for adding a new household member.
 ///
-enum _DuplicateAction { viewRecord, continueAnyway, cancel }
 
 /// Spice `MemberRegistration.ADD_GUARDIAN_ID` (-2).
 const _addGuardianOptionId = '-2';
@@ -1107,21 +1106,24 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
     setState(() => _fieldErrors = {});
 
+    // LEAP-297: an ID number another member already holds blocks the save,
+    // as Spice's onFormSubmit does (no "continue anyway"). An edited member
+    // keeps their own number.
     final nid = _brnCtrl.text.trim();
-    if (nid.isNotEmpty) {
-      final existing =
-          await context.read<MemberDao>().getByNationalId(nid);
-      // Editing keeps the member's own NID without asking.
-      if (existing != null && existing.id != widget.editMemberId && mounted) {
-        ConsoleLog.warn(
-            '[Enrollment] possible duplicate, existing FHIR id: ${existing.fhirId}');
-        final action = await _showDuplicateDialog(
-          existingId: existing.id,
-          existingPatientId: existing.patientId,
-          existingName: existing.name ?? nid,
-        );
-        if (!mounted) return;
-        if (action == _DuplicateAction.cancel) return;
+    if (nid.isNotEmpty && EnrollmentIdNumber.isCollected(_idType)) {
+      final savedTypes = await context
+          .read<MemberDao>()
+          .idTypesForNumber(nid, excludeMemberId: widget.editMemberId);
+      if (!mounted) return;
+      final taken = EnrollmentIdNumber.isTaken(_idType, nid, savedTypes) ||
+          (!widget.isStandalone && controller.idNumberInBatch(_idType, nid));
+      if (taken) {
+        ConsoleLog.warn('[Enrollment] duplicate member ID number blocked');
+        setState(() => _fieldErrors = {
+              'idNumber': EnrollmentIdNumber.duplicateError(_idType),
+            });
+        _scrollToFirstError();
+        return;
       }
     }
 
@@ -1763,48 +1765,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       ),
       const SizedBox(height: 20),
     ];
-  }
-
-  Future<_DuplicateAction> _showDuplicateDialog({
-    required String existingId,
-    required String? existingPatientId,
-    required String existingName,
-  }) async {
-    final result = await showDialog<_DuplicateAction>(
-      context: context,
-      builder: (dlgCtx) => AlertDialog(
-        title: Text(EnrollmentStrings.duplicateTitle),
-        content: Text(
-          '${EnrollmentStrings.duplicateBody}\n\n$existingName',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.viewRecord),
-            child: Text(EnrollmentStrings.duplicateViewRecord),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.continueAnyway),
-            child: Text(EnrollmentStrings.duplicateContinue),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.cancel),
-            child: Text(EnrollmentStrings.cancel),
-          ),
-        ],
-      ),
-    );
-    if (result == _DuplicateAction.viewRecord && mounted) {
-      // By local id with its patient id, as the Members list opens a member,
-      // so the page knows it is this member and offers Edit (LEAP-325).
-      context.push('/patients/$existingId', extra: {
-        'id': existingId,
-        'patientId': existingPatientId,
-      });
-    }
-    return result ?? _DuplicateAction.cancel;
   }
 
   @override

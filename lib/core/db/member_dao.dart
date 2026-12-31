@@ -1133,6 +1133,26 @@ class MemberDao {
     return rows.isNotEmpty;
   }
 
+  /// ID types saved with ID number [number] (LOCAL, no network), leaving
+  /// out member [excludeMemberId] (the one being edited). NID and BRN share
+  /// the `national_id` column, so the caller matches the type.
+  Future<List<String?>> idTypesForNumber(
+    String number, {
+    String? excludeMemberId,
+  }) async {
+    final v = number.trim();
+    if (v.isEmpty) return const [];
+    final exclude = excludeMemberId == null || excludeMemberId.isEmpty
+        ? null
+        : (int.tryParse(excludeMemberId) ?? excludeMemberId);
+    final rows = await _db.db.rawQuery(
+      'SELECT id_type FROM ${AppDatabase.tableMembers} '
+      'WHERE national_id = ?${exclude == null ? '' : ' AND id != ?'}',
+      [v, ?exclude],
+    );
+    return [for (final r in rows) r['id_type'] as String?];
+  }
+
   /// Get member by patient ID (LOCAL query, no network).
   Future<HouseholdMemberEntity?> getByPatientId(String patientId) async {
     final rows = await _db.db.query(

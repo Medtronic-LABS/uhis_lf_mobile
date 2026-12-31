@@ -28,7 +28,6 @@ import 'widgets/enrollment_sticky_bar.dart';
 import 'widgets/member_qr_field.dart';
 import 'enrollment_form_config.dart';
 
-enum _DuplicateAction { cancel, viewRecord, continueAnyway }
 
 /// Combined household + head enrollment form.
 ///
@@ -490,33 +489,22 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
       return;
     }
 
-    // Dedup check: warn if head's NID already exists in local members table.
-    final headNid = _idNumberCtrl.text.trim();
-    if (headNid.isNotEmpty) {
-      final existing =
-          await context.read<MemberDao>().getByNationalId(headNid);
-      if (existing != null && mounted) {
-        ConsoleLog.warn(
-            '[Enrollment] possible duplicate head, existing FHIR id: ${existing.fhirId}');
-        final action = await _showDuplicateDialog(
-          existingName: existing.name ?? headNid,
-        );
-        if (!mounted) return;
-        if (action == _DuplicateAction.viewRecord) {
-          // Prefer patientId / fhirId — same resolution as household roster.
-          final navId = (existing.patientId != null &&
-                  existing.patientId!.isNotEmpty)
-              ? existing.patientId!
-              : (existing.fhirId != null && existing.fhirId!.isNotEmpty)
-                  ? existing.fhirId!
-                  : existing.id;
-          // Navigate only after the dialog has fully closed — pushing from
-          // the dialog button raced Navigator.pop and crashed with
-          // !keyReservation.contains(key).
-          context.go('/patients/$navId');
-          return;
-        }
-        if (action != _DuplicateAction.continueAnyway) return;
+    // LEAP-297: an ID number another member already holds blocks submit,
+    // as Spice's onFormSubmit does (no "continue anyway").
+    final headId = _idNumberCtrl.text.trim();
+    if (headId.isNotEmpty && EnrollmentIdNumber.isCollected(_idType)) {
+      final savedTypes =
+          await context.read<MemberDao>().idTypesForNumber(headId);
+      if (!mounted) return;
+      final taken = EnrollmentIdNumber.isTaken(_idType, headId, savedTypes) ||
+          controller.idNumberInBatch(_idType, headId, includeHead: false);
+      if (taken) {
+        ConsoleLog.warn('[Enrollment] duplicate head ID number blocked');
+        setState(() => _fieldErrors = {
+              'idNumber': EnrollmentIdNumber.duplicateError(_idType),
+            });
+        _scrollToFirstError();
+        return;
       }
     }
 
@@ -577,38 +565,6 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
     unawaited(
       Future<void>.delayed(const Duration(seconds: 1), sync.warmSync),
     );
-  }
-
-  Future<_DuplicateAction> _showDuplicateDialog({
-    required String existingName,
-  }) async {
-    final result = await showDialog<_DuplicateAction>(
-      context: context,
-      builder: (dlgCtx) => AlertDialog(
-        title: Text(EnrollmentStrings.duplicateTitle),
-        content: Text(
-          '${EnrollmentStrings.duplicateBody}\n\n$existingName',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.cancel),
-            child: Text(EnrollmentStrings.cancel),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.viewRecord),
-            child: Text(EnrollmentStrings.duplicateViewRecord),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.continueAnyway),
-            child: Text(EnrollmentStrings.duplicateContinue),
-          ),
-        ],
-      ),
-    );
-    return result ?? _DuplicateAction.cancel;
   }
 
   @override
