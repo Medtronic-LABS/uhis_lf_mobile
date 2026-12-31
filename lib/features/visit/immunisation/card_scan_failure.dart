@@ -66,6 +66,7 @@ extension CardScanFailureAnalytics on CardScanFailure {
         CardScanFailure.visitNotResolved => 'visit_not_resolved',
         CardScanFailure.offline => 'offline',
         CardScanFailure.serviceUnavailable => 'service_unavailable',
+        CardScanFailure.readerNotReady => 'reader_not_ready',
       };
 }
 

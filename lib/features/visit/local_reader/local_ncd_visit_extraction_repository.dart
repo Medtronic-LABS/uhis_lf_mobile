@@ -52,7 +52,8 @@ class LocalNcdVisitExtractionRepository implements NcdVisitExtractionRepository 
   }
 
   @override
-  Future<NcdVisitExtractionResult> extractNcdVisit(File cardImage, int visitNumber) async {
+  Future<NcdVisitExtractionResult> extractNcdVisit(File cardImage, int visitNumber, {String? visitUuid}) async {
+    // [visitUuid] joins an online scan to telemetry; nothing leaves the phone here, so it is not used.
     final CardResult card;
     try {
       card = await (await _load()).process(await cardImage.readAsBytes(), onlyVisit: visitNumber - 1);

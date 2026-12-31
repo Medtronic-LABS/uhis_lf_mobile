@@ -242,6 +242,7 @@ class _SettingsBody extends StatelessWidget {
               ),
               const Divider(height: 20),
               _SettingsTapRow(
+                option: 'card_packs',
                 row: SettingsRow(
                   emoji: '📇',
                   chipColor: AppColors.catHomeSurface,
