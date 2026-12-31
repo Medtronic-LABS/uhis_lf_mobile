@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/api/api_client.dart';
-import '../../../core/api/api_repository.dart';
 import '../../../core/auth/auth_repository.dart';
 import '../../../core/auth/user_hierarchy_service.dart';
 import '../../../core/db/household_dao.dart';
@@ -37,7 +36,6 @@ import 'enrollment_repository.dart';
 import 'household_location.dart';
 import 'household_wire_builder.dart';
 import 'nid_ocr_service.dart';
-import 'patient_lookup_repository.dart';
 import 'qr_scan_screen.dart';
 import 'models/household_enrollment_models.dart';
 import 'widgets/enrollment_input_field.dart';
@@ -347,17 +345,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
       }
     }
   }
-
-  /// Set when the scanned NID matches a patient already registered on the
-  /// server — surfaces a de-duplication banner and loads authoritative details.
-  Patient? _existingPatient;
-
-  /// The NID [_existingPatient] was found for, plus the form values just
-  /// before that match filled them and the values it put in — so the fill
-  /// can be undone when the NID changes to one that isn't registered.
-  String? _matchedNid;
-  _MatchFields? _beforeMatch;
-  _MatchFields? _fromMatch;
 
   /// What the last NID scan filled in, so a scan of another card can clear
   /// it first: a field the new card can't read must end up empty, not keep
@@ -881,11 +868,8 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         setState(() {
           _nidScanned = true;
           _idType = 'National ID';
-          // A new card replaces any earlier match, including what it filled
-          // in that this scan doesn't overwrite (e.g. the phone number) ...
-          _undoMatch();
-          // ... and what the previous card's scan filled in, unless the user
-          // has edited it since.
+          // A new card replaces what the previous card's scan filled in,
+          // unless the user has edited it since.
           final previous = _fromScan;
           if (previous != null) {
             if (_nameCtrl.text == previous.name) _nameCtrl.clear();
@@ -902,8 +886,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
           _fromScan = _currentMatchFields();
           _scannedNid = data.nidNumber;
         });
-        final nid = data.nidNumber;
-        if (nid != null) await _lookupExisting(nid);
       case NidScanStatus.notFound:
         break;
       case NidScanStatus.error:
@@ -916,43 +898,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
   }
 
-  /// Best-effort remote lookup: if the scanned NID is already registered, load
-  /// the server's demographics over the OCR values (authoritative) and flag the
-  /// duplicate. Offline / transport failures degrade silently to OCR-only.
-  Future<void> _lookupExisting(String nid) async {
-    final repo = context.read<PatientLookupRepository>();
-    try {
-      final patient = await repo.lookupByNid(nid);
-      if (!mounted || patient == null) return;
-      // The reply can land long after the scan on a slow network. Apply it
-      // only if the form still holds this NID as a National ID, and no reply
-      // for it has been applied yet. Any successful reply may be the one
-      // applied (a later lookup for the same card may fail), but only once:
-      // a second would record the first's server values as "before match".
-      if (_idType != EnrollmentIdNumber.nationalId) return;
-      if (_brnCtrl.text.trim() != nid.trim()) return;
-      if (_existingPatient != null && _matchedNid == nid.trim()) return;
-      setState(() {
-        _existingPatient = patient;
-        _matchedNid = nid.trim();
-        _beforeMatch = _currentMatchFields();
-        final name = patient.name;
-        if (name != null && name.isNotEmpty) _nameCtrl.text = name;
-        _applyDateOfBirth(EnrollmentDob.parse(patient.dob));
-        _gender = _matchGender(patient.gender) ?? _gender;
-        final phone = patient.phone;
-        if (phone != null && phone.isNotEmpty) {
-          _mobileCtrl.text = phone;
-        }
-        _fromMatch = _currentMatchFields();
-      });
-    } on DioException catch (_) {
-      // Offline or transport error — keep OCR values, no user-facing error.
-    } on ApiException catch (e) {
-      debugPrint('Add member: patient lookup failed: $e');
-    }
-  }
-
   _MatchFields _currentMatchFields() => (
         name: _nameCtrl.text,
         dob: _dob,
@@ -961,22 +906,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         maritalStatus: _maritalStatus,
         guardianId: _guardianId,
       );
-
-  /// Typed / edited ID number. Drops a match made for a different NID, and
-  /// looks up only a complete NID (10, 13 or 17 digits) — not every keystroke
-  /// from the 10th on.
-  void _onIdNumberChanged(String value) {
-    // The server's copy of an edited member is this member: a lookup would
-    // only offer to load their own older details over the edit.
-    if (widget.isEdit) return;
-    final nid = value.trim();
-    if (_existingPatient != null && nid != _matchedNid) _dropMatch();
-    if (_idType == EnrollmentIdNumber.nationalId &&
-        RegExp(r'^\d+$').hasMatch(nid) &&
-        EnrollmentIdNumber.nidLengths.contains(nid.length)) {
-      _lookupExisting(nid);
-    }
-  }
 
   /// Empty the date of birth and age, then apply the age rules for "no date
   /// of birth" (as [_applyDateOfBirth] does for a date), so no answer the
@@ -988,47 +917,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     _ageInYears = 0;
     _ageUnit = '';
     _ageSummary = null;
-    if (!EnrollmentDob.needsMaritalStatus(_dob, ageYears: _ageInYears)) {
-      _maritalStatus = null;
-    }
-    if (!EnrollmentDob.needsGuardian(_dob, ageYears: _ageInYears)) {
-      _guardianId = null;
-    }
-  }
-
-  /// Undo what a lookup match filled in (see [_undoMatch]) and rebuild.
-  void _dropMatch() => setState(_undoMatch);
-
-  /// Undo what a lookup match filled in, field by field, leaving any field
-  /// the user has changed since alone. Call inside `setState`. Every path that
-  /// discards a match (NID edited, ID type switched, scan cleared) uses this,
-  /// so another patient's details never stay on the new member.
-  void _undoMatch() {
-    final before = _beforeMatch;
-    final filled = _fromMatch;
-    _existingPatient = null;
-    _matchedNid = null;
-    _beforeMatch = null;
-    _fromMatch = null;
-    if (before == null || filled == null) return;
-    if (_nameCtrl.text == filled.name) _nameCtrl.text = before.name;
-    if (_mobileCtrl.text == filled.phone) _mobileCtrl.text = before.phone;
-    if (_gender == filled.gender) _gender = before.gender;
-    if (_dob == filled.dob && before.dob != filled.dob) {
-      if (before.dob == null) {
-        _clearDateOfBirth();
-      } else {
-        _applyDateOfBirth(before.dob);
-      }
-    }
-    // Answers that depend on the date of birth: put back what they were
-    // before the match unless the user has changed them since — then apply
-    // the same age rules as entering a date of birth, so a value the current
-    // age hides (e.g. marital status under 14) is never kept and sent.
-    if (_maritalStatus == filled.maritalStatus) {
-      _maritalStatus = before.maritalStatus;
-    }
-    if (_guardianId == filled.guardianId) _guardianId = before.guardianId;
     if (!EnrollmentDob.needsMaritalStatus(_dob, ageYears: _ageInYears)) {
       _maritalStatus = null;
     }
@@ -1862,7 +1750,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                           if (_nidScanned) _gaScanCleared = true;
                           _nidScanned = false;
                           _brnCtrl.clear();
-                          _undoMatch();
                         }
                       }),
                     ),
@@ -1933,7 +1820,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                         inputFormatters: EnrollmentIdNumber.formatters(_idType),
                         onChanged: (value) {
                           _clearError('idNumber');
-                          _onIdNumberChanged(value);
                         },
                         errorText: _fieldErrors['idNumber'],
                       ),
@@ -1973,7 +1859,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                                     _gaScanCleared = true;
                                     _nidScanned = false;
                                     _brnCtrl.clear();
-                                    _undoMatch();
                                   }),
                                   child: Text(
                                     EnrollmentStrings.clearNidScan,
@@ -1999,7 +1884,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                                   EnrollmentIdNumber.formatters(_idType),
                               onChanged: (value) {
                                 _clearError('idNumber');
-                                _onIdNumberChanged(value);
                               },
                               errorText: _fieldErrors['idNumber'],
                             ),
@@ -2032,59 +1916,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                       ),
                     ],
 
-                    // Existing-registration de-duplication banner
-                    if (_existingPatient != null) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.xl,
-                          vertical: AppSpacing.lg,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.childSurface,
-                          border: Border.all(color: AppColors.infoAccent),
-                          borderRadius: BorderRadius.circular(AppRadius.field),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              Icons.badge_outlined,
-                              size: 16,
-                              color: AppColors.infoAccentDark,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    EnrollmentStrings.existingPatientLoaded(
-                                      _existingPatient?.name ?? '',
-                                    ),
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.infoAccentDark,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    EnrollmentStrings.existingPatientHint,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: AppColors.infoAccentDark,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: 8),
                     ], // end National ID section
 
