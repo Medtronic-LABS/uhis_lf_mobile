@@ -2681,6 +2681,10 @@ class UnifiedFormNotifier extends ChangeNotifier {
           referralFacilityType: facilityType,
           referredSiteId: _defaultReferralSiteId,
         );
+      } else if (formTypes.contains('ncd')) {
+        // Not referred: Spice's NCD summary Done still saves
+        // referralFacilityType "-1" (updateOtherAssessmentDetails).
+        ncdOtherDetails = NcdStatus.notReferredSummary;
       }
 
       final eyeCareOtherDetails =
@@ -2925,7 +2929,9 @@ class UnifiedFormNotifier extends ChangeNotifier {
           pregnancyEpisodeId: sharedPregnancyEpisodeId,
           otherDetails: switch (payload.assessmentType) {
             'NCD' => ncdOtherDetails,
-            'CATARACT' => cataractNcdProvided ? ncdOtherDetails : null,
+            // Referred only: the not-referred "-1" summary is NCD's own.
+            'CATARACT' =>
+              cataractNcdProvided && ncdReferred ? ncdOtherDetails : null,
             'EYE_CARE' => eyeCareOtherDetails,
             'CHILDHOOD_VISIT' => childhoodOtherDetails,
             'OTHER_SERVICES' => otherServicesOtherDetails,

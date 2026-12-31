@@ -4083,6 +4083,10 @@
     "bn": "mmHg",
     "en": "mmHg"
   },
+  "UnifiedForm.gestationMonthAtAbortionRange": {
+    "bn": "অনুগ্রহ করে গর্ভকাল (মাস) লিখুন (৬ মাসের কম হতে হবে)",
+    "en": "Please enter gestation month (must be less than 6 months)"
+  },
   "UnifiedForm.newbornDetailsPrompt": {
     "bn": "নবজাতকের বিবরণ যোগ করতে জীবিত জন্মের সংখ্যা লিখুন।",
     "en": "Enter number of live births to add newborn details."

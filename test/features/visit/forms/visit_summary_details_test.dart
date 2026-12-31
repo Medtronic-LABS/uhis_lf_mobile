@@ -58,7 +58,22 @@ void main() {
       );
       expect(patch.containsKey('nextVisitDate'), isFalse);
       expect(patch['referralFacilityType'], 'Community Clinic');
-      expect(patch['referredSiteId'], 'site-1');
+      // Spice TB rides Other Services, whose summary has no site.
+      expect(patch.containsKey('referredSiteId'), isFalse);
+    });
+
+    test('referredSiteId is kept only for NCD and CATARACT', () {
+      Map<String, dynamic> patch(String type) => VisitSummaryDetails.patchFor(
+            assessmentType: type,
+            nextVisitDate: date,
+            isReferred: true,
+            referralFacilityType: 'Community Clinic',
+            referredSiteId: 'site-1',
+          );
+      expect(patch('NCD')['referredSiteId'], 'site-1');
+      expect(patch('CATARACT')['referredSiteId'], 'site-1');
+      expect(patch('ANC').containsKey('referredSiteId'), isFalse);
+      expect(patch('ICCM').containsKey('referredSiteId'), isFalse);
     });
 
     test('CHILDHOOD_VISIT keeps its age-band stamp from submit', () {

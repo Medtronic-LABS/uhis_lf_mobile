@@ -4903,6 +4903,12 @@ abstract final class VisitFormStrings {
 
 /// Unified JSON-driven form screen strings.
 abstract final class UnifiedFormStrings {
+  /// Field library errorMessage for gestationMonthAtAbortion (1–5).
+  static String get gestationMonthAtAbortionRange => getTranslatedString(
+        'UnifiedForm.gestationMonthAtAbortionRange',
+        'Please enter gestation month (must be less than 6 months)',
+      );
+
   UnifiedFormStrings._();
 
   static String get submitLabel => getTranslatedString('submitLabel', 'Submit Assessment');

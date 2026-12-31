@@ -43,6 +43,7 @@ import 'form_control_sync.dart';
 import 'unified_form_notifier.dart';
 import 'unified_section_rules.dart';
 import 'vitals_trend.dart';
+import 'field_range_rules.dart';
 
 /// Returns the `formType_sectionId_fieldId`-scoped key of the first field in
 /// [errors], walking [annotated] and each section's `fieldRefs` in the same
@@ -998,6 +999,13 @@ class _UnifiedFormScreenState extends State<UnifiedFormScreen> {
         // A hidden field (e.g. Parity before Gravida >= 2) must never block
         // submission even if it's flagged mandatory in the field library.
         if (!_isFieldVisible(def, notifier, formType: a.section.formType)) {
+          continue;
+        }
+        if (FieldRangeRules.outOfRange(
+          ref.id,
+          notifier.data.getValue(ref.id),
+        )) {
+          errors.add(ref.id);
           continue;
         }
         final mandatory = def.isMandatory ||
@@ -3374,7 +3382,11 @@ class _SectionCard extends StatelessWidget {
               ? _VitalBadge(label: vitalStatus.label, color: vitalStatus.color)
               : null,
           inlineWarning: vitalStatus?.warning ??
-              (ref.id == 'lmp' ? _scannedLmpWarning(context) : null),
+              (ref.id == 'lmp' ? _scannedLmpWarning(context) : null) ??
+              (ref.id == 'gestationMonthAtAbortion' &&
+                      FieldRangeRules.outOfRange(ref.id, currentValue)
+                  ? UnifiedFormStrings.gestationMonthAtAbortionRange
+                  : null),
           infoText: def.isInfoVisible ? def.displayInfoTitle : null,
           child: control,
         );
