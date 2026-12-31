@@ -1,0 +1,64 @@
+name: Card reader tests
+
+# The card reader's own tests and the card-scan tests, on every pull request that touches them (LEAP-275).
+# "Android APK" runs the whole suite, but only for main and without failing the build; these are the tests
+# that must pass before the on-device reader changes. No secrets and no env file are needed.
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+    paths:
+      - 'lib/features/visit/local_reader/**'
+      - 'lib/features/visit/anc/**'
+      - 'lib/features/visit/ncd/**'
+      - 'lib/features/visit/immunisation/**'
+      - 'lib/features/settings/**'
+      - 'test/features/visit/local_reader/**'
+      - 'test/features/visit/anc/**'
+      - 'test/features/visit/immunisation/**'
+      - 'assets/translations/strings.json'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/card-reader-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: card-reader-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.8'
+          channel: stable
+          cache: true
+
+      # The OpenCV binding (dartcv4) builds its native library for host tests.
+      - name: Native build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang pkg-config
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Analyze the card reader
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/features/visit/local_reader lib/features/visit/anc lib/features/visit/ncd lib/features/visit/immunisation
+
+      - name: Card reader and card scan tests
+        run: >
+          flutter test
+          test/features/visit/local_reader
+          test/features/visit/anc
+          test/features/visit/immunisation
+          test/features/visit/card_scan_visit_uuid_test.dart
+          test/core/constants/strings_json_integrity_test.dart
