@@ -11107,6 +11107,14 @@
     "bn": "অ্যাপ সংস্করণ",
     "en": "App Version"
   },
+  "Settings.cardPacks": {
+    "en": "Card packs",
+    "bn": "কার্ড প্যাক"
+  },
+  "Settings.cardPacksSubtitle": {
+    "en": "Import a card reader pack (.cardpack)",
+    "bn": "কার্ড পড়ার প্যাক (.cardpack) যোগ করুন"
+  },
   "settingsTitle": {
     "bn": "মাইক্রোফোন অ্যাক্সেস প্রয়োজন",
     "en": "Microphone access needed"
@@ -15174,6 +15182,78 @@
   "CardPacks.packSubtitle": {
     "en": "{id} · v{version} · {fields} fields",
     "bn": "{id} · v{version} · {fields}টি ঘর"
+  },
+  "CardPacks.detailTitle": {
+    "en": "Card pack",
+    "bn": "কার্ড প্যাক"
+  },
+  "CardPacks.detailId": {
+    "en": "Pack id",
+    "bn": "প্যাক আইডি"
+  },
+  "CardPacks.detailVersion": {
+    "en": "Version",
+    "bn": "সংস্করণ"
+  },
+  "CardPacks.detailCreated": {
+    "en": "Created",
+    "bn": "তৈরির তারিখ"
+  },
+  "CardPacks.detailAccuracy": {
+    "en": "Held-out accuracy",
+    "bn": "পরীক্ষায় নির্ভুলতা"
+  },
+  "CardPacks.detailUntested": {
+    "en": "No test results",
+    "bn": "কোনো পরীক্ষার ফল নেই"
+  },
+  "CardPacks.detailAccuracyValue": {
+    "en": "{percent}% exact on {cells} test cells",
+    "bn": "{cells}টি পরীক্ষার ঘরের {percent}% হুবহু সঠিক"
+  },
+  "CardPacks.detailReaders": {
+    "en": "Reader",
+    "bn": "রিডার"
+  },
+  "CardPacks.detailNote": {
+    "en": "Note",
+    "bn": "মন্তব্য"
+  },
+  "CardPacks.detailFields": {
+    "en": "Fields ({n})",
+    "bn": "ঘর ({n})"
+  },
+  "CardPacks.deletePack": {
+    "en": "Delete pack",
+    "bn": "প্যাক মুছুন"
+  },
+  "CardPacks.deleteConfirmTitle": {
+    "en": "Delete {name} v{version}?",
+    "bn": "{name} v{version} মুছবেন?"
+  },
+  "CardPacks.deleteConfirmBody": {
+    "en": "The pack is removed from this phone. Cards of this type are read with an older version if one is installed, otherwise they are entered by hand.",
+    "bn": "প্যাকটি এই ফোন থেকে মুছে যাবে। পুরোনো সংস্করণ ইনস্টল করা থাকলে এই ধরনের কার্ড সেটি দিয়ে পড়া হবে, না থাকলে হাতে লিখে দিতে হবে।"
+  },
+  "CardPacks.cancel": {
+    "en": "Cancel",
+    "bn": "বাতিল করুন"
+  },
+  "CardPacks.delete": {
+    "en": "Delete",
+    "bn": "মুছুন"
+  },
+  "CardPacks.deleted": {
+    "en": "Deleted {name} v{version}",
+    "bn": "{name} v{version} মুছে ফেলা হয়েছে"
+  },
+  "CardPacks.deletedNowUsing": {
+    "en": "Deleted {name} v{version}. Now using v{using}.",
+    "bn": "{name} v{version} মুছে ফেলা হয়েছে। এখন v{using} ব্যবহার হচ্ছে।"
+  },
+  "CardPacks.deleteFailed": {
+    "en": "Could not delete the pack.",
+    "bn": "প্যাকটি মোছা যায়নি।"
   },
   "Epi.dateBeforeDobError": {
     "en": "Date cannot be before the patient's date of birth",
