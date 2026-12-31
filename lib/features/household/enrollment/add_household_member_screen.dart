@@ -348,16 +348,14 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
   }
 
-  /// Set when the scanned NID matches a patient already registered on the
-  /// server — surfaces a de-duplication banner and loads authoritative details.
+  /// Set when the NID matches a patient already registered on the server —
+  /// surfaces a de-duplication banner. Their details are not filled into the
+  /// form (LEAP-297): the SK enters this member's own details.
   Patient? _existingPatient;
 
-  /// The NID [_existingPatient] was found for, plus the form values just
-  /// before that match filled them and the values it put in — so the fill
-  /// can be undone when the NID changes to one that isn't registered.
+  /// The NID [_existingPatient] was found for, so the banner goes away when
+  /// the NID changes to one that isn't registered.
   String? _matchedNid;
-  _MatchFields? _beforeMatch;
-  _MatchFields? _fromMatch;
 
   /// What the last NID scan filled in, so a scan of another card can clear
   /// it first: a field the new card can't read must end up empty, not keep
@@ -881,8 +879,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         setState(() {
           _nidScanned = true;
           _idType = 'National ID';
-          // A new card replaces any earlier match, including what it filled
-          // in that this scan doesn't overwrite (e.g. the phone number) ...
+          // A new card replaces any earlier match ...
           _undoMatch();
           // ... and what the previous card's scan filled in, unless the user
           // has edited it since.
@@ -916,35 +913,21 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
   }
 
-  /// Best-effort remote lookup: if the scanned NID is already registered, load
-  /// the server's demographics over the OCR values (authoritative) and flag the
-  /// duplicate. Offline / transport failures degrade silently to OCR-only.
+  /// Best-effort remote lookup: if the NID is already registered, flag it
+  /// with the banner. Nothing from the match is filled into the form
+  /// (LEAP-297). Offline / transport failures degrade silently.
   Future<void> _lookupExisting(String nid) async {
     final repo = context.read<PatientLookupRepository>();
     try {
       final patient = await repo.lookupByNid(nid);
       if (!mounted || patient == null) return;
-      // The reply can land long after the scan on a slow network. Apply it
-      // only if the form still holds this NID as a National ID, and no reply
-      // for it has been applied yet. Any successful reply may be the one
-      // applied (a later lookup for the same card may fail), but only once:
-      // a second would record the first's server values as "before match".
+      // The reply can land long after the scan on a slow network. Show it
+      // only if the form still holds this NID as a National ID.
       if (_idType != EnrollmentIdNumber.nationalId) return;
       if (_brnCtrl.text.trim() != nid.trim()) return;
-      if (_existingPatient != null && _matchedNid == nid.trim()) return;
       setState(() {
         _existingPatient = patient;
         _matchedNid = nid.trim();
-        _beforeMatch = _currentMatchFields();
-        final name = patient.name;
-        if (name != null && name.isNotEmpty) _nameCtrl.text = name;
-        _applyDateOfBirth(EnrollmentDob.parse(patient.dob));
-        _gender = _matchGender(patient.gender) ?? _gender;
-        final phone = patient.phone;
-        if (phone != null && phone.isNotEmpty) {
-          _mobileCtrl.text = phone;
-        }
-        _fromMatch = _currentMatchFields();
       });
     } on DioException catch (_) {
       // Offline or transport error — keep OCR values, no user-facing error.
@@ -996,45 +979,15 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
   }
 
-  /// Undo what a lookup match filled in (see [_undoMatch]) and rebuild.
+  /// Clear the lookup match (see [_undoMatch]) and rebuild.
   void _dropMatch() => setState(_undoMatch);
 
-  /// Undo what a lookup match filled in, field by field, leaving any field
-  /// the user has changed since alone. Call inside `setState`. Every path that
-  /// discards a match (NID edited, ID type switched, scan cleared) uses this,
-  /// so another patient's details never stay on the new member.
+  /// Forget the lookup match, which hides the banner. Call inside
+  /// `setState`. Every path that changes the NID (edited, ID type switched,
+  /// scan cleared, new card) uses this.
   void _undoMatch() {
-    final before = _beforeMatch;
-    final filled = _fromMatch;
     _existingPatient = null;
     _matchedNid = null;
-    _beforeMatch = null;
-    _fromMatch = null;
-    if (before == null || filled == null) return;
-    if (_nameCtrl.text == filled.name) _nameCtrl.text = before.name;
-    if (_mobileCtrl.text == filled.phone) _mobileCtrl.text = before.phone;
-    if (_gender == filled.gender) _gender = before.gender;
-    if (_dob == filled.dob && before.dob != filled.dob) {
-      if (before.dob == null) {
-        _clearDateOfBirth();
-      } else {
-        _applyDateOfBirth(before.dob);
-      }
-    }
-    // Answers that depend on the date of birth: put back what they were
-    // before the match unless the user has changed them since — then apply
-    // the same age rules as entering a date of birth, so a value the current
-    // age hides (e.g. marital status under 14) is never kept and sent.
-    if (_maritalStatus == filled.maritalStatus) {
-      _maritalStatus = before.maritalStatus;
-    }
-    if (_guardianId == filled.guardianId) _guardianId = before.guardianId;
-    if (!EnrollmentDob.needsMaritalStatus(_dob, ageYears: _ageInYears)) {
-      _maritalStatus = null;
-    }
-    if (!EnrollmentDob.needsGuardian(_dob, ageYears: _ageInYears)) {
-      _guardianId = null;
-    }
   }
 
   /// Map a server gender string onto one of the segmented-button options,
@@ -2061,7 +2014,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                                     CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    EnrollmentStrings.existingPatientLoaded(
+                                    EnrollmentStrings.existingPatientFound(
                                       _existingPatient?.name ?? '',
                                     ),
                                     style: const TextStyle(
