@@ -111,7 +111,7 @@ class WorklistRepository {
       final local = latestLocal[p.id];
       out.add(_toEntry(
         p,
-        progMap[p.id] ?? const <Programme>{},
+        programmesOrChildFallback(p, progMap[p.id]),
         ancVisitCount: (ancSynced[p.id] ?? 0) + (ancLocal[p.id] ?? 0),
         pncVisitCount: (pncSynced[p.id] ?? 0) + (pncLocal[p.id] ?? 0),
         deliveryDateMillis: snap?.deliveryDateMillis,
@@ -127,6 +127,22 @@ class WorklistRepository {
     }
     _applySpecSort(out, selectedVillageId: selectedVillageId);
     return out;
+  }
+
+  /// The patient's stored programmes, or IMCI for an under-5 who has none
+  /// yet (LEAP-298). Programmes are only written by sync, from the server's
+  /// `age` or visit history, so a child enrolled on this phone would stay
+  /// off Home until a round trip. Same rule as sync (under 5 years), here
+  /// from the stored date of birth.
+  @visibleForTesting
+  static Set<Programme> programmesOrChildFallback(
+    Patient p,
+    Set<Programme>? stored,
+  ) {
+    if (stored != null && stored.isNotEmpty) return stored;
+    final ageYears = CalendarDay.ageFromDob(p.dob) ?? p.age;
+    if (ageYears != null && ageYears < 5) return const {Programme.imci};
+    return stored ?? const <Programme>{};
   }
 
   WorklistEntry _toEntry(
@@ -273,7 +289,7 @@ class WorklistRepository {
       );
       final facts = _factsFor(
         p,
-        progMap[p.id] ?? const <Programme>{},
+        programmesOrChildFallback(p, progMap[p.id]),
         followsForSchedule,
         imms,
         vitals,

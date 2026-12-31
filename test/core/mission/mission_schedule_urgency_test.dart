@@ -10,6 +10,7 @@ MissionQueueItem _item({
   required String reason,
   Programme? badgeProgramme,
   DateTime? dueAt,
+  bool dueAtRecorded = false,
 }) {
   return MissionQueueItem(
     id: '1',
@@ -23,18 +24,52 @@ MissionQueueItem _item({
     aiInsight: '',
     programmes: programmes,
     dueAt: dueAt,
+    dueAtRecorded: dueAtRecorded,
   );
 }
 
 void main() {
   final dueThisWeek = DateTime.now().add(const Duration(days: 3));
 
-  test('IMCI does not get schedule urgency tier', () {
+  // LEAP-298: a child shows a tag only from a saved due date.
+  test('child with only an estimated due date gets no tag', () {
     final item = _item(
       programmes: {Programme.imci},
       reason: MissionDashboardStrings.childImmunisation,
       badgeProgramme: Programme.imci,
       dueAt: dueThisWeek,
+    );
+    expect(missionItemSupportsScheduleUrgency(item), isFalse);
+    expect(missionScheduleTierForDisplay(item), DashboardTier.upcoming);
+  });
+
+  test('child with a saved due date gets the calendar tag', () {
+    MissionQueueItem child(DateTime due) => _item(
+          programmes: {Programme.imci},
+          reason: MissionDashboardStrings.childImmunisation,
+          badgeProgramme: Programme.imci,
+          dueAt: due,
+          dueAtRecorded: true,
+        );
+    expect(missionItemSupportsScheduleUrgency(child(dueThisWeek)), isTrue);
+    expect(
+      missionScheduleTierForDisplay(child(dueThisWeek)),
+      DashboardTier.thisWeek,
+    );
+    final lastWeek = DateTime.now().subtract(const Duration(days: 7));
+    expect(
+      missionScheduleTierForDisplay(child(lastWeek)),
+      DashboardTier.overdue,
+    );
+  });
+
+  test('a child badge other than child visit gets no tag', () {
+    final item = _item(
+      programmes: {Programme.imci},
+      reason: MissionDashboardStrings.enrolled,
+      badgeProgramme: Programme.imci,
+      dueAt: dueThisWeek,
+      dueAtRecorded: true,
     );
     expect(missionItemSupportsScheduleUrgency(item), isFalse);
   });

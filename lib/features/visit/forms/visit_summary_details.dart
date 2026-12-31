@@ -207,6 +207,9 @@ abstract final class VisitSummaryDetails {
     'FP',
     'EYECARE',
     'PREGNANCYOUTCOME',
+    // Communicable Diseases: its summary has no date (LEAP-312), so it
+    // doesn't stop ANC's +28 or an unreferred NCD's "no date".
+    'OTHERSERVICES',
   };
 
   static bool _hasOtherDatedProgramme(Iterable<String>? assessmentTypes) =>
@@ -216,6 +219,70 @@ abstract final class VisitSummaryDetails {
   static bool isAncWireType(String? tag) {
     if (tag == null || tag.isEmpty) return false;
     return tag.toUpperCase().replaceAll('_', '').replaceAll(' ', '') == 'ANC';
+  }
+
+  /// Spice AssessmentRMNCHSummaryFragment.bindAncSummary: today + 28 days,
+  /// whatever the gestation, visit number, risk or referral.
+  static DateTime ancNextVisitDate([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    // Calendar days, not 672 hours: correct across a daylight-saving change.
+    return DateTime(n.year, n.month, n.day + 28);
+  }
+
+  static bool includesAncAssessment({Iterable<String>? assessmentTypes}) =>
+      normalizedAssessmentTypes(assessmentTypes).contains('ANC');
+
+  /// No dated programme on the visit but ANC (NCD counts as undated here:
+  /// its +5 is handled on its own).
+  static bool _isAncOnlyDated(Iterable<String>? assessmentTypes) =>
+      normalizedAssessmentTypes(assessmentTypes)
+          .every((t) => t == 'ANC' || _undatedOrNcdTypes.contains(t));
+
+  static const _childTypes = {'CHILDHOODVISIT', 'CHILDIMMUNIZATION'};
+
+  /// Types that never date a visit, so they can ride with a child visit.
+  static const _undatedTypes = {
+    'PWPROFILE',
+    'FAMILYPLANNING',
+    'FP',
+    'EYECARE',
+    'PREGNANCYOUTCOME',
+    'OTHERSERVICES',
+  };
+
+  /// A child health or vaccination visit with no other dated programme. In
+  /// Spice both are the ChildHood Visit menu, whose summary hides the date:
+  /// the next visit is the age-band date from birth (or none), never the
+  /// SK's or NABA's. Beside PNC, ANC, NCD, etc. the visit keeps their date,
+  /// and the child's own summary keeps its age-band stamp from submit.
+  static bool isChildOnlyVisit({Iterable<String>? assessmentTypes}) {
+    final types = normalizedAssessmentTypes(assessmentTypes);
+    return types.any(_childTypes.contains) &&
+        types.every(
+          (t) => _childTypes.contains(t) || _undatedTypes.contains(t),
+        );
+  }
+
+  /// Spice `RMNCH.calculateNextChildHoodVisitDate` from [dob]: null when
+  /// there is no birth date, the child is past the last band, or the band
+  /// date is not after today.
+  static DateTime? childNextVisitDate(DateTime? dob, [DateTime? now]) {
+    if (dob == null) return null;
+    final n = now ?? DateTime.now();
+    final months = ChildhoodVisit.ageInMonths(dob, n);
+    if (months > ChildhoodVisit.maxVisitMonth) return null;
+    final next =
+        ChildhoodVisit.nextVisitDate(ageInMonths: months, birthDate: dob);
+    if (next == null) return null;
+    final day = DateTime(next.year, next.month, next.day);
+    return day.isAfter(DateTime(n.year, n.month, n.day)) ? day : null;
+  }
+
+  /// An NCD visit with no other dated programme. Spice's NCD summary dates
+  /// only a referred visit, so a cleared one has no next visit date.
+  static bool isNcdOnlyVisit({Iterable<String>? assessmentTypes}) {
+    final types = normalizedAssessmentTypes(assessmentTypes);
+    return types.contains('NCD') && !_hasOtherDatedProgramme(types);
   }
 
   static Set<String> normalizedAssessmentTypes(Iterable<String>? types) {
@@ -291,6 +358,10 @@ abstract final class VisitSummaryDetails {
     )) {
       return false;
     }
+    // Spice's NCD summary has no date unless the visit is referred.
+    if (isNcdOnlyVisit(assessmentTypes: assessmentTypes) && !isReferred) {
+      return false;
+    }
     return true;
   }
 
@@ -304,6 +375,7 @@ abstract final class VisitSummaryDetails {
     DateTime? programmeDefault,
     Iterable<String>? assessmentTypes,
     bool ncdReferred = false,
+    DateTime? childNextVisit,
   }) {
     if (!shouldScheduleStep3FollowUp(
       programmes: programmes,
@@ -313,6 +385,11 @@ abstract final class VisitSummaryDetails {
     )) {
       return null;
     }
+    // Child health / vaccination: the age-band date or none. Spice hides
+    // the date on this summary, so neither the SK nor NABA can change it.
+    if (isChildOnlyVisit(assessmentTypes: assessmentTypes)) {
+      return childNextVisit;
+    }
     if (skSelected != null) return skSelected;
     // The visit sends one date for every row, soonest first.
     var date = firstTimelineDate;
@@ -320,6 +397,12 @@ abstract final class VisitSummaryDetails {
     if (date == null &&
         includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
       date = pncMotherNextVisitDate();
+    }
+    // ANC (without PNC on the visit): Spice's +28 when no row is dated.
+    if (date == null &&
+        includesAncAssessment(assessmentTypes: assessmentTypes) &&
+        !includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
+      date = ancNextVisitDate();
     }
     // Referred NCD: Spice's +5 is always a candidate. A sooner date from
     // another programme is kept, but a later one (or an NCD row NABA left
@@ -383,6 +466,7 @@ abstract final class VisitSummaryDetails {
     bool isReferred = false,
     Iterable<String>? assessmentTypes,
     bool ncdReferred = false,
+    DateTime? childNextVisit,
   }) {
     if (!shouldScheduleStep3FollowUp(
       programmes: programmes,
@@ -391,6 +475,20 @@ abstract final class VisitSummaryDetails {
       assessmentTypes: assessmentTypes,
     )) {
       return const [];
+    }
+    // Child health / vaccination: one row with the age-band date, or none
+    // past the last band — NABA's "in 1 day" never becomes the next visit.
+    if (isChildOnlyVisit(assessmentTypes: assessmentTypes)) {
+      if (childNextVisit == null) return const [];
+      final first = items.isEmpty ? null : items.first;
+      return [
+        NabaFollowUpItem(
+          activity: first?.activity ?? '',
+          timeline: '',
+          programme: 'CHILDHOOD_VISIT',
+          resolvedDate: childNextVisit,
+        ),
+      ];
     }
     var filtered = items
         .where(
@@ -423,6 +521,39 @@ abstract final class VisitSummaryDetails {
                     resolvedDate: pncDate,
                   )
                 : i,
+      ];
+    }
+    // ANC (no PNC on the visit, which drops ANC rows above): ANC rows show
+    // Spice's +28 instead of NABA's "1 week", so the date the SK sees is
+    // the one sent. Untagged rows too, but only when ANC is the only dated
+    // programme on the visit: there they may be another programme's advice.
+    if (includesAncAssessment(assessmentTypes: assessmentTypes) &&
+        !includesPncMotherAssessment(assessmentTypes: assessmentTypes)) {
+      final ancDate = ancNextVisitDate();
+      final ancOnly = _isAncOnlyDated(assessmentTypes);
+      filtered = [
+        for (final i in filtered)
+          isAncWireType(i.programme) ||
+                  (ancOnly && (i.programme ?? '').trim().isEmpty)
+              ? NabaFollowUpItem(
+                  activity: i.activity,
+                  timeline: i.timeline,
+                  programme: i.programme,
+                  resolvedDate: ancDate,
+                )
+              : i,
+      ];
+    }
+    // NCD not referred: Spice's NCD summary has no date, so NCD rows go.
+    // Untagged rows too when no other dated programme is on the visit.
+    if (!ncdReferred &&
+        normalizedAssessmentTypes(assessmentTypes).contains('NCD')) {
+      final ncdOnly = !_hasOtherDatedProgramme(assessmentTypes);
+      filtered = [
+        for (final i in filtered)
+          if (!isNcdWireType(i.programme) &&
+              !(ncdOnly && (i.programme ?? '').trim().isEmpty))
+            i,
       ];
     }
     // NCD itself referred (not just another programme on the visit): NCD
@@ -525,9 +656,9 @@ abstract final class VisitSummaryDetails {
       // Spice ICCM / Other Symptoms — date picker / OnTreatment auto.
       'ICCM' || 'IMCI' || 'OTHER' || 'OTHER_SYMPTOMS' || 'OTHERSYMPTOMS' =>
         true,
-      // Childhood age-band date is stamped at form submit; allow SK override
-      // when Step 3 shows a picker date.
-      'CHILDHOOD_VISIT' => nextVisitDate != null,
+      // Childhood age-band date is stamped at form submit and is final
+      // (Spice hides the date on this summary): Step 3 never replaces it.
+      'CHILDHOOD_VISIT' => false,
       // Spice TB / Eye summary: no nextVisitDate on summary (Eye has referredSite
       // from form submit; TB only referral site).
       'TB' || 'EYE_CARE' || 'CHILD_IMMUNIZATION' => false,

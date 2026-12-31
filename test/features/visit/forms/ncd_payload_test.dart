@@ -334,7 +334,9 @@ void main() {
         isReferred: true,
         assessmentTypes: const ['NCD', 'ANC'],
       );
-      expect(out.every((r) => r.resolvedDate == null), isTrue);
+      // The unreferred NCD row goes; ANC keeps Spice's +28.
+      expect(out.map((r) => r.programme), ['ANC']);
+      expect(out.single.resolvedDate, VisitSummaryDetails.ancNextVisitDate());
       expect(
         VisitSummaryDetails.resolveStep3FollowUpDate(
           programmes: const {},
@@ -342,7 +344,7 @@ void main() {
           programmeDefault: DateTime(2027, 1, 13),
           assessmentTypes: const ['NCD', 'ANC'],
         ),
-        DateTime(2027, 1, 13),
+        VisitSummaryDetails.ancNextVisitDate(),
       );
     });
 
