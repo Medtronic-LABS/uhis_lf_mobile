@@ -1858,16 +1858,24 @@ class _AncScanFab extends StatelessWidget {
     // A failed scan closes the screen with null like a cancel; this tells
     // them apart in GA.
     CardScanFailure? scanFailure;
-    final result = await Navigator.of(context).push<AncVisitExtractionResult?>(
+    // LEAP-334: a read that finished is kept even when the scan screen is
+    // closed during its reveal animation (it then pops null like a cancel).
+    AncVisitExtractionResult? finishedRead;
+    final popped = await Navigator.of(context).push<AncVisitExtractionResult?>(
       MaterialPageRoute(
         settings: const RouteSettings(name: AnalyticsScreen.cardScanAnc),
         builder: (_) => AncCardScanScreen(
           visitNumber: visitNumber,
           repository: repo,
           onFailure: (f) => scanFailure = f,
+          onResult: (r) => finishedRead = r,
         ),
       ),
     );
+    final result = popped ?? finishedRead;
+    if (popped == null && finishedRead != null) {
+      debugPrint('[AncScan] scan screen closed during the reveal: keeping the finished read');
+    }
     if (result == null) {
       trackCardScanClosed(
         'anc',
@@ -2005,16 +2013,24 @@ class _NcdScanFab extends StatelessWidget {
     // A failed scan closes the screen with null like a cancel; this tells
     // them apart in GA.
     CardScanFailure? scanFailure;
-    final result = await Navigator.of(context).push<NcdVisitExtractionResult?>(
+    // LEAP-334: a read that finished is kept even when the scan screen is
+    // closed during its reveal animation (it then pops null like a cancel).
+    NcdVisitExtractionResult? finishedRead;
+    final popped = await Navigator.of(context).push<NcdVisitExtractionResult?>(
       MaterialPageRoute(
         settings: const RouteSettings(name: AnalyticsScreen.cardScanNcd),
         builder: (_) => NcdCardScanScreen(
           visitNumber: visitNumber,
           repository: repo,
           onFailure: (f) => scanFailure = f,
+          onResult: (r) => finishedRead = r,
         ),
       ),
     );
+    final result = popped ?? finishedRead;
+    if (popped == null && finishedRead != null) {
+      debugPrint('[NcdScan] scan screen closed during the reveal: keeping the finished read');
+    }
     if (result == null) {
       trackCardScanClosed(
         'ncd',

@@ -34,6 +34,7 @@ class NcdCardScanScreen extends StatefulWidget {
     required this.visitNumber,
     required this.repository,
     this.onFailure,
+    this.onResult,
   });
 
   /// Which visit row to target (1-indexed, top-to-bottom dated rows on the
@@ -46,6 +47,12 @@ class NcdCardScanScreen extends StatefulWidget {
   /// The screen then closes with null, same as a cancel, so the caller
   /// needs this to tell a failed scan from a cancelled one in analytics.
   final ValueChanged<CardScanFailure>? onFailure;
+
+  /// Called once with a read that found values, as soon as the read returns
+  /// and before the reveal animation. A screen closed during the animation
+  /// pops null like a cancel; the caller keeps the finished read from here
+  /// (LEAP-334).
+  final ValueChanged<NcdVisitExtractionResult>? onResult;
 
   @override
   State<NcdCardScanScreen> createState() => _NcdCardScanScreenState();
@@ -213,13 +220,19 @@ class _NcdCardScanScreenState extends State<NcdCardScanScreen>
   }
 
   Future<void> _runExtraction(File image) async {
-    await _controller?.dispose();
+    // Take the camera off the tree before disposing it. Disposing first let
+    // a rebuild in between build a CameraPreview on a disposed controller
+    // (LEAP-334).
+    final controller = _controller;
     _controller = null;
+    if (mounted) {
+      setState(() {
+        _preview = image;
+        _cameraReady = false;
+      });
+    }
+    await controller?.dispose();
     if (!mounted) return;
-    setState(() {
-      _preview = image;
-      _cameraReady = false;
-    });
 
     NcdVisitExtractionResult result;
     try {
@@ -242,6 +255,10 @@ class _NcdCardScanScreenState extends State<NcdCardScanScreen>
       await _showFailure(image, CardScanFailure.visitDataMissing);
       return;
     }
+
+    // The read is complete: hand it over now. Everything below is the reveal
+    // animation, and a screen closed during it must not lose the read.
+    widget.onResult?.call(result);
 
     if (mounted) {
       setState(() {
