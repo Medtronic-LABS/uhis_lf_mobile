@@ -2610,6 +2610,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         isReferred: isReferred,
         assessmentTypes: _submittedAssessmentTypes,
         ncdReferred: _ncdReferred,
+        childNextVisit: _childNextVisit,
       ),
     );
     final followUpDate = VisitSummaryDetails.resolveStep3FollowUpDate(
@@ -2626,6 +2627,7 @@ class _Step3AiRecoState extends State<_Step3AiReco>
       ),
       assessmentTypes: _submittedAssessmentTypes,
       ncdReferred: _ncdReferred,
+      childNextVisit: _childNextVisit,
     );
     final scheduleFollowUp = widget.followUpAllowed &&
         VisitSummaryDetails.shouldScheduleStep3FollowUp(
@@ -2715,6 +2717,8 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         ).millisecondsSinceEpoch;
         await patientDao.patchVisitTiming(
           patientId: localId,
+          // The patch writes last_visit_at too: keep it as this visit.
+          lastVisitAt: DateTime.now().millisecondsSinceEpoch,
           nextDueAt: dueMs,
         );
         await worklistRepo.recomputeAllAfterSync();
@@ -2723,6 +2727,23 @@ class _Step3AiRecoState extends State<_Step3AiReco>
         debugPrint('[Step3] next_due_at set from summary: $followUpDate');
       } catch (e) {
         debugPrint('[Step3] next_due_at update failed (non-blocking): $e');
+      }
+    } else if (_isChildOnlyVisit &&
+        followUpDate == null &&
+        widget.patientId.isNotEmpty) {
+      // Past the last age band: no next visit, so Home must not keep an
+      // older visit's due date (vaccination alone skips the form stamp).
+      try {
+        final local = await patientDao.byAnyId(widget.patientId);
+        await patientDao.patchVisitTiming(
+          patientId: local?.id ?? widget.patientId,
+          lastVisitAt: DateTime.now().millisecondsSinceEpoch,
+          clearNextDueAt: true,
+        );
+        await worklistRepo.recomputeAllAfterSync();
+        missionRepo.clearCache();
+      } catch (e) {
+        debugPrint('[Step3] next_due_at clear failed (non-blocking): $e');
       }
     }
 
@@ -3001,6 +3022,18 @@ class _Step3AiRecoState extends State<_Step3AiReco>
       .map((a) => a.assessmentType)
       .toList(growable: false);
 
+  bool get _isChildOnlyVisit => VisitSummaryDetails.isChildOnlyVisit(
+        assessmentTypes: _submittedAssessmentTypes,
+      );
+
+  /// Spice's age-band next visit for a child health / vaccination visit.
+  DateTime? get _childNextVisit {
+    final dob = widget.patientDob;
+    return VisitSummaryDetails.childNextVisitDate(
+      dob == null ? null : DateTime.tryParse(dob),
+    );
+  }
+
   bool _isNabaOffline(NabaResponse naba) => naba.isOffline;
 
   /// Offline / missing NABA reason → Step 2 [PwRiskFactors] labels.
@@ -3240,13 +3273,17 @@ class _Step3AiRecoState extends State<_Step3AiReco>
               isReferred: _isUiReferred,
               assessmentTypes: _submittedAssessmentTypes,
               ncdReferred: _ncdReferred,
+              childNextVisit: _childNextVisit,
             );
             if (followUpItems.isEmpty) return <Widget>[];
             return [
               _FollowUpTimeline(
                 items: followUpItems,
                 programme: widget.primaryProgramme,
-                onDateChanged: (d) => setState(() => _selectedFollowUpDate = d),
+                // Child visit: the age-band date is final, as in Spice.
+                onDateChanged: _isChildOnlyVisit
+                    ? null
+                    : (d) => setState(() => _selectedFollowUpDate = d),
               ),
               const SizedBox(height: 16),
             ];
@@ -4609,7 +4646,7 @@ class _FollowUpDateRowState extends State<_FollowUpDateRow> {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: _pickDate,
+      onTap: widget.onDateChanged == null ? null : _pickDate,
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -4669,8 +4706,9 @@ class _FollowUpDateRowState extends State<_FollowUpDateRow> {
                             textAlign: TextAlign.center,
                           ),
                         ),
-                        const Icon(Icons.calendar_today_rounded,
-                            size: 14, color: _cardText),
+                        if (widget.onDateChanged != null)
+                          const Icon(Icons.calendar_today_rounded,
+                              size: 14, color: _cardText),
                       ],
                     ),
                   ),

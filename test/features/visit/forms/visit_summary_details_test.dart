@@ -61,23 +61,19 @@ void main() {
       expect(patch['referredSiteId'], 'site-1');
     });
 
-    test('CHILDHOOD_VISIT only stamps when a date is provided', () {
-      expect(
-        VisitSummaryDetails.patchFor(
-          assessmentType: 'CHILDHOOD_VISIT',
-          nextVisitDate: null,
-          isReferred: false,
-        ),
-        isEmpty,
-      );
-      expect(
-        VisitSummaryDetails.patchFor(
-          assessmentType: 'CHILDHOOD_VISIT',
-          nextVisitDate: date,
-          isReferred: false,
-        )['nextVisitDate'],
-        '2026-08-15T00:00:00+00:00',
-      );
+    test('CHILDHOOD_VISIT keeps its age-band stamp from submit', () {
+      // Spice hides the date on the childhood summary: Step 3 never
+      // replaces the birth + months date stamped at form submit.
+      for (final d in [null, date]) {
+        expect(
+          VisitSummaryDetails.patchFor(
+            assessmentType: 'CHILDHOOD_VISIT',
+            nextVisitDate: d,
+            isReferred: false,
+          ),
+          isEmpty,
+        );
+      }
     });
 
     test('EYE_CARE gets no nextVisitDate or Step 3 referral facility', () {
@@ -508,6 +504,93 @@ void main() {
           ncdReferred: true,
         ),
         VisitSummaryDetails.ncdReferredNextVisitDate(),
+      );
+    });
+  });
+
+  group('child visit next visit (Spice age band from birth)', () {
+    const tomorrow = NabaFollowUpItem(
+      activity: 'Vaccines',
+      timeline: '1 day',
+      programme: 'CHILD_IMMUNIZATION',
+    );
+
+    test('childNextVisitDate follows the bands', () {
+      final now = DateTime(2026, 12, 31);
+      DateTime? next(DateTime dob) =>
+          VisitSummaryDetails.childNextVisitDate(dob, now);
+      // 4 months → birth + 5; 5 → + 9; 6 → + 12; 12 → + 15.
+      expect(next(DateTime(2026, 8, 20)), DateTime(2027, 1, 20));
+      expect(next(DateTime(2026, 7, 20)), DateTime(2027, 4, 20));
+      expect(next(DateTime(2026, 6, 20)), DateTime(2027, 6, 20));
+      expect(next(DateTime(2025, 12, 20)), DateTime(2027, 3, 20));
+      // 13 months and over, or no birth date: no next visit.
+      expect(next(DateTime(2025, 11, 20)), isNull);
+      expect(VisitSummaryDetails.childNextVisitDate(null, now), isNull);
+    });
+
+    test('child-only visit: one row with the band date, not NABA\'s', () {
+      final band = DateTime(2027, 6, 20);
+      for (final types in [
+        const ['CHILDHOOD_VISIT'],
+        const ['CHILD_IMMUNIZATION'],
+        const ['CHILD_IMMUNIZATION', 'CHILDHOOD_VISIT'],
+      ]) {
+        final rows = VisitSummaryDetails.followUpItemsForSummary(
+          const [tomorrow],
+          isReferred: true,
+          assessmentTypes: types,
+          childNextVisit: band,
+        );
+        expect(rows.single.resolvedDate, band, reason: '$types');
+        expect(
+          VisitSummaryDetails.resolveStep3FollowUpDate(
+            programmes: const {Programme.imci},
+            isReferred: true,
+            skSelected: DateTime(2027, 1, 2),
+            firstTimelineDate: DateTime(2027, 1, 1),
+            programmeDefault: DateTime(2027, 1, 3),
+            assessmentTypes: types,
+            childNextVisit: band,
+          ),
+          band,
+          reason: '$types',
+        );
+      }
+    });
+
+    test('child-only visit past the last band: no row, no date', () {
+      expect(
+        VisitSummaryDetails.followUpItemsForSummary(
+          const [tomorrow],
+          assessmentTypes: const ['CHILDHOOD_VISIT'],
+        ),
+        isEmpty,
+      );
+      expect(
+        VisitSummaryDetails.resolveStep3FollowUpDate(
+          programmes: const {Programme.imci},
+          isReferred: false,
+          firstTimelineDate: DateTime(2027, 1, 1),
+          programmeDefault: DateTime(2027, 1, 3),
+          assessmentTypes: const ['CHILDHOOD_VISIT'],
+        ),
+        isNull,
+      );
+    });
+
+    test('beside another dated programme the usual rules apply', () {
+      expect(
+        VisitSummaryDetails.isChildOnlyVisit(
+          assessmentTypes: const ['CHILDHOOD_VISIT', 'PNC_MOTHER'],
+        ),
+        isFalse,
+      );
+      expect(
+        VisitSummaryDetails.isChildOnlyVisit(
+          assessmentTypes: const ['CHILDHOOD_VISIT', 'OTHER_SERVICES'],
+        ),
+        isTrue,
       );
     });
   });
