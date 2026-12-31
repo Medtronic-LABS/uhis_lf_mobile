@@ -413,6 +413,17 @@ void main() {
       expect(rows[1].resolvedDate, isNull);
     });
 
+    test('Communicable Diseases (undated) keeps the visit ANC-only', () {
+      final rows = VisitSummaryDetails.followUpItemsForSummary(
+        const [
+          week,
+          NabaFollowUpItem(activity: 'Check', timeline: '7 days'),
+        ],
+        assessmentTypes: const ['ANC', 'other_services'],
+      );
+      expect(rows.map((r) => r.resolvedDate), [in28, in28]);
+    });
+
     test('no dated row: resolve gives +28; the SK pick still wins', () {
       DateTime? resolve({DateTime? sk}) =>
           VisitSummaryDetails.resolveStep3FollowUpDate(
@@ -485,6 +496,29 @@ void main() {
         assessmentTypes: const ['NCD', 'TB'],
       );
       expect(rows.map((r) => r.activity), ['Fever check', 'TB']);
+    });
+
+    test('with Communicable Diseases (undated): still no rows or schedule',
+        () {
+      const types = ['NCD', 'other_services'];
+      expect(
+        VisitSummaryDetails.followUpItemsForSummary(
+          const [
+            ncdRow,
+            NabaFollowUpItem(activity: 'Check', timeline: '7 days'),
+          ],
+          assessmentTypes: types,
+        ),
+        isEmpty,
+      );
+      expect(
+        VisitSummaryDetails.shouldScheduleStep3FollowUp(
+          programmes: const {Programme.ncd, Programme.otherServices},
+          isReferred: false,
+          assessmentTypes: types,
+        ),
+        isFalse,
+      );
     });
 
     test('NCD referred is unchanged: +5 and scheduled', () {

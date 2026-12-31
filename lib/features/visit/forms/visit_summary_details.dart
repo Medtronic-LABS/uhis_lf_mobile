@@ -207,6 +207,9 @@ abstract final class VisitSummaryDetails {
     'FP',
     'EYECARE',
     'PREGNANCYOUTCOME',
+    // Communicable Diseases: its summary has no date (LEAP-312), so it
+    // doesn't stop ANC's +28 or an unreferred NCD's "no date".
+    'OTHERSERVICES',
   };
 
   static bool _hasOtherDatedProgramme(Iterable<String>? assessmentTypes) =>
