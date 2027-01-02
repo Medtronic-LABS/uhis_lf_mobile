@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -18,6 +19,7 @@ import 'enrollment_controller.dart';
 import 'household_location.dart';
 import 'enrollment_dob.dart';
 import 'enrollment_id_number.dart';
+import 'enrollment_view_member.dart';
 import 'enrollment_mobile_number.dart';
 import 'qr_scan_screen.dart';
 import 'widgets/enrollment_section_header.dart';
@@ -107,6 +109,29 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
   // ── Validation ──────────────────────────────────────────────────────────────
   final Map<String, GlobalKey> _fieldKeys = {};
   Map<String, String?> _fieldErrors = {};
+
+  /// The saved member holding the head's ID number, set by the duplicate
+  /// check on Submit; the "View member" link under the ID field opens it.
+  HouseholdMemberEntity? _duplicateMember;
+
+  /// "View member" under the duplicate-ID error, when the member holding the
+  /// number is saved on this phone (LEAP-297). Submit stays blocked; push
+  /// (not go) keeps this household's entries.
+  Widget _viewDuplicateLink() {
+    final dup = _duplicateMember;
+    if (dup == null || _fieldErrors['idNumber'] == null) {
+      return const SizedBox.shrink();
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        key: const Key('viewDuplicateMember'),
+        onPressed: () => openMemberFromEnrollment(context, dup),
+        icon: const Icon(Icons.person_search_outlined, size: 16),
+        label: Text(EnrollmentStrings.duplicateViewMember),
+      ),
+    );
+  }
 
   static const _validationOrder = [
     'ssWorker', 'subVillage', 'householdType', 'totalMembers',
@@ -492,17 +517,22 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
     // LEAP-297: an ID number another member already holds blocks submit,
     // as Spice's onFormSubmit does (no "continue anyway").
     final headId = _idNumberCtrl.text.trim();
+    _duplicateMember = null;
     if (headId.isNotEmpty && EnrollmentIdNumber.isCollected(_idType)) {
-      final savedTypes =
-          await context.read<MemberDao>().idTypesForNumber(headId);
+      final saved = await context.read<MemberDao>().findByIdNumber(headId);
       if (!mounted) return;
-      final taken = EnrollmentIdNumber.isTaken(_idType, headId, savedTypes) ||
+      final onPhone =
+          EnrollmentIdNumber.firstTaken(_idType, saved, (m) => m.idType);
+      final taken = onPhone != null ||
           controller.idNumberInBatch(_idType, headId, includeHead: false);
       if (taken) {
         ConsoleLog.warn('[Enrollment] duplicate head ID number blocked');
-        setState(() => _fieldErrors = {
-              'idNumber': EnrollmentIdNumber.duplicateError(_idType),
-            });
+        setState(() {
+          _duplicateMember = onPhone;
+          _fieldErrors = {
+            'idNumber': EnrollmentIdNumber.duplicateError(_idType),
+          };
+        });
         _scrollToFirstError();
         return;
       }
@@ -594,6 +624,10 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
             child: Stack(
               children: [
                 ListView(
+                  // Keep every row built: a lazy ListView drops rows scrolled far
+                  // away, so an error anchor near the top (e.g. the ID number) had
+                  // no context and Save didn't scroll to it (LEAP-297).
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(20000),
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.h5xl,
                     AppSpacing.xxxl,
@@ -868,6 +902,7 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
                               onChanged: (_) => _clearError('idNumber'),
                               errorText: _fieldErrors['idNumber'],
                             ),
+                            _viewDuplicateLink(),
                             const SizedBox(height: 10),
                             SizedBox(key: _key('headName'), height: 0),
                             EnrollmentInputField(
@@ -945,6 +980,7 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
                         onChanged: (_) => _clearError('idNumber'),
                         errorText: _fieldErrors['idNumber'],
                       ),
+                      _viewDuplicateLink(),
                       const SizedBox(height: 14),
                     ],
 

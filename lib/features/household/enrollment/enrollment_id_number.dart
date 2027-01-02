@@ -92,6 +92,20 @@ abstract final class EnrollmentIdNumber {
     return savedTypes.any((t) => sameKind(idType, t));
   }
 
+  /// The first of [saved] holding the same kind of ID as [idType], the
+  /// member a "View member" link opens; null when none clashes.
+  static T? firstTaken<T>(
+    String? idType,
+    Iterable<T> saved,
+    String? Function(T) typeOf,
+  ) {
+    if (!isCollected(idType)) return null;
+    for (final m in saved) {
+      if (sameKind(idType, typeOf(m))) return m;
+    }
+    return null;
+  }
+
   /// Validation message for [value] under [idType], or null when it passes.
   /// [requiredMessage] lets the inline field errors stay terse ("Required")
   /// while the controller reports a full sentence in its snackbar.

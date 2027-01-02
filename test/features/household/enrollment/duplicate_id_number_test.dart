@@ -39,6 +39,22 @@ void main() {
       );
     });
 
+    test('firstTaken picks the clashing member for View member', () {
+      final saved = [('B-1', 'BRN'), ('N-1', 'NID')];
+      expect(
+        EnrollmentIdNumber.firstTaken('National ID', saved, (m) => m.$2),
+        ('N-1', 'NID'),
+      );
+      expect(
+        EnrollmentIdNumber.firstTaken('NID', [('B-1', 'BRN')], (m) => m.$2),
+        isNull,
+      );
+      expect(
+        EnrollmentIdNumber.firstTaken('Not Available', saved, (m) => m.$2),
+        isNull,
+      );
+    });
+
     test('the message follows the ID type', () {
       expect(
         EnrollmentIdNumber.duplicateError('NID'),
@@ -88,6 +104,13 @@ void main() {
       expect(await dao.idTypesForNumber(' 1234567890 '), ['NID']);
       expect(await dao.idTypesForNumber('999'), isEmpty);
       expect(await dao.idTypesForNumber(''), isEmpty);
+    });
+
+    test('findByIdNumber returns the member to open', () async {
+      final id = await dao.insertLocal(member('1234567890', 'NID'));
+      final found = await dao.findByIdNumber('1234567890');
+      expect(found.single.id, id);
+      expect(found.single.idType, 'NID');
     });
 
     test("skips the edited member's own row", () async {

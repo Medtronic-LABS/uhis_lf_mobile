@@ -5695,6 +5695,7 @@ abstract final class EnrollmentStrings {
   static String get duplicateTitle => getTranslatedString('duplicateTitle', 'Patient already registered');
   static String get duplicateBody => getTranslatedString('duplicateBody', 'A member with this ID is already in your records. Registering again may create a duplicate.');
   static String get duplicateViewRecord => getTranslatedString('duplicateViewRecord', 'View record');
+  static String get duplicateViewMember => getTranslatedString('duplicateViewMember', 'View member');
   static String get duplicateContinue => getTranslatedString('duplicateContinue', 'Continue anyway');
 
   // ── Entry sheet (choose: create household / link to existing / scan NID) ─

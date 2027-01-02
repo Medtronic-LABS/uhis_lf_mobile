@@ -6763,6 +6763,10 @@
     "bn": "রেকর্ড দেখুন",
     "en": "View record"
   },
+  "duplicateViewMember": {
+    "bn": "সদস্য দেখুন",
+    "en": "View member"
+  },
   "duration1Day": {
     "bn": "১ দিন",
     "en": "1 day"
