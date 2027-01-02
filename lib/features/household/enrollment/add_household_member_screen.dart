@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -31,6 +32,7 @@ import 'enrollment_controller.dart';
 import 'enrollment_dob.dart';
 import 'enrollment_entry_sheet.dart';
 import 'enrollment_id_number.dart';
+import 'enrollment_view_member.dart';
 import 'enrollment_mobile_number.dart';
 import 'enrollment_option_ids.dart';
 import 'enrollment_repository.dart';
@@ -49,7 +51,6 @@ import 'enrollment_form_config.dart';
 
 /// Screen for adding a new household member.
 ///
-enum _DuplicateAction { viewRecord, continueAnyway, cancel }
 
 /// Spice `MemberRegistration.ADD_GUARDIAN_ID` (-2).
 const _addGuardianOptionId = '-2';
@@ -349,16 +350,41 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
   }
 
-  /// Set when the scanned NID matches a patient already registered on the
-  /// server — surfaces a de-duplication banner and loads authoritative details.
+  /// The saved member holding the same ID number, set by the duplicate
+  /// check on Save; the "View member" link under the ID field opens it.
+  HouseholdMemberEntity? _duplicateMember;
+
+  /// "View member" under the duplicate-ID error, when the member holding the
+  /// number is saved on this phone (LEAP-297). Save stays blocked.
+  Widget _viewDuplicateLink() {
+    final dup = _duplicateMember;
+    if (dup == null || _fieldErrors['idNumber'] == null) {
+      return const SizedBox.shrink();
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        key: const Key('viewDuplicateMember'),
+        onPressed: () => openMemberFromEnrollment(context, dup),
+        icon: const Icon(Icons.person_search_outlined, size: 16),
+        label: Text(EnrollmentStrings.duplicateViewMember),
+      ),
+    );
+  }
+
+  /// Set when the NID matches a patient already registered on the server —
+  /// surfaces a de-duplication banner. Their details are not filled into the
+  /// form (LEAP-297): the SK enters this member's own details.
   Patient? _existingPatient;
 
-  /// The NID [_existingPatient] was found for, plus the form values just
-  /// before that match filled them and the values it put in — so the fill
-  /// can be undone when the NID changes to one that isn't registered.
+  /// The NID [_existingPatient] was found for, so the banner goes away when
+  /// the NID changes to one that isn't registered.
   String? _matchedNid;
-  _MatchFields? _beforeMatch;
-  _MatchFields? _fromMatch;
+
+  /// The member saved on this phone with the matched NID, if any: the
+  /// banner's "View member" opens it. A person only on the server has no
+  /// local page to open, so the banner then shows no link.
+  HouseholdMemberEntity? _bannerMember;
 
   /// What the last NID scan filled in, so a scan of another card can clear
   /// it first: a field the new card can't read must end up empty, not keep
@@ -882,8 +908,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
         setState(() {
           _nidScanned = true;
           _idType = 'National ID';
-          // A new card replaces any earlier match, including what it filled
-          // in that this scan doesn't overwrite (e.g. the phone number) ...
+          // A new card replaces any earlier match ...
           _undoMatch();
           // ... and what the previous card's scan filled in, unless the user
           // has edited it since.
@@ -917,35 +942,29 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
   }
 
-  /// Best-effort remote lookup: if the scanned NID is already registered, load
-  /// the server's demographics over the OCR values (authoritative) and flag the
-  /// duplicate. Offline / transport failures degrade silently to OCR-only.
+  /// Best-effort remote lookup: if the NID is already registered, flag it
+  /// with the banner. Nothing from the match is filled into the form
+  /// (LEAP-297). Offline / transport failures degrade silently.
   Future<void> _lookupExisting(String nid) async {
     final repo = context.read<PatientLookupRepository>();
     try {
       final patient = await repo.lookupByNid(nid);
       if (!mounted || patient == null) return;
-      // The reply can land long after the scan on a slow network. Apply it
-      // only if the form still holds this NID as a National ID, and no reply
-      // for it has been applied yet. Any successful reply may be the one
-      // applied (a later lookup for the same card may fail), but only once:
-      // a second would record the first's server values as "before match".
+      // The reply can land long after the scan on a slow network. Show it
+      // only if the form still holds this NID as a National ID.
       if (_idType != EnrollmentIdNumber.nationalId) return;
       if (_brnCtrl.text.trim() != nid.trim()) return;
-      if (_existingPatient != null && _matchedNid == nid.trim()) return;
+      final saved = await context
+          .read<MemberDao>()
+          .findByIdNumber(nid, excludeMemberId: widget.editMemberId);
+      if (!mounted) return;
+      if (_idType != EnrollmentIdNumber.nationalId) return;
+      if (_brnCtrl.text.trim() != nid.trim()) return;
       setState(() {
         _existingPatient = patient;
         _matchedNid = nid.trim();
-        _beforeMatch = _currentMatchFields();
-        final name = patient.name;
-        if (name != null && name.isNotEmpty) _nameCtrl.text = name;
-        _applyDateOfBirth(EnrollmentDob.parse(patient.dob));
-        _gender = _matchGender(patient.gender) ?? _gender;
-        final phone = patient.phone;
-        if (phone != null && phone.isNotEmpty) {
-          _mobileCtrl.text = phone;
-        }
-        _fromMatch = _currentMatchFields();
+        _bannerMember =
+            EnrollmentIdNumber.firstTaken(_idType, saved, (m) => m.idType);
       });
     } on DioException catch (_) {
       // Offline or transport error — keep OCR values, no user-facing error.
@@ -997,45 +1016,26 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
   }
 
-  /// Undo what a lookup match filled in (see [_undoMatch]) and rebuild.
+  /// Whether the server lookup found a registered patient holding [nid]
+  /// (the banner is showing), which blocks the save too (LEAP-297). Not on
+  /// edit: the server's copy of an edited member may be this member.
+  /// Offline, or before the lookup replies, there is no match to block on.
+  bool _serverHoldsNid(String nid) =>
+      !widget.isEdit &&
+      _existingPatient != null &&
+      _matchedNid == nid &&
+      EnrollmentIdNumber.isNid(_idType);
+
+  /// Clear the lookup match (see [_undoMatch]) and rebuild.
   void _dropMatch() => setState(_undoMatch);
 
-  /// Undo what a lookup match filled in, field by field, leaving any field
-  /// the user has changed since alone. Call inside `setState`. Every path that
-  /// discards a match (NID edited, ID type switched, scan cleared) uses this,
-  /// so another patient's details never stay on the new member.
+  /// Forget the lookup match, which hides the banner. Call inside
+  /// `setState`. Every path that changes the NID (edited, ID type switched,
+  /// scan cleared, new card) uses this.
   void _undoMatch() {
-    final before = _beforeMatch;
-    final filled = _fromMatch;
     _existingPatient = null;
     _matchedNid = null;
-    _beforeMatch = null;
-    _fromMatch = null;
-    if (before == null || filled == null) return;
-    if (_nameCtrl.text == filled.name) _nameCtrl.text = before.name;
-    if (_mobileCtrl.text == filled.phone) _mobileCtrl.text = before.phone;
-    if (_gender == filled.gender) _gender = before.gender;
-    if (_dob == filled.dob && before.dob != filled.dob) {
-      if (before.dob == null) {
-        _clearDateOfBirth();
-      } else {
-        _applyDateOfBirth(before.dob);
-      }
-    }
-    // Answers that depend on the date of birth: put back what they were
-    // before the match unless the user has changed them since — then apply
-    // the same age rules as entering a date of birth, so a value the current
-    // age hides (e.g. marital status under 14) is never kept and sent.
-    if (_maritalStatus == filled.maritalStatus) {
-      _maritalStatus = before.maritalStatus;
-    }
-    if (_guardianId == filled.guardianId) _guardianId = before.guardianId;
-    if (!EnrollmentDob.needsMaritalStatus(_dob, ageYears: _ageInYears)) {
-      _maritalStatus = null;
-    }
-    if (!EnrollmentDob.needsGuardian(_dob, ageYears: _ageInYears)) {
-      _guardianId = null;
-    }
+    _bannerMember = null;
   }
 
   /// Map a server gender string onto one of the segmented-button options,
@@ -1107,21 +1107,31 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     }
     setState(() => _fieldErrors = {});
 
+    // LEAP-297: an ID number another member already holds blocks the save,
+    // as Spice's onFormSubmit does (no "continue anyway"). An edited member
+    // keeps their own number.
     final nid = _brnCtrl.text.trim();
-    if (nid.isNotEmpty) {
-      final existing =
-          await context.read<MemberDao>().getByNationalId(nid);
-      // Editing keeps the member's own NID without asking.
-      if (existing != null && existing.id != widget.editMemberId && mounted) {
-        ConsoleLog.warn(
-            '[Enrollment] possible duplicate, existing FHIR id: ${existing.fhirId}');
-        final action = await _showDuplicateDialog(
-          existingId: existing.id,
-          existingPatientId: existing.patientId,
-          existingName: existing.name ?? nid,
-        );
-        if (!mounted) return;
-        if (action == _DuplicateAction.cancel) return;
+    _duplicateMember = null;
+    if (nid.isNotEmpty && EnrollmentIdNumber.isCollected(_idType)) {
+      final saved = await context
+          .read<MemberDao>()
+          .findByIdNumber(nid, excludeMemberId: widget.editMemberId);
+      if (!mounted) return;
+      final onPhone =
+          EnrollmentIdNumber.firstTaken(_idType, saved, (m) => m.idType);
+      final taken = onPhone != null ||
+          (!widget.isStandalone && controller.idNumberInBatch(_idType, nid)) ||
+          _serverHoldsNid(nid);
+      if (taken) {
+        ConsoleLog.warn('[Enrollment] duplicate member ID number blocked');
+        setState(() {
+          _duplicateMember = onPhone;
+          _fieldErrors = {
+            'idNumber': EnrollmentIdNumber.duplicateError(_idType),
+          };
+        });
+        _scrollToFirstError();
+        return;
       }
     }
 
@@ -1765,48 +1775,6 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
     ];
   }
 
-  Future<_DuplicateAction> _showDuplicateDialog({
-    required String existingId,
-    required String? existingPatientId,
-    required String existingName,
-  }) async {
-    final result = await showDialog<_DuplicateAction>(
-      context: context,
-      builder: (dlgCtx) => AlertDialog(
-        title: Text(EnrollmentStrings.duplicateTitle),
-        content: Text(
-          '${EnrollmentStrings.duplicateBody}\n\n$existingName',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.viewRecord),
-            child: Text(EnrollmentStrings.duplicateViewRecord),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.continueAnyway),
-            child: Text(EnrollmentStrings.duplicateContinue),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.cancel),
-            child: Text(EnrollmentStrings.cancel),
-          ),
-        ],
-      ),
-    );
-    if (result == _DuplicateAction.viewRecord && mounted) {
-      // By local id with its patient id, as the Members list opens a member,
-      // so the page knows it is this member and offers Edit (LEAP-325).
-      context.push('/patients/$existingId', extra: {
-        'id': existingId,
-        'patientId': existingPatientId,
-      });
-    }
-    return result ?? _DuplicateAction.cancel;
-  }
-
   @override
   Widget build(BuildContext context) {
     return Consumer<EnrollmentController>(
@@ -1846,6 +1814,10 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
             child: Stack(
               children: [
                 ListView(
+                  // Keep every row built: a lazy ListView drops rows scrolled far
+                  // away, so an error anchor near the top (e.g. the ID number) had
+                  // no context and Save didn't scroll to it (LEAP-297).
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(20000),
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.h5xl,
                     AppSpacing.h5xl,
@@ -1977,6 +1949,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                         },
                         errorText: _fieldErrors['idNumber'],
                       ),
+                      _viewDuplicateLink(),
                     ],
 
                     // NID scan editable card — shown when scan succeeded so SK
@@ -2043,6 +2016,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                               },
                               errorText: _fieldErrors['idNumber'],
                             ),
+                            _viewDuplicateLink(),
                             const SizedBox(height: 10),
                             EnrollmentInputField(
                               key: const ValueKey('add-member-name-scanned'),
@@ -2101,7 +2075,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                                     CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    EnrollmentStrings.existingPatientLoaded(
+                                    EnrollmentStrings.existingPatientFound(
                                       _existingPatient?.name ?? '',
                                     ),
                                     style: const TextStyle(
@@ -2118,6 +2092,25 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                                       color: AppColors.infoAccentDark,
                                     ),
                                   ),
+                                  if (_bannerMember != null)
+                                    TextButton.icon(
+                                      key: const Key('bannerViewMember'),
+                                      style: TextButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      onPressed: () => openMemberFromEnrollment(
+                                        context,
+                                        _bannerMember!,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.person_search_outlined,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        EnrollmentStrings.duplicateViewMember,
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -2140,6 +2133,7 @@ class _AddHouseholdMemberScreenState extends State<AddHouseholdMemberScreen> {
                         onChanged: (_) => _clearError('idNumber'),
                         errorText: _fieldErrors['idNumber'],
                       ),
+                      _viewDuplicateLink(),
                       const SizedBox(height: 8),
                     ],
                     const SizedBox(height: 20),

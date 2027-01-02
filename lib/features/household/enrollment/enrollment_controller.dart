@@ -215,6 +215,24 @@ class EnrollmentController extends ChangeNotifier {
     ].any((c) => c?.trim() == code);
   }
 
+  /// Whether a member of this enrollment, not yet saved, already holds ID
+  /// [number] of the same kind as [idType]. Like [qrCodeInBatch]: the
+  /// members table cannot see them until Submit, and the head form passes
+  /// [includeHead] false.
+  bool idNumberInBatch(
+    String? idType,
+    String number, {
+    bool includeHead = true,
+  }) {
+    final v = number.trim();
+    if (v.isEmpty) return false;
+    final held = [
+      if (includeHead) ?_householdHead,
+      ..._members,
+    ].where((m) => m.idNumber?.trim() == v);
+    return EnrollmentIdNumber.isTaken(idType, v, held.map((m) => m.idType));
+  }
+
   /// Add a member to the household.
   void addMember(HouseholdMember member) {
     if (_household == null) return;

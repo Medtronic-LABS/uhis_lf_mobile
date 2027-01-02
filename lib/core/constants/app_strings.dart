@@ -5695,6 +5695,7 @@ abstract final class EnrollmentStrings {
   static String get duplicateTitle => getTranslatedString('duplicateTitle', 'Patient already registered');
   static String get duplicateBody => getTranslatedString('duplicateBody', 'A member with this ID is already in your records. Registering again may create a duplicate.');
   static String get duplicateViewRecord => getTranslatedString('duplicateViewRecord', 'View record');
+  static String get duplicateViewMember => getTranslatedString('duplicateViewMember', 'View member');
   static String get duplicateContinue => getTranslatedString('duplicateContinue', 'Continue anyway');
 
   // ── Entry sheet (choose: create household / link to existing / scan NID) ─
@@ -5759,6 +5760,7 @@ abstract final class EnrollmentStrings {
   static String get mobileInvalidError => getTranslatedString('Enrollment.mobileInvalidError', 'Please enter a valid mobile number');
   static String get nidFormatError => getTranslatedString('Enrollment.nidFormatError', 'National ID must be 10, 13, or 17 digits');
   static String get nidDuplicateAssignedError => getTranslatedString('Enrollment.nidDuplicateAssignedError', 'National ID is already assigned to another member');
+  static String get brnDuplicateAssignedError => getTranslatedString('Enrollment.brnDuplicateAssignedError', 'BRN is already assigned to another member');
 
   // ── Age unit / summary (EnrollmentAge.unit / .summary) ──────────────────
   static String get ageUnitYear => getTranslatedString('Enrollment.ageUnitYear', 'year');

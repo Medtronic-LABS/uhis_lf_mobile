@@ -343,10 +343,12 @@ class _EnrollmentOverlayState extends State<_EnrollmentOverlay>
 
   @override
   Widget build(BuildContext context) {
-    final screenH = MediaQuery.of(context).size.height;
-
+    // Fill the height the sheet is given, not the whole screen: opened from
+    // a tab (Members, household page) the sheet sits above the bottom bar,
+    // so a screen-tall sheet pushed its top row ("No NID? Register
+    // manually") under the status bar, where taps don't reach the app.
     return SizedBox(
-      height: screenH,
+      height: double.infinity,
       child: Material(
         color: Colors.black.withValues(alpha: 0.92),
         child: SafeArea(
@@ -667,9 +669,12 @@ class _MemberNidScanOverlayState extends State<_MemberNidScanOverlay>
 
   @override
   Widget build(BuildContext context) {
-    final screenH = MediaQuery.of(context).size.height;
+    // Fill the height the sheet is given, not the whole screen: opened from
+    // a tab (Members, household page) the sheet sits above the bottom bar,
+    // so a screen-tall sheet pushed its top row ("No NID? Register
+    // manually") under the status bar, where taps don't reach the app.
     return SizedBox(
-      height: screenH,
+      height: double.infinity,
       child: Material(
         color: Colors.black.withValues(alpha: 0.92),
         child: SafeArea(
@@ -1344,9 +1349,12 @@ class _ScannerBody extends StatelessWidget {
       ],
     );
 
-    final screenH = MediaQuery.of(context).size.height;
+    // Fill the height the sheet is given, not the whole screen: opened from
+    // a tab (Members, household page) the sheet sits above the bottom bar,
+    // so a screen-tall sheet pushed its top row ("No NID? Register
+    // manually") under the status bar, where taps don't reach the app.
     return SizedBox(
-      height: screenH,
+      height: double.infinity,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.h5xl,

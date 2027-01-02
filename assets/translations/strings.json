@@ -1199,6 +1199,10 @@
     "bn": "✦ স্বয়ংক্রিয়ভাবে স্ক্যান হচ্ছে",
     "en": "✦ Auto-scanning"
   },
+  "Enrollment.brnDuplicateAssignedError": {
+    "bn": "এই জন্ম নিবন্ধন নম্বরটি ইতিমধ্যে অন্য সদস্যের সাথে যুক্ত",
+    "en": "BRN is already assigned to another member"
+  },
   "Enrollment.nidDuplicateAssignedError": {
     "bn": "এই জাতীয় পরিচয়পত্র নম্বরটি ইতিমধ্যে অন্য সদস্যের সাথে যুক্ত",
     "en": "National ID is already assigned to another member"
@@ -6758,6 +6762,10 @@
   "duplicateViewRecord": {
     "bn": "রেকর্ড দেখুন",
     "en": "View record"
+  },
+  "duplicateViewMember": {
+    "bn": "সদস্য দেখুন",
+    "en": "View member"
   },
   "duration1Day": {
     "bn": "১ দিন",

@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -18,6 +19,7 @@ import 'enrollment_controller.dart';
 import 'household_location.dart';
 import 'enrollment_dob.dart';
 import 'enrollment_id_number.dart';
+import 'enrollment_view_member.dart';
 import 'enrollment_mobile_number.dart';
 import 'qr_scan_screen.dart';
 import 'widgets/enrollment_section_header.dart';
@@ -28,7 +30,6 @@ import 'widgets/enrollment_sticky_bar.dart';
 import 'widgets/member_qr_field.dart';
 import 'enrollment_form_config.dart';
 
-enum _DuplicateAction { cancel, viewRecord, continueAnyway }
 
 /// Combined household + head enrollment form.
 ///
@@ -108,6 +109,29 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
   // ── Validation ──────────────────────────────────────────────────────────────
   final Map<String, GlobalKey> _fieldKeys = {};
   Map<String, String?> _fieldErrors = {};
+
+  /// The saved member holding the head's ID number, set by the duplicate
+  /// check on Submit; the "View member" link under the ID field opens it.
+  HouseholdMemberEntity? _duplicateMember;
+
+  /// "View member" under the duplicate-ID error, when the member holding the
+  /// number is saved on this phone (LEAP-297). Submit stays blocked; push
+  /// (not go) keeps this household's entries.
+  Widget _viewDuplicateLink() {
+    final dup = _duplicateMember;
+    if (dup == null || _fieldErrors['idNumber'] == null) {
+      return const SizedBox.shrink();
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        key: const Key('viewDuplicateMember'),
+        onPressed: () => openMemberFromEnrollment(context, dup),
+        icon: const Icon(Icons.person_search_outlined, size: 16),
+        label: Text(EnrollmentStrings.duplicateViewMember),
+      ),
+    );
+  }
 
   static const _validationOrder = [
     'ssWorker', 'subVillage', 'householdType', 'totalMembers',
@@ -490,33 +514,27 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
       return;
     }
 
-    // Dedup check: warn if head's NID already exists in local members table.
-    final headNid = _idNumberCtrl.text.trim();
-    if (headNid.isNotEmpty) {
-      final existing =
-          await context.read<MemberDao>().getByNationalId(headNid);
-      if (existing != null && mounted) {
-        ConsoleLog.warn(
-            '[Enrollment] possible duplicate head, existing FHIR id: ${existing.fhirId}');
-        final action = await _showDuplicateDialog(
-          existingName: existing.name ?? headNid,
-        );
-        if (!mounted) return;
-        if (action == _DuplicateAction.viewRecord) {
-          // Prefer patientId / fhirId — same resolution as household roster.
-          final navId = (existing.patientId != null &&
-                  existing.patientId!.isNotEmpty)
-              ? existing.patientId!
-              : (existing.fhirId != null && existing.fhirId!.isNotEmpty)
-                  ? existing.fhirId!
-                  : existing.id;
-          // Navigate only after the dialog has fully closed — pushing from
-          // the dialog button raced Navigator.pop and crashed with
-          // !keyReservation.contains(key).
-          context.go('/patients/$navId');
-          return;
-        }
-        if (action != _DuplicateAction.continueAnyway) return;
+    // LEAP-297: an ID number another member already holds blocks submit,
+    // as Spice's onFormSubmit does (no "continue anyway").
+    final headId = _idNumberCtrl.text.trim();
+    _duplicateMember = null;
+    if (headId.isNotEmpty && EnrollmentIdNumber.isCollected(_idType)) {
+      final saved = await context.read<MemberDao>().findByIdNumber(headId);
+      if (!mounted) return;
+      final onPhone =
+          EnrollmentIdNumber.firstTaken(_idType, saved, (m) => m.idType);
+      final taken = onPhone != null ||
+          controller.idNumberInBatch(_idType, headId, includeHead: false);
+      if (taken) {
+        ConsoleLog.warn('[Enrollment] duplicate head ID number blocked');
+        setState(() {
+          _duplicateMember = onPhone;
+          _fieldErrors = {
+            'idNumber': EnrollmentIdNumber.duplicateError(_idType),
+          };
+        });
+        _scrollToFirstError();
+        return;
       }
     }
 
@@ -579,38 +597,6 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
     );
   }
 
-  Future<_DuplicateAction> _showDuplicateDialog({
-    required String existingName,
-  }) async {
-    final result = await showDialog<_DuplicateAction>(
-      context: context,
-      builder: (dlgCtx) => AlertDialog(
-        title: Text(EnrollmentStrings.duplicateTitle),
-        content: Text(
-          '${EnrollmentStrings.duplicateBody}\n\n$existingName',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.cancel),
-            child: Text(EnrollmentStrings.cancel),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.viewRecord),
-            child: Text(EnrollmentStrings.duplicateViewRecord),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dlgCtx).pop(_DuplicateAction.continueAnyway),
-            child: Text(EnrollmentStrings.duplicateContinue),
-          ),
-        ],
-      ),
-    );
-    return result ?? _DuplicateAction.cancel;
-  }
-
   @override
   Widget build(BuildContext context) {
     return Consumer<EnrollmentController>(
@@ -638,6 +624,10 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
             child: Stack(
               children: [
                 ListView(
+                  // Keep every row built: a lazy ListView drops rows scrolled far
+                  // away, so an error anchor near the top (e.g. the ID number) had
+                  // no context and Save didn't scroll to it (LEAP-297).
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(20000),
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.h5xl,
                     AppSpacing.xxxl,
@@ -912,6 +902,7 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
                               onChanged: (_) => _clearError('idNumber'),
                               errorText: _fieldErrors['idNumber'],
                             ),
+                            _viewDuplicateLink(),
                             const SizedBox(height: 10),
                             SizedBox(key: _key('headName'), height: 0),
                             EnrollmentInputField(
@@ -989,6 +980,7 @@ class _CreateHouseholdScreenState extends State<CreateHouseholdScreen> {
                         onChanged: (_) => _clearError('idNumber'),
                         errorText: _fieldErrors['idNumber'],
                       ),
+                      _viewDuplicateLink(),
                       const SizedBox(height: 14),
                     ],
 
